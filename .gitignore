@@ -1,0 +1,55 @@
+# Build trees (any version subfolder)
+build/
+build-*/
+build-win/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+
+# Binaries / objects
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+
+# Original game files / assets -- never commit (user supplies their own)
+Drakkhen/
+unpacked/
+/game/
+*.CC1
+*.cc1
+*.C1
+*.c1
+*.C0
+*.c0
+*.AL
+*.XT
+*.7AL
+*.7XT
+*.6C1
+*.6C0
+# Packaging placeholder is the only tracked file under game/
+!**/packaging/package/game/PLACE_YOUR_GAME_FILES_HERE.txt
+
+# Saves / runtime state. Tracked fixture is tests/data/PERSO.SAV.b64.
+tests/data/PERSO.SAV
+*.sav
+*.SAV
+tmp-scratch/
+
+# Vendored SDL2 prefix (README tracked, prefix itself is not)
+third_party/sdl2/usr/
+
+# Python / editor / OS
+__pycache__/
+*.pyc
+.DS_Store
+*.swp
+*~

@@ -1,0 +1,227 @@
+/* qol_inventory.c -- see qol_inventory.h. */
+#include "drakkhen/qol_inventory.h"
+
+#include <string.h>
+
+static bool item_present(const dk_item_t *it)
+{
+    return it && it->id != 0;
+}
+
+static bool item_unequipped(const dk_item_t *it)
+{
+    return item_present(it) && (it->flags & DK_ITEM_WORN) == 0;
+}
+
+static void sort_items(dk_item_t items[DK_ITEM_SLOTS],
+                       uint8_t *tracked_index)
+{
+    int i, j;
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        if (items[i].id < 4 && items[i].id != 0) {
+            /* Engine sort zeroes ids 1..3 (not real gear).  Do
+             * not destroy data here: bulk QoL operations only
+             * sort, so such corrupt slots keep their bytes and
+             * sort by id like everything else. */
+        }
+        for (j = i + 1; j < DK_ITEM_SLOTS; j++) {
+            unsigned key_i = (unsigned)(uint8_t)(items[i].id - 1u);
+            unsigned key_j = (unsigned)(uint8_t)(items[j].id - 1u);
+            if (key_j < key_i) {
+                dk_item_t tmp = items[i];
+                items[i] = items[j];
+                items[j] = tmp;
+                if (tracked_index) {
+                    if (*tracked_index == (uint8_t)i)
+                        *tracked_index = (uint8_t)j;
+                    else if (*tracked_index == (uint8_t)j)
+                        *tracked_index = (uint8_t)i;
+                }
+            }
+        }
+    }
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        if (items[i].id > 3)
+            items[i].flags |= DK_ITEM_REVEALED;
+    }
+}
+
+static void sort_record(dk_char_record_t *rec)
+{
+    sort_items(rec->items, &rec->held_weapon_slot);
+    /* Stage 62: unk_3f[2] == 0 means no magic marker is
+     * selected (the Stage 47 engine-sort guard).  Tracking
+     * slot 0 unconditionally and writing its sorted position
+     * back invented a marker (e.g. 0 -> 1) on every bulk
+     * drop/transfer/overflow sort.  Only track/write back
+     * when a marker is present. */
+    if (rec->unk_3f[2] != 0) {
+        uint8_t selected_magic =
+            (uint8_t)(rec->unk_3f[2] & 0x07u);
+        sort_items(rec->magic_items, &selected_magic);
+        rec->unk_3f[2] = (uint8_t)((rec->unk_3f[2] & 0xF8u) |
+                                   selected_magic);
+    } else {
+        sort_items(rec->magic_items, NULL);
+    }
+}
+
+int qol_inventory_unequipped_count(const dk_char_record_t *rec)
+{
+    int i, n = 0;
+    if (!rec) return -1;
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        if (item_unequipped(&rec->items[i])) n++;
+        if (item_unequipped(&rec->magic_items[i])) n++;
+    }
+    return n;
+}
+
+int qol_inventory_free_slots(const dk_char_record_t *rec, bool magic)
+{
+    int i, n = 0;
+    const dk_item_t *items;
+    if (!rec) return -1;
+    items = magic ? rec->magic_items : rec->items;
+    for (i = 0; i < DK_ITEM_SLOTS; i++)
+        if (items[i].id == 0) n++;
+    return n;
+}
+
+int qol_inventory_drop_all_unequipped(dk_char_record_t *rec,
+                                      int member,
+                                      qol_inventory_snapshot_t *snapshot)
+{
+    int i, dropped = 0;
+    qol_inventory_snapshot_t before;
+    if (!rec || member < 0 || member >= DK_PARTY_SIZE) return -1;
+    /* Stage 40: only commit the snapshot when something was
+     * actually dropped.  A second D press (0 dropped) used to
+     * overwrite the first drop's snapshot, losing its undo. */
+    memset(&before, 0, sizeof(before));
+    before.valid = true;
+    before.member = member;
+    memcpy(before.items, rec->items, sizeof(before.items));
+    memcpy(before.magic_items, rec->magic_items,
+           sizeof(before.magic_items));
+    before.held_weapon_slot = rec->held_weapon_slot;
+    memcpy(before.unk_3f, rec->unk_3f, sizeof(before.unk_3f));
+    before.effect_flags = rec->effect_flags;
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        if (item_unequipped(&rec->items[i])) {
+            memset(&rec->items[i], 0, sizeof(rec->items[i]));
+            dropped++;
+            if (rec->held_weapon_slot == (uint8_t)i)
+                rec->held_weapon_slot = DK_HELD_EMPTY;
+        }
+        if (item_unequipped(&rec->magic_items[i])) {
+            memset(&rec->magic_items[i], 0,
+                   sizeof(rec->magic_items[i]));
+            dropped++;
+        }
+    }
+    if (dropped > 0) {
+        rec->effect_flags |= DK_EFF_RECUPERATION;
+        sort_record(rec);
+        memcpy(before.post_items, rec->items,
+               sizeof(before.post_items));
+        memcpy(before.post_magic_items, rec->magic_items,
+               sizeof(before.post_magic_items));
+        before.post_held_weapon_slot = rec->held_weapon_slot;
+        memcpy(before.post_unk_3f, rec->unk_3f,
+               sizeof(before.post_unk_3f));
+        before.post_effect_flags = rec->effect_flags;
+        if (snapshot)
+            *snapshot = before;
+    }
+    return dropped;
+}
+
+bool qol_inventory_undo_drop(dk_char_record_t *rec, int member,
+                             qol_inventory_snapshot_t *snapshot)
+{
+    if (!rec || !snapshot || !snapshot->valid ||
+        snapshot->member != member)
+        return false;
+    if (memcmp(rec->items, snapshot->post_items,
+               sizeof(rec->items)) != 0 ||
+        memcmp(rec->magic_items, snapshot->post_magic_items,
+               sizeof(rec->magic_items)) != 0 ||
+        rec->held_weapon_slot != snapshot->post_held_weapon_slot ||
+        memcmp(rec->unk_3f, snapshot->post_unk_3f,
+               sizeof(rec->unk_3f)) != 0 ||
+        rec->effect_flags != snapshot->post_effect_flags) {
+        snapshot->valid = false; /* stale: never resurrect it */
+        return false;
+    }
+    memcpy(rec->items, snapshot->items, sizeof(rec->items));
+    memcpy(rec->magic_items, snapshot->magic_items,
+           sizeof(rec->magic_items));
+    rec->held_weapon_slot = snapshot->held_weapon_slot;
+    memcpy(rec->unk_3f, snapshot->unk_3f, sizeof(rec->unk_3f));
+    rec->effect_flags = snapshot->effect_flags;
+    snapshot->valid = false;
+    return true;
+}
+
+static int transfer_array(dk_item_t src[DK_ITEM_SLOTS],
+                          dk_item_t dst[DK_ITEM_SLOTS])
+{
+    int i, moved = 0;
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        int slot;
+        if (!item_unequipped(&src[i])) continue;
+        for (slot = 0; slot < DK_ITEM_SLOTS; slot++)
+            if (dst[slot].id == 0) break;
+        if (slot == DK_ITEM_SLOTS) break;
+        dst[slot] = src[i];
+        dst[slot].flags &= (uint8_t)~DK_ITEM_WORN;
+        memset(&src[i], 0, sizeof(src[i]));
+        moved++;
+    }
+    return moved;
+}
+
+int qol_inventory_transfer_all_unequipped(dk_char_record_t *src,
+                                          dk_char_record_t *dst)
+{
+    int moved;
+    if (!src || !dst || src == dst) return -1;
+    moved = transfer_array(src->items, dst->items);
+    moved += transfer_array(src->magic_items, dst->magic_items);
+    if (moved > 0) {
+        src->effect_flags |= DK_EFF_RECUPERATION;
+        dst->effect_flags |= DK_EFF_RECUPERATION;
+        if (src->held_weapon_slot < DK_ITEM_SLOTS &&
+            src->items[src->held_weapon_slot].id == 0)
+            src->held_weapon_slot = DK_HELD_EMPTY;
+        sort_record(src);
+        sort_record(dst);
+    }
+    return moved;
+}
+
+int qol_inventory_place_overflow(dk_char_record_t party[DK_PARTY_SIZE],
+                                 int preferred, const dk_item_t *item,
+                                 bool magic)
+{
+    int step;
+    if (!party || !item || item->id == 0) return -1;
+    if (preferred < 0 || preferred >= DK_PARTY_SIZE) preferred = 0;
+    for (step = 0; step < DK_PARTY_SIZE; step++) {
+        int member = (preferred + step) % DK_PARTY_SIZE;
+        dk_char_record_t *rec = &party[member];
+        dk_item_t *items = magic ? rec->magic_items : rec->items;
+        int slot;
+        if (rec->hp_cur == 0) continue;
+        for (slot = 0; slot < DK_ITEM_SLOTS; slot++)
+            if (items[slot].id == 0) break;
+        if (slot == DK_ITEM_SLOTS) continue;
+        items[slot] = *item;
+        items[slot].flags &= (uint8_t)~DK_ITEM_WORN;
+        rec->effect_flags |= DK_EFF_RECUPERATION;
+        sort_record(rec);
+        return member;
+    }
+    return -1;
+}

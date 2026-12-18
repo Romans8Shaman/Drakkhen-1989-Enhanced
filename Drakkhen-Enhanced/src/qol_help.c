@@ -1,0 +1,322 @@
+/* qol_help.c -- QoL 17-20, see qol_help.h. */
+#include "drakkhen/qol_help.h"
+#include "drakkhen/qol_info.h"
+#include <stdio.h>
+#include <string.h>
+
+void qol_help_defaults(qol_help_settings_t *out)
+{
+    if (!out) return;
+    out->durability_warning = true;
+    out->breakage_percent = 100;
+    out->friendly_protection = true;
+    out->wait_ticks = 60;
+    out->auto_pause = true;
+    out->autosave_enabled = false; /* Stage 48: no unprompted writes */
+}
+void qol_help_sanitize(qol_help_settings_t *s)
+{
+    if (!s) return;
+    if (s->breakage_percent < 0) s->breakage_percent = 0;
+    if (s->breakage_percent > 400) s->breakage_percent = 400;
+    if (s->wait_ticks < 1) s->wait_ticks = 1;
+    if (s->wait_ticks > 600) s->wait_ticks = 600;
+}
+
+static const struct { const char *title; const char *body; } k_pages[] = {
+    { "MANUAL 1/6 GOAL + KEYS",
+      "Explore, survive, follow the\n"
+      "dragon lords' quests. Markers\n"
+      "and zone progress: F journal.\n"
+      "M map+compass  Tab party\n"
+      "G log  K spells  F journal\n"
+      "P pack  E manual  . wait\n"
+      "A save slots/quicksave\n"
+      "F10 pause  F12 speed\n"
+      "Arrows move/turn. Click to\n"
+      "deploy, talk, pick up, fight." },
+    { "MANUAL 2/6 COMBAT + XP",
+      "Combat is real-time. Select a\n"
+      "member (F1-F4), weapon or spell\n"
+      "(K grid, Enter selects only),\n"
+      "then click the target.\n"
+      "QoL XP: half by damage, half\n"
+      "shared by the living; catch-up\n"
+      "bonus if over 2 levels behind.\n"
+      "SHIELD negates heavy hits.\n"
+      "Fleeing beats dying: XP kept\n"
+      "only from damage already done." },
+    { "MANUAL 3/6 SPELLS",
+      "Original names kept; K shows\n"
+      "subtitle, MP cost, min level,\n"
+      "hotkey for all 23 spells.\n"
+      "HEALMIN/HEALMAJ heal, LIGHTNG\n"
+      "damage, SHIELD protection,\n"
+      "INVISIB unseen, TELEPOR move,\n"
+      "UNLOCK doors, RESURREC dead.\n"
+      "MP regens indoors over time;\n"
+      "rest where it is safe." },
+    { "MANUAL 4/6 ITEMS + REPAIR",
+      "P pack: D drop unequipped,\n"
+      "U undo, T transfer, R repair\n"
+      "worn armour near breaking\n"
+      "(costs jades, +10 power).\n"
+      "Armour can break on strong\n"
+      "hits; warnings appear in log\n"
+      "and pack panel. Compare gear\n"
+      "before wearing: group replaces\n"
+      "worn item of same group." },
+    { "MANUAL 5/6 WORLD + NIGHT",
+      "Compass top-right; M map fills\n"
+      "as you visit tiles. Night is\n"
+      "dangerous and profitable:\n"
+      "heading chooses the monster.\n"
+      ". waits (clock only, no regen\n"
+      "in overworld; wait_ticks in\n"
+      "settings sets the length).\n"
+      "A: save slots (S/L twice,\n"
+      "Q quicksave). Loading a slot\n"
+      "copies it to the stock save.\n"
+      "autosave_enabled=1 in cfg\n"
+      "rotates 3 autosaves on zone\n"
+      "change + original save.\n"
+      "Palace saving allowed\n"
+      "when no monster is live." },
+    { "MANUAL 6/6 FRIENDLY + HELP",
+      "Friendly protection: first hit\n"
+      "on a friend/NPC is blocked\n"
+      "with a warning; repeat the\n"
+      "attack promptly to confirm.\n"
+      "Disable in drakkhen-qol.cfg:\n"
+      "friendly_protection=0\n"
+      "durability_warning=0\n"
+      "breakage_percent=100\n"
+      "wait_ticks=60\n"
+      "E/Esc closes. Left/Right page." },
+};
+int qol_manual_page_count(void)
+{ return (int)(sizeof(k_pages)/sizeof(k_pages[0])); }
+int qol_manual_clamp_page(int page)
+{
+    int n = qol_manual_page_count();
+    if (page < 0) return 0;
+    if (page >= n) return n - 1;
+    return page;
+}
+const char *qol_manual_page_title(int page)
+{ return k_pages[qol_manual_clamp_page(page)].title; }
+const char *qol_manual_page_body(int page)
+{ return k_pages[qol_manual_clamp_page(page)].body; }
+
+int qol_breakage_limit(int limit, int percent)
+{
+    long v;
+    if (limit <= 0) return limit;
+    if (percent < 0) percent = 0;
+    if (percent > 400) percent = 400;
+    v = (long)limit * percent / 100;
+    if (percent > 0 && v < 1) v = 1;
+    return (int)v;
+}
+bool qol_item_durability_warning_ex(const dk_item_t *item,
+                                    int breakage_percent)
+{
+    dk_qol_item_info_t info;
+    int limit;
+    if (breakage_percent <= 0) return false; /* cannot break */
+    if (!item || dk_qol_item_info(item, &info) != 0) return false;
+    limit = qol_breakage_limit(21, breakage_percent);
+    return info.category == DK_QOL_ITEM_ARMOUR && info.worn &&
+           info.power != 0 && info.power < limit;
+}
+bool qol_item_durability_warning(const dk_item_t *item)
+{
+    return qol_item_durability_warning_ex(item, 100);
+}
+int qol_durability_warning_count_ex(const dk_char_record_t *rec,
+                                    int breakage_percent)
+{
+    int i, n = 0;
+    if (!rec) return 0;
+    for (i = 0; i < 8; i++)
+        if (qol_item_durability_warning_ex(&rec->items[i],
+                                           breakage_percent)) n++;
+    return n;
+}
+int qol_durability_warning_count(const dk_char_record_t *rec)
+{
+    return qol_durability_warning_count_ex(rec, 100);
+}
+int qol_format_durability_warning_ex(char *buf, size_t cap,
+                                     const dk_char_record_t *rec,
+                                     int breakage_percent)
+{
+    int i;
+    if (!buf || cap == 0 || !rec) return -1;
+    for (i = 0; i < 8; i++) {
+        if (qol_item_durability_warning_ex(&rec->items[i],
+                                           breakage_percent)) {
+            return snprintf(buf, cap, "Warning: %s may break (power %d, R repairs in P)",
+                            dk_qol_item_name(&rec->items[i]),
+                            rec->items[i].power);
+        }
+    }
+    return snprintf(buf, cap, "Armour OK");
+}
+int qol_format_durability_warning(char *buf, size_t cap,
+                                  const dk_char_record_t *rec)
+{
+    return qol_format_durability_warning_ex(buf, cap, rec, 100);
+}
+int qol_repair_worn_armour_ex(dk_char_record_t *rec, int *cost_out,
+                              int breakage_percent)
+{
+    int i, repaired = 0, cost = 0;
+    if (cost_out) *cost_out = 0;
+    if (!rec) return -1;
+    if (breakage_percent <= 0) return 0;
+    for (i = 0; i < 8; i++) {
+        dk_item_t *item = &rec->items[i];
+        int price;
+        if (!qol_item_durability_warning_ex(item, breakage_percent))
+            continue;
+        price = item->price > 0 ? item->price : 1;
+        if (rec->jades < (uint32_t)price) continue;
+        rec->jades -= (uint32_t)price;
+        cost += price;
+        item->power = (uint8_t)(item->power + 10 > 255 ? 255 : item->power + 10);
+        repaired++;
+    }
+    if (cost_out) *cost_out = cost;
+    return repaired;
+}
+int qol_repair_worn_armour(dk_char_record_t *rec, int *cost_out)
+{
+    return qol_repair_worn_armour_ex(rec, cost_out, 100);
+}
+
+void qol_friendly_guard_init(qol_friendly_guard_t *g, bool enabled)
+{
+    if (!g) return;
+    g->enabled = enabled; g->pending_key = -1; g->frames_left = 0;
+    g->confirmed_key = -1; g->confirmed_frames_left = 0;
+}
+static bool friendly_applies(const qol_friendly_guard_t *g,
+                             bool is_friendly, bool attacker_is_party)
+{
+    return g && g->enabled && is_friendly && attacker_is_party;
+}
+bool qol_friendly_guard_check(qol_friendly_guard_t *g, int target_key,
+                              bool is_friendly, bool attacker_is_party)
+{
+    if (!friendly_applies(g, is_friendly, attacker_is_party))
+        return true;
+    if (g->pending_key == target_key && g->frames_left > 0) {
+        g->pending_key = -1; g->frames_left = 0;
+        return true;
+    }
+    g->pending_key = target_key;
+    g->frames_left = QOL_FRIENDLY_WINDOW_FRAMES;
+    g->confirmed_key = -1; g->confirmed_frames_left = 0;
+    return false;
+}
+bool qol_friendly_guard_check_pre(qol_friendly_guard_t *g,
+                                  int target_key, bool is_friendly,
+                                  bool attacker_is_party)
+{
+    if (!friendly_applies(g, is_friendly, attacker_is_party))
+        return true;
+    if (g->confirmed_key == target_key &&
+        g->confirmed_frames_left > 0)
+        return true; /* already confirmed; apply consumes it */
+    if (g->pending_key == target_key && g->frames_left > 0) {
+        g->pending_key = -1; g->frames_left = 0;
+        g->confirmed_key = target_key;
+        /* Covers the armour->apply sequence in this call stack
+         * plus one presented frame if armour absorbs the hit
+         * entirely (apply is then never called). */
+        g->confirmed_frames_left = 2;
+        return true;
+    }
+    g->pending_key = target_key;
+    g->frames_left = QOL_FRIENDLY_WINDOW_FRAMES;
+    g->confirmed_key = -1; g->confirmed_frames_left = 0;
+    return false;
+}
+bool qol_friendly_guard_check_apply(qol_friendly_guard_t *g,
+                                    int target_key, bool is_friendly,
+                                    bool attacker_is_party)
+{
+    if (!friendly_applies(g, is_friendly, attacker_is_party))
+        return true;
+    if (g->confirmed_key == target_key &&
+        g->confirmed_frames_left > 0) {
+        g->confirmed_key = -1; g->confirmed_frames_left = 0;
+        return true;
+    }
+    return qol_friendly_guard_check(g, target_key, is_friendly,
+                                    attacker_is_party);
+}
+void qol_friendly_guard_tick(qol_friendly_guard_t *g)
+{
+    if (!g) return;
+    if (g->frames_left > 0 && --g->frames_left == 0)
+        g->pending_key = -1;
+    if (g->confirmed_frames_left > 0 &&
+        --g->confirmed_frames_left == 0)
+        g->confirmed_key = -1;
+}
+qol_friendly_guard_t *qol_friendly_guard_global(void)
+{
+    static qol_friendly_guard_t guard;
+    static bool ready;
+    if (!ready) {
+        qol_friendly_guard_init(&guard, true);
+        ready = true;
+    }
+    return &guard;
+}
+int qol_friendly_key(int attacker_index, int target_key)
+{
+    if (attacker_index < 0) attacker_index = 0;
+    if (target_key < 0) target_key = 0;
+    return attacker_index * 1000 + target_key;
+}
+int qol_friendly_identity_key(int attacker_index, int slot,
+                              const dk_char_record_t *target)
+{
+    uint32_t h = 2166136261u;
+    int i;
+    /* FNV-1a over attacker, slot and identity fields. */
+    h = (h ^ (uint32_t)(attacker_index + 1)) * 16777619u;
+    h = (h ^ (uint32_t)(slot + 101)) * 16777619u;
+    if (target) {
+        for (i = 0; i < 7; i++)
+            h = (h ^ (uint8_t)target->name[i]) * 16777619u;
+        h = (h ^ target->class_mask_monster) * 16777619u;
+        h = (h ^ target->hp_max) * 16777619u;
+        h = (h ^ target->level) * 16777619u;
+        /* Stage 42: xp_pool drains in combat; excluding it keeps
+         * confirm identity stable. */
+    }
+    return (int)(h & 0x7FFFFFFFu);
+}
+
+qol_wait_result_t qol_wait_advance(int clock_a, int clock_tick,
+                                   const int limits[9], int ticks)
+{
+    qol_wait_result_t r;
+    r.clock_a = clock_a; r.clock_tick = clock_tick; r.hours_crossed = 0;
+    if (r.clock_a < 0 || r.clock_a > 8) r.clock_a = 0;
+    if (r.clock_tick < 0) r.clock_tick = 0;
+    if (!limits || ticks <= 0) return r;
+    while (ticks-- > 0) {
+        r.clock_tick++;
+        if (r.clock_tick > limits[r.clock_a]) {
+            r.clock_tick = 0;
+            r.clock_a = r.clock_a >= 8 ? 0 : r.clock_a + 1;
+            r.hours_crossed++;
+        }
+    }
+    return r;
+}

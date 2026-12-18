@@ -1,0 +1,2 @@
+Place your own Drakkhen game files in this folder.
+The port bundles no game files; it reads your original files at runtime.
