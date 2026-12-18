@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Stage 55 corrupt-input CLI parser regressions.
+
+Usage: test_cli_parsers.py <creator-exe> <drakkhen-exe>
+
+Creator script parsing happens before any game file is needed:
+a malformed script exits 2, a well-formed script in an empty
+game directory exits 3 (side-save templates missing).  The
+launcher menu needs only an (empty) game directory.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+GOOD = (
+    "fighter f AAAAA 0 0 1 2 3 4\n"
+    "scout m BBBBB 0 0 1 2 3 4\n"
+    "mage f CCCCC 0 0 1 2 3 4\n"
+    "priest m DDDDD 0 0 1 2 3 4\n"
+)
+
+
+def run_creator(exe, game, out, script_text):
+    path = os.path.join(out, "script.txt")
+    with open(path, "w") as f:
+        f.write(script_text)
+    r = subprocess.run(
+        [exe, "--game-dir", game, "--out-dir", out,
+         "--script", path],
+        capture_output=True, text=True, timeout=30)
+    return r.returncode
+
+
+def main():
+    creator, drakkhen = sys.argv[1], sys.argv[2]
+    with tempfile.TemporaryDirectory() as td:
+        game = os.path.join(td, "game")
+        out = os.path.join(td, "out")
+        os.mkdir(game)
+        os.mkdir(out)
+        # Well-formed: parses, then fails on missing templates.
+        assert run_creator(creator, game, out, GOOD) == 3
+        # Stage 55: assignment tokens that wrapped through %u
+        # (4294967296 -> 0) or carry a sign are malformed.
+        for bad in ("4294967296", "8589934593", "-1", "+1", "99999999999999999999"):
+            text = GOOD.replace("AAAAA 0 0", "AAAAA 0 " + bad, 1)
+            rc = run_creator(creator, game, out, text)
+            assert rc == 2, (bad, rc)
+        # Stage 55: a character smuggled in the tail of an
+        # over-long comment line is not a character line; the
+        # remaining three lines are too few.
+        text = "#" + "x" * 254 + GOOD
+        assert run_creator(creator, game, out, text) == 2
+        # An over-long comment followed by four real lines is fine.
+        text = "#" + "x" * 300 + "\n" + GOOD
+        assert run_creator(creator, game, out, text) == 3
+        # Stage 62: names the UI cannot produce, duplicate
+        # names / sex+class pairs, and non-permutation stat
+        # assignments are malformed scripts (exit 2), not
+        # generic runtime failures (exit 3).
+        for bad_text in (
+                GOOD.replace("AAAAA", "aaaaa", 1),
+                GOOD.replace("BBBBB", "AAAAA", 1),
+                GOOD.replace("scout m", "fighter f", 1),
+                GOOD.replace("AAAAA 0 0 1 2 3 4",
+                             "AAAAA 0 0 0 2 3 4", 1)):
+            rc = run_creator(creator, game, out, bad_text)
+            assert rc == 2, (bad_text, rc)
+        # An over-long character line is malformed.
+        text = GOOD.replace("AAAAA", "A" * 300, 1)
+        assert run_creator(creator, game, out, text) == 2
+
+        # Stage 55: launcher menu consumes an over-long line
+        # whole; the '5' in its tail is not the next choice.
+        # The following real '5' line then quits (exit 1).
+        inp = "x" * 63 + "5\n5\n"
+        r = subprocess.run([drakkhen, "--game-dir", game],
+                           input=inp, capture_output=True,
+                           text=True, timeout=30)
+        assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
+        assert r.stdout.count("Choice:") == 2, r.stdout
+        assert "Choose 1-5." in r.stdout, r.stdout
+    print("cli_parsers PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

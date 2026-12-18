@@ -1,0 +1,160 @@
+Drakkhen port for Windows 11 -- README
+=====================================
+
+This is a portable-C rewrite (from decompilation/disassembly of
+the original, not a clean-room reimplementation) of the 1989 PC
+game Drakkhen that runs on modern Windows. It contains NO game
+files of its own: it needs your
+original game files to play. Original game files are not included.
+
+WHAT YOU NEED FIRST
+-------------------
+Your own copy of the game files, from your Steam install of
+Drakkhen. Copy the game data files from the Steam game folder
+into the "game" folder next to this file, so that
+game\DRAKM.CC1, game\DRAKTJ.CC1, game\DRDRIVER.6C1 and the rest
+sit directly there (not nested in a subfolder). Extra DOSBox or
+Steam launcher files are harmless but unnecessary. The game
+files are NOT included here and must come from your own install.
+Extract this package to a short path with ordinary (ASCII)
+folder names; spaces are fine.
+
+HOW TO PLAY
+-----------
+1. Copy your game files into the game\ folder (see above).
+2. Double-click "Play Drakkhen.bat".
+3. To make a new party first, double-click "Character Creator.bat"
+   (or choose 1 Creation at the game's launcher menu -- it runs
+   the same creator and returns to the menu afterwards).
+   Launcher menu: 1 Creation, 2 Game, 3 Select video card,
+   4 Joystick calibration, 5 Return to DOS. Joystick calibration
+   is the original upper-left / centre / lower-right flow and
+   lasts for the session only (no file is written); the stick is
+   ignored until calibrated.
+   Controls: arrows move/turn and step the pointer;
+   Home/PgUp/End/PgDn step it diagonally; Q/W and Space are the
+   button keys (Insert/Delete also work); mouse left = button 2,
+   right = button 1. A calibrated joystick walks/turns, aims the
+   pointer, and its buttons act as button 1/2. The window can be
+   resized; F11 or Alt+Enter toggles fullscreen.
+
+Saves are written into the game\ folder (PERSO.SAV and friends),
+alongside your original files. The original game files are never
+modified by the port except for the save files it writes, exactly
+as the original game did.
+
+In the creator: pick sex, then class (each combination once per
+party), type a name, answer "Satisfied?" (NO re-rolls, twice at
+most), then drag each rolled value onto a stat. ESC asks "Are you
+sure" except during name entry, where it just clears the name.
+At the end you can keep the party or redo it; the drive screen
+(F1/F2/F3) always saves into the game\ folder in this port.
+A calibrated joystick moves the creator pointer (button 2 =
+mouse-left, button 1 = mouse-right); creator music plays during
+creation (F9 toggles mute), as in the original.
+
+WHAT IS IN THIS FOLDER
+----------------------
+drakkhen.exe          the game
+creator.exe           the character creator (standalone)
+harness.exe           a small self-test (decodes the game files
+                      and shows a test pattern; exit code 0 means
+                      the files decoded correctly)
+Harness.bat           double-click to run the self-test on
+                      game\DRAKM.CC1
+SDL2.dll              the SDL2 library the game needs (zlib
+                      license -- see licenses\SDL2-LICENSE-zlib.txt)
+Play Drakkhen.bat     double-click to play
+Character Creator.bat double-click to make a new party
+README.txt            this file
+game\                 put your game files here (contains only
+                      PLACE_YOUR_GAME_FILES_HERE.txt as shipped)
+licenses\             licenses for the bundled libraries
+  SDL2-LICENSE-zlib.txt       SDL 2.30.0
+  Nuked-OPL3-LICENSE-LGPL-2.1.txt
+                              the AdLib sound emulator, built into
+                              drakkhen.exe (LGPL 2.1)
+
+TROUBLESHOOTING
+---------------
+- "drakkhen: --game-dir is required": you ran drakkhen.exe
+  directly instead of the .bat file. Use "Play Drakkhen.bat".
+- An error about a missing file (the .bat pause keeps it on
+  screen): the game\ folder is empty or incomplete. Copy the
+  game data files from your Steam Drakkhen folder into it.
+- No sound: the game uses your normal Windows audio device; check
+  your volume and default playback device. Creator music plays
+  during creation; F9 toggles mute.
+- Windows SmartScreen may warn about an unknown publisher on
+  first run: these executables are unsigned. Only run them if
+  you trust where this package came from.
+- A missing-DLL error: keep SDL2.dll in the same folder as
+  drakkhen.exe / creator.exe; do not move the .exe files alone.
+- Keep the DRK1 file in game\ (see Known limitations).
+
+KNOWN LIMITATIONS (this build)
+------------------------------
+- This Windows build has been compiled and its file format
+  verified, but it has NOT yet been played through on a real
+  Windows 11 machine. The game logic itself is verified on Linux
+  (the automated test suite passes in SDL2 and stub builds, plus
+  sanitizer spot-checks), and the Windows binary is built from the
+  exact same code. First run, mouse/keyboard feel, and audible
+  sound are still human checks (below).
+- Picture/colours are verified against DOSBox captures at the
+  positions/headings/zones checked (load frame differs only by
+  the DOSBox mouse cursor; the frame after Return is
+  pixel-identical at the checked positions; palette RGB-exact).
+  That is not a guarantee for every screen: note anything odd
+  in colours, zone backgrounds/sprites, or dialogue/spellbook
+  text.
+- Mouse buttons match the original table: left click is button 2
+  (menu select, spell step, dialogue grid), right click is
+  button 1 (select/toggle/cast). Spell names draw in the
+  original rune glyphs. Saving asks F1 Drive A / F2 Hard Disk
+  after confirming, as in DOSBox; choose F2.
+- Sound is implemented and was compared headlessly against
+  DOSBox captures, but it has not been listened to yet on any
+  machine -- please note any wrong tempo, balance, or timbre.
+- The creator's full flow is tested headless with scripted
+  mouse/keyboard/joystick (including a stick-only party), but
+  not yet by a human on a real display.
+- Building interiors can be entered in normal play: walk up to
+  a building and click inside it to deploy the current character
+  through the gate (idle approach alone does not open it). The
+  lord's building in zone 0 is the proven route -- walk up, cast
+  INVISIB, click to deploy inside -- and the quest chain that
+  follows (the lord's mission, reporting back) works. The
+  shop/temple flows themselves are verified headless by direct
+  entry. The zone 1 and 2 interiors still need in-game
+  progression first (a level-2 UNLOCK spell, then the quest
+  chain), so they are not reachable from a fresh party yet.
+- Game filenames are matched case-insensitively (upper, lower
+  or unique mixed case; ambiguous spellings fail closed), and
+  saves update an existing save file even if its name's case
+  differs.
+- Keep DRK1 in the game folder: it selects the VGA graphics.
+  The alternate non-VGA file set is not included in the Steam
+  copy and is not supported.
+
+PLEASE CHECK (first human run)
+------------------------------
+1. It starts (no crash, missing-DLL error, or black window);
+   launcher menu, intro untouched, picture and colours right.
+   Run Harness.bat once (exit code 0 = files decode).
+2. Walk/turn with arrows and (after menu 4 calibration) a real
+   stick; Q/W/Space/Insert/Delete; resize/fullscreen; Alt-Tab
+   while holding input; character screen (use/sell/pool);
+   dialogue grid cells 0-8; spell step and cast.
+3. Save (choose F2 Hard Disk), quit, reload.
+4. Make a party in the creator (try a re-roll, a 7+-character
+   name, drag assignment, keep NO once, ESC abort; stick
+   pointer/drag, button keys, pointer feel, creator music),
+   then load that party in the game.
+5. Approach a building and click inside it to deploy through
+   the gate -- the lord's building in zone 0 is the proven
+   route (walk up, cast INVISIB, click to deploy inside).
+   Idle approach alone does not open the gate.
+6. Meet a monster / fight: note anything odd in animation,
+   damage, or how the fight ends.
+7. Listen: music/SFX tempo, balance, timbre (incl. creator music).

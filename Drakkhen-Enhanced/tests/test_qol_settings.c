@@ -1,0 +1,461 @@
+/* test_qol_settings.c -- QoL items 0+8: settings persistence
+ * and the controls mapping layer.  Pure API tests plus a
+ * headless platform init proving no cfg file is touched. */
+
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L /* setenv/unsetenv */
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "drakkhen/platform.h"
+#include "drakkhen/qol_settings.h"
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        checks++;                                                         \
+        if (!(cond)) {                                                    \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
+            failures++;                                                   \
+        }                                                                 \
+    } while (0)
+
+static const char *k_path = "test_qol_settings.cfg";
+
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (f) {
+        CHECK(fputs(text, f) >= 0);
+        CHECK(fclose(f) == 0);
+    }
+}
+
+static bool file_exists(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+int main(void)
+{
+    qol_settings_t s, loaded;
+    int i, key, x, y;
+    char name[16];
+
+    remove(k_path);
+
+    /* Defaults reproduce the pre-QoL build exactly. */
+    qol_settings_defaults(&s);
+    CHECK(s.window_scale == 0); /* caller's scale (3) */
+    CHECK(!s.fullscreen);
+    CHECK(s.master_volume == 100);
+    CHECK(!s.mute);
+    CHECK(!s.controls.mouse_swap_buttons);
+    CHECK(s.controls.pointer_speed_percent == 100);
+    CHECK(s.controls.gamepad_enabled);
+    CHECK(!s.controls.gamepad_use_controller);
+    CHECK(s.controls.gamepad_axis_x == 0);
+    CHECK(s.controls.gamepad_axis_y == 1);
+    CHECK(s.controls.gamepad_button1 == 0);
+    CHECK(s.controls.gamepad_button2 == 1);
+    CHECK(s.controls.gamepad_deadzone == 0);
+    for (i = 0; i < QOL_ACTION_COUNT; i++)
+        CHECK(s.controls.key_binding[i] ==
+              qol_controls_action_key((qol_action_t)i));
+
+    /* Identity translation under defaults. */
+    for (key = 0; key < 512; key++)
+        CHECK(qol_controls_translate_key(&s.controls, key) == key);
+    CHECK(qol_controls_translate_mouse_button(&s.controls, 1) == 1);
+    CHECK(qol_controls_translate_mouse_button(&s.controls, 3) == 3);
+    CHECK(qol_controls_translate_mouse_buttons(&s.controls, 7u) == 7u);
+
+    /* Round-trip every field through the cfg file. */
+    s.window_scale = 4;
+    s.fullscreen = true;
+    s.master_volume = 37;
+    s.mute = true;
+    s.controls.mouse_swap_buttons = true;
+    s.controls.pointer_speed_percent = 150;
+    s.controls.gamepad_enabled = false;
+    s.controls.gamepad_use_controller = true;
+    s.controls.gamepad_axis_x = 2;
+    s.controls.gamepad_axis_y = 3;
+    s.controls.gamepad_button1 = 4;
+    s.controls.gamepad_button2 = 5;
+    s.controls.gamepad_deadzone = 6000;
+    s.controls.key_binding[QOL_ACTION_UP] = 'w';
+    s.controls.key_binding[QOL_ACTION_DOWN] = 'z'; /* Stage53: s reserved */
+    s.controls.key_binding[QOL_ACTION_CONFIRM] = 'x';
+    s.controls.key_binding[QOL_ACTION_BUTTON1] = 'b' /* Stage42: F9 reserved original mute */;
+    CHECK(qol_settings_save(k_path, &s));
+    CHECK(qol_settings_load(k_path, &loaded));
+    CHECK(loaded.window_scale == 4);
+    CHECK(loaded.fullscreen);
+    CHECK(loaded.master_volume == 37);
+    CHECK(loaded.mute);
+    CHECK(loaded.controls.mouse_swap_buttons);
+    CHECK(loaded.controls.pointer_speed_percent == 150);
+    CHECK(!loaded.controls.gamepad_enabled);
+    CHECK(loaded.controls.gamepad_use_controller);
+    CHECK(loaded.controls.gamepad_axis_x == 2);
+    CHECK(loaded.controls.gamepad_axis_y == 3);
+    CHECK(loaded.controls.gamepad_button1 == 4);
+    CHECK(loaded.controls.gamepad_button2 == 5);
+    CHECK(loaded.controls.gamepad_deadzone == 6000);
+    CHECK(loaded.controls.key_binding[QOL_ACTION_UP] == 'w');
+    CHECK(loaded.controls.key_binding[QOL_ACTION_DOWN] == 'z');
+    CHECK(loaded.controls.key_binding[QOL_ACTION_CONFIRM] == 'x');
+    CHECK(loaded.controls.key_binding[QOL_ACTION_BUTTON1] ==
+          'b' /* Stage42: F9 reserved original mute */);
+    CHECK(loaded.controls.key_binding[QOL_ACTION_LEFT] ==
+          DRAK_KEY_LEFT);
+
+    /* Remapped translation: bound key acts, old canonical
+     * key is suppressed, unrelated keys pass through. */
+    CHECK(qol_controls_translate_key(&loaded.controls, 'w') ==
+          DRAK_KEY_UP);
+    CHECK(qol_controls_translate_key(&loaded.controls,
+                                     DRAK_KEY_UP) ==
+          DRAK_KEY_NONE);
+    CHECK(qol_controls_translate_key(&loaded.controls, 'o') == 'o');
+    CHECK(qol_controls_translate_key(&loaded.controls,
+                                     DRAK_KEY_LEFT) ==
+          DRAK_KEY_LEFT);
+    /* Swapping two actions swaps them. */
+    qol_settings_defaults(&s);
+    s.controls.key_binding[QOL_ACTION_UP] = DRAK_KEY_DOWN;
+    s.controls.key_binding[QOL_ACTION_DOWN] = DRAK_KEY_UP;
+    qol_settings_sanitize(&s);
+    CHECK(qol_controls_translate_key(&s.controls, DRAK_KEY_UP) ==
+          DRAK_KEY_DOWN);
+    CHECK(qol_controls_translate_key(&s.controls, DRAK_KEY_DOWN) ==
+          DRAK_KEY_UP);
+
+    /* Mouse swap: left/right only. */
+    qol_settings_defaults(&s);
+    s.controls.mouse_swap_buttons = true;
+    CHECK(qol_controls_translate_mouse_button(&s.controls, 1) == 3);
+    CHECK(qol_controls_translate_mouse_button(&s.controls, 2) == 2);
+    CHECK(qol_controls_translate_mouse_button(&s.controls, 3) == 1);
+    CHECK(qol_controls_translate_mouse_buttons(&s.controls, 1u) == 4u);
+    CHECK(qol_controls_translate_mouse_buttons(&s.controls, 4u) == 1u);
+    CHECK(qol_controls_translate_mouse_buttons(&s.controls, 7u) == 7u);
+
+    /* Missing file / disabled path: defaults, false. */
+    remove(k_path);
+    CHECK(!qol_settings_load(k_path, &loaded));
+    CHECK(loaded.master_volume == 100);
+    CHECK(loaded.window_scale == 0);
+    CHECK(!qol_settings_load("", &loaded));
+    CHECK(!qol_settings_save("", &s));
+    CHECK(!qol_settings_load(k_path, NULL));
+    CHECK(!qol_settings_save(k_path, NULL));
+
+    /* Hand-edited file: comments, whitespace, unknown keys,
+     * invalid values ignored, out-of-range values clamped. */
+    write_text(k_path,
+               "# comment\n"
+               "; another\n"
+               "\n"
+               " window_scale = 99 \n"
+               "master_volume=-5\n"
+               "mute=yes\n"
+               "fullscreen=maybe\n"
+               "pointer_speed_percent=10\n"
+               "future_setting=123\n"
+               "key_up = i\n"
+               "key_down=nonsense\n"
+               "key_nope=w\n"
+               "garbage line\n");
+    CHECK(qol_settings_load(k_path, &loaded));
+    CHECK(loaded.window_scale == 8);       /* clamped */
+    CHECK(loaded.master_volume == 0);      /* clamped */
+    CHECK(loaded.mute);
+    CHECK(!loaded.fullscreen);             /* invalid: default */
+    CHECK(loaded.controls.pointer_speed_percent == 50);
+    CHECK(loaded.controls.key_binding[QOL_ACTION_UP] == 'i');
+    CHECK(loaded.controls.key_binding[QOL_ACTION_DOWN] ==
+          DRAK_KEY_DOWN);
+
+    /* Stage 40: an over-long line is skipped whole; its tail
+     * must not parse as a fresh key=value. */
+    {
+        FILE *f = fopen(k_path, "w");
+        int i;
+        CHECK(f != NULL);
+        if (f) {
+            for (i = 0; i < 600; i++) fputc('x', f);
+            fputs("wait_ticks=99\nwait_ticks=42\n", f);
+            fclose(f);
+        }
+        CHECK(qol_settings_load(k_path, &loaded));
+        CHECK(loaded.help.wait_ticks == 42);
+    }
+
+    /* Duplicate bindings: first action wins, later reverts. */
+    qol_settings_defaults(&s);
+    s.controls.key_binding[QOL_ACTION_UP] = 'w';
+    s.controls.key_binding[QOL_ACTION_DOWN] = 'w';
+    s.controls.key_binding[QOL_ACTION_LEFT] = -1; /* invalid */
+    qol_settings_sanitize(&s);
+    CHECK(s.controls.key_binding[QOL_ACTION_UP] == 'w');
+    CHECK(s.controls.key_binding[QOL_ACTION_DOWN] == DRAK_KEY_DOWN);
+    CHECK(s.controls.key_binding[QOL_ACTION_LEFT] == DRAK_KEY_LEFT);
+
+    /* Stage 41: duplicates always distinct, QoL keys reserved. */
+    qol_settings_defaults(&s);
+    s.controls.key_binding[QOL_ACTION_UP] = DRAK_KEY_DOWN;
+    s.controls.key_binding[QOL_ACTION_DOWN] = DRAK_KEY_DOWN;
+    qol_settings_sanitize(&s);
+    {
+        int a, b, distinct = 1;
+        for (a = 0; a < QOL_ACTION_COUNT; a++)
+            for (b = a + 1; b < QOL_ACTION_COUNT; b++)
+                if (s.controls.key_binding[a] ==
+                    s.controls.key_binding[b])
+                    distinct = 0;
+        CHECK(distinct);
+        CHECK(s.controls.key_binding[QOL_ACTION_UP] == DRAK_KEY_DOWN);
+        CHECK(s.controls.key_binding[QOL_ACTION_DOWN] != DRAK_KEY_DOWN);
+    }
+    qol_settings_defaults(&s);
+    s.controls.key_binding[QOL_ACTION_UP] = 'm';
+    s.controls.key_binding[QOL_ACTION_DOWN] = '.';
+    s.controls.key_binding[QOL_ACTION_LEFT] = DRAK_KEY_TAB;
+    s.controls.key_binding[QOL_ACTION_RIGHT] = DRAK_KEY_F10;
+    s.controls.key_binding[QOL_ACTION_CONFIRM] = 'e';
+    qol_settings_sanitize(&s);
+    CHECK(s.controls.key_binding[QOL_ACTION_UP] == DRAK_KEY_UP);
+    CHECK(s.controls.key_binding[QOL_ACTION_DOWN] == DRAK_KEY_DOWN);
+    CHECK(s.controls.key_binding[QOL_ACTION_LEFT] == DRAK_KEY_LEFT);
+    CHECK(s.controls.key_binding[QOL_ACTION_RIGHT] == DRAK_KEY_RIGHT);
+    CHECK(s.controls.key_binding[QOL_ACTION_CONFIRM] ==
+          DRAK_KEY_RETURN);
+    CHECK(qol_controls_key_reserved('p') &&
+          qol_controls_key_reserved(DRAK_KEY_F12) &&
+          !qol_controls_key_reserved('w'));
+    /* Stage 53: save-panel S/L/Q are reserved too, so a
+     * remap cannot steal them (binding reverts to default). */
+    CHECK(qol_controls_key_reserved('s') &&
+          qol_controls_key_reserved('l') &&
+          qol_controls_key_reserved('q') &&
+          qol_controls_key_reserved('S'));
+    qol_settings_defaults(&s);
+    s.controls.key_binding[QOL_ACTION_DOWN] = 's';
+    s.controls.key_binding[QOL_ACTION_CONFIRM] = 'l';
+    qol_settings_sanitize(&s);
+    CHECK(s.controls.key_binding[QOL_ACTION_DOWN] == DRAK_KEY_DOWN);
+    CHECK(s.controls.key_binding[QOL_ACTION_CONFIRM] ==
+          DRAK_KEY_RETURN);
+    /* All-same binding still yields 12 distinct keys. */
+    qol_settings_defaults(&s);
+    for (i = 0; i < QOL_ACTION_COUNT; i++)
+        s.controls.key_binding[i] = 'w';
+    qol_settings_sanitize(&s);
+    {
+        int a, b, distinct = 1;
+        for (a = 0; a < QOL_ACTION_COUNT; a++)
+            for (b = a + 1; b < QOL_ACTION_COUNT; b++)
+                if (s.controls.key_binding[a] ==
+                    s.controls.key_binding[b])
+                    distinct = 0;
+        CHECK(distinct);
+    }
+    /* Stage 41 calibration independence. */
+    {
+        drak_joystick_calibration_t stick = { -100, -90, 5, 6, 200, 210 };
+        drak_joystick_calibration_t got;
+        CHECK(qol_controls_calibration_for(true, &stick, true, &got) &&
+              got.min_x == -32768 && got.center_x == 0 &&
+              got.max_x == 32767);
+        CHECK(qol_controls_calibration_for(false, &stick, true, &got) &&
+              got.min_x == -100 && got.max_y == 210);
+        CHECK(!qol_controls_calibration_for(false, &stick, false, &got));
+    }
+    /* Stage 41 BOM + inline comments + unknown preserved +
+     * atomic save (tmp blocked leaves original intact). */
+    {
+        FILE *f = fopen(k_path, "wb");
+        CHECK(f != NULL);
+        if (f) {
+            fputs("\xEF\xBB\xBFwait_ticks=42 # slower\n", f);
+            fputs("mute=1 ; quiet\n", f);
+            fputs("future_setting=123\n", f);
+            fputs("key_up=i # north\n", f);
+            fclose(f);
+        }
+        CHECK(qol_settings_load(k_path, &loaded));
+        CHECK(loaded.help.wait_ticks == 42);
+        CHECK(loaded.mute);
+        CHECK(loaded.controls.key_binding[QOL_ACTION_UP] == 'i');
+        loaded.master_volume = 33;
+        CHECK(qol_settings_save(k_path, &loaded));
+        CHECK(!file_exists("test_qol_settings.cfg.tmp"));
+        {
+            char text[8192];
+            FILE *f2 = fopen(k_path, "r");
+            size_t got = f2 ? fread(text, 1, sizeof(text) - 1, f2) : 0;
+            text[got] = '\0';
+            if (f2) fclose(f2);
+            CHECK(strstr(text, "future_setting=123") != NULL);
+            CHECK(strstr(text, "master_volume=33") != NULL);
+        }
+        CHECK(qol_settings_load(k_path, &loaded));
+        CHECK(loaded.master_volume == 33 &&
+              loaded.help.wait_ticks == 42);
+    }
+
+    /* Stage 56: a pre-existing "<cfg>.tmp" user file is
+     * neither clobbered nor deleted by a settings save. */
+    {
+        FILE *f = fopen("test_qol_settings.cfg.tmp", "wb");
+        char text[16] = {0};
+        CHECK(f != NULL);
+        if (f) { fputs("USERFILE", f); fclose(f); }
+        qol_settings_defaults(&s);
+        s.master_volume = 44;
+        CHECK(qol_settings_save(k_path, &s));
+        f = fopen("test_qol_settings.cfg.tmp", "rb");
+        if (f) { size_t got = fread(text, 1, sizeof(text) - 1, f);
+                 text[got] = '\0';
+                 fclose(f); }
+        CHECK(strcmp(text, "USERFILE") == 0);
+        CHECK(!file_exists("test_qol_settings.cfg.tmp.1"));
+        CHECK(qol_settings_load(k_path, &loaded));
+        CHECK(loaded.master_volume == 44);
+        (void)remove("test_qol_settings.cfg.tmp");
+    }
+
+    /* Key names round-trip; aliases parse; junk rejected. */
+    for (i = 0; i < QOL_ACTION_COUNT; i++) {
+        key = qol_controls_action_key((qol_action_t)i);
+        CHECK(qol_controls_key_name(key, name, sizeof(name)));
+        CHECK(qol_controls_parse_key(name, &x));
+        CHECK(x == key);
+        CHECK(qol_controls_action_name((qol_action_t)i) != NULL);
+    }
+    CHECK(qol_controls_parse_key("ESC", &x) && x == DRAK_KEY_ESCAPE);
+    CHECK(qol_controls_parse_key("enter", &x) &&
+          x == DRAK_KEY_RETURN);
+    CHECK(qol_controls_parse_key("PgUp", &x) &&
+          x == DRAK_KEY_PAGEUP);
+    CHECK(qol_controls_parse_key("Q", &x) && x == 'q');
+    CHECK(!qol_controls_parse_key("", &x));
+    CHECK(!qol_controls_parse_key("banana", &x));
+    CHECK(!qol_controls_parse_key(NULL, &x));
+    CHECK(!qol_controls_key_name(DRAK_KEY_NONE, name, sizeof(name)));
+    CHECK(qol_controls_action_key(QOL_ACTION_COUNT) ==
+          DRAK_KEY_NONE);
+
+    /* Pointer speed: 100% exact, 200% doubles deltas, 50%
+     * halves with remainder, first sample snaps, clamps. */
+    {
+        qol_pointer_state_t pointer;
+        qol_settings_defaults(&s);
+        qol_pointer_reset(&pointer);
+        qol_pointer_apply(&s.controls, &pointer, 10, 20, &x, &y);
+        CHECK(x == 10 && y == 20);
+        qol_pointer_apply(&s.controls, &pointer, 110, 70, &x, &y);
+        CHECK(x == 110 && y == 70);
+
+        s.controls.pointer_speed_percent = 200;
+        qol_pointer_reset(&pointer);
+        qol_pointer_apply(&s.controls, &pointer, 100, 100, &x, &y);
+        CHECK(x == 100 && y == 100); /* snap */
+        qol_pointer_apply(&s.controls, &pointer, 110, 90, &x, &y);
+        CHECK(x == 120 && y == 80);
+        qol_pointer_apply(&s.controls, &pointer, 319, 0, &x, &y);
+        CHECK(x == DRAK_VIDEO_W - 1 && y == 0); /* clamped */
+
+        s.controls.pointer_speed_percent = 50;
+        qol_pointer_reset(&pointer);
+        qol_pointer_apply(&s.controls, &pointer, 100, 100, &x, &y);
+        qol_pointer_apply(&s.controls, &pointer, 101, 100, &x, &y);
+        CHECK(x == 100 && y == 100); /* half pixel held */
+        qol_pointer_apply(&s.controls, &pointer, 102, 100, &x, &y);
+        CHECK(x == 101 && y == 100);
+    }
+
+    /* Gamepad mapping: defaults, custom indices, deadzone,
+     * missing axes/buttons, disabled. */
+    {
+        int axes[4] = { 1000, -2000, 3000, -4000 };
+        bool buttons[4] = { true, false, false, true };
+        drak_joystick_state_t joy;
+        qol_settings_defaults(&s);
+        CHECK(qol_controls_map_gamepad(&s.controls, axes, 4,
+                                       buttons, 4, &joy));
+        CHECK(joy.axis_x == 1000 && joy.axis_y == -2000);
+        CHECK(joy.buttons == 1u);
+        s.controls.gamepad_axis_x = 2;
+        s.controls.gamepad_axis_y = 3;
+        s.controls.gamepad_button1 = 3;
+        s.controls.gamepad_button2 = 0;
+        s.controls.gamepad_deadzone = 3500;
+        CHECK(qol_controls_map_gamepad(&s.controls, axes, 4,
+                                       buttons, 4, &joy));
+        CHECK(joy.axis_x == 0);      /* 3000 inside deadzone */
+        CHECK(joy.axis_y == -4000);  /* outside */
+        CHECK(joy.buttons == 3u);
+        CHECK(qol_controls_map_gamepad(&s.controls, axes, 1,
+                                       buttons, 1, &joy));
+        CHECK(joy.axis_x == 0 && joy.axis_y == 0);
+        CHECK(joy.buttons == 2u);    /* button2 index 0 held */
+        s.controls.gamepad_enabled = false;
+        CHECK(!qol_controls_map_gamepad(&s.controls, axes, 4,
+                                        buttons, 4, &joy));
+        CHECK(joy.axis_x == 0 && joy.buttons == 0u);
+        CHECK(!qol_controls_map_gamepad(&s.controls, axes, 4,
+                                        buttons, 4, NULL));
+    }
+
+    /* Current-settings store sanitises and resets. */
+    qol_settings_defaults(&s);
+    s.master_volume = 250;
+    qol_settings_set_current(&s);
+    CHECK(qol_settings_current()->master_volume == 100);
+    qol_settings_reset_current();
+    CHECK(qol_settings_current()->master_volume == 100);
+    CHECK(qol_settings_current()->window_scale == 0);
+
+#ifndef _WIN32
+    /* Environment path override, empty disables. */
+    CHECK(setenv(QOL_SETTINGS_ENV_PATH, k_path, 1) == 0);
+    CHECK(strcmp(qol_settings_default_path(), k_path) == 0);
+    qol_settings_defaults(&s);
+    s.master_volume = 42;
+    CHECK(qol_settings_save(NULL, &s));
+    CHECK(qol_settings_load(NULL, &loaded));
+    CHECK(loaded.master_volume == 42);
+    CHECK(setenv(QOL_SETTINGS_ENV_PATH, "", 1) == 0);
+    CHECK(!qol_settings_load(NULL, &loaded));
+    CHECK(unsetenv(QOL_SETTINGS_ENV_PATH) == 0);
+    CHECK(strcmp(qol_settings_default_path(),
+                 QOL_SETTINGS_DEFAULT_PATH) == 0);
+#endif
+
+    /* Headless/stub platform init+shutdown touches no cfg
+     * file (deterministic runs stay byte-identical). */
+    remove(QOL_SETTINGS_DEFAULT_PATH);
+    drak_platform_set_headless(1);
+    CHECK(drak_platform_init("test_qol_settings", 3) == 0);
+    if (strcmp(drak_platform_name(), "stub") == 0)
+        CHECK(qol_settings_current()->master_volume == 100);
+    drak_platform_shutdown();
+    CHECK(!file_exists(QOL_SETTINGS_DEFAULT_PATH));
+
+    remove(k_path);
+    printf("test_qol_settings: %d checks, %d failures\n",
+           checks, failures);
+    return failures ? 1 : 0;
+}
