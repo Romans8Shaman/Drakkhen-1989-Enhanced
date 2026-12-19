@@ -25,7 +25,7 @@
  *   - sound_event (2e4f:0000) is DORMANT: it writes two variables
  *     nothing reads, and never produces sound.
  *
- * Argument order (Stage 2h headless DOSBox comparison): the
+ * Argument order (headless DOSBox comparison): the
  * original far wrappers take (CX=value, SI=mask, DX=cmd), so the
  * disassembly call patterns read (1, 0, 0x1000) for "fade
  * interval 1" and (vol, 0, 0x8000) for "fade to vol".  The port's
@@ -132,7 +132,7 @@ static bool join_game_path(char *out, size_t out_len, const char *game_dir,
 }
 
 /* Decode one chunk of a container file from the game directory,
- * through a small decoded-chunk cache (Stage 2r).  Returns a
+ * through a small decoded-chunk cache.  Returns a
  * BORROWED buffer owned by the cache (valid until the next
  * load_chunk call; both callers copy out of it immediately --
  * the monster loader into the caller's buffer, the bank loader
@@ -143,7 +143,7 @@ static bool join_game_path(char *out, size_t out_len, const char *game_dir,
  * mixed-case extraction) on case-sensitive filesystems.
  *
  * Why: every monster spawn re-read and re-decoded the whole
- * 214,682-byte MONS_VGA.8C1 (Stage 2q: 131 reads / 28.1 MB per
+ * 214,682-byte MONS_VGA.8C1 (131 reads / 28.1 MB per
  * 10,000 frames, each with a failed exact-case fopen and a
  * directory scan), and music-bank reloads did the same to
  * MUSIC.8C1.  The cache is keyed by the full joined path +
@@ -197,7 +197,7 @@ static const uint8_t *load_chunk(const char *game_dir, int file_index,
             (e->data && slot->data && e->last_use < slot->last_use))
             slot = e;
     }
-    /* Read once, then decode once (Stage 2o): a corrupt file
+    /* Read once, then decode once: a corrupt file
      * must not fall through to a different spelling's file. */
     file = drak_read_file(path, &file_len);
     if (!file)
@@ -234,7 +234,7 @@ bool dk_sound_load_mons_chunk(dk_engine_state_t *eng, const char *game_dir,
     if (!decoded)
         return false;
     /* A chunk that does not fit is a failure, not a silent
-     * truncation reported as success (Stage 2o). */
+     * truncation reported as success. */
     if (decoded_len > out_len)
         return false;
     memcpy(out_buf, decoded, decoded_len);
@@ -294,7 +294,7 @@ void dk_sound_music_check_restart(dk_engine_state_t *eng,
 {
     uint16_t result;
 
-    /* Stage 2q: no sound engine (audio device failed) -- the
+    /* No sound engine (audio device failed) -- the
      * command would report 0xFFFF forever and reload the bank
      * from disk every check.  Stay silent instead. */
     if (drak_sound_driver() == 0)

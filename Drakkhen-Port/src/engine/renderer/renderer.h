@@ -1,4 +1,4 @@
-/* renderer.h -- the Drakkhen engine renderer (Stage 2b part 2).
+/* renderer.h -- the Drakkhen engine renderer ().
  *
  * Owns the 40 CSV functions (logs/engine_subsystems.csv, subsystem ==
  * renderer): everything that draws -- blits, sprites, lines, rects,
@@ -36,7 +36,7 @@
  *     x, y, rec), 1e21:0166 (st, x1, y1, x2, y2, count) match
  *     verbatim).  The headers are still not included together:
  *     duplicate declarations and the view-struct mirror
- *     (renderer_internal.h) keep them apart.  (Stage 30C: this
+ *     (renderer_internal.h) keep them apart.  (this
  *     previously called world.h's signatures placeholders.)
  *   - dk_eng_FUN_2ca0_0190: world.h declares (mode, x, y, arg4,
  *     arg5); SIGNATURES.md names the last two (src_farptr,
@@ -92,12 +92,12 @@ uint8_t *dk_eng_renderer_visible_buffer(void);
 uint8_t *dk_eng_renderer_target(void);
 void dk_eng_renderer_set_target(uint8_t *buf);
 
-/* Stage 51: the draw target carries its usable length.  Every
+/* The draw target carries its usable length.  Every
  * primitive clips to it, so swapping the target to a resolved
  * far pointer whose remaining length is short (a small blob, a
  * DGROUP interior) can no longer plot/copy past that buffer.
  * set_target() infers the length for the draw/visible buffers
- * and for pointers inside a registered blob; Stage 60: an
+ * and for pointers inside a registered blob; an
  * unknown host buffer gets length 0 (primitives clip to
  * nothing) instead of the historical 64 KiB assumption, which
  * overran any smaller buffer.  Callers that
@@ -119,7 +119,7 @@ void dk_eng_renderer_set_target_len(uint8_t *buf, size_t len);
  *   - segment 0xA000 (VGA) or equal to st->frame_buffer_ptr: the
  *     current draw target.
  *   - segment 0xC000..0xFFFF: a registered heap blob (see
- *     below; Stage 60 generation-tagged, so a stale far pointer
+ *     below; generation-tagged, so a stale far pointer
  *     from an unregistered blob does not resolve).
  *   - anything else: NULL (code-segment pointers, unregistered
  *     heap pointers, the file-value segment of a pointer that was
@@ -128,7 +128,7 @@ uint8_t *dk_eng_resolve_farptr(dk_engine_state_t *st, dk_farptr_t fp);
 const uint8_t *dk_eng_resolve_farptr_c(const dk_engine_state_t *st,
                                        dk_farptr_t fp);
 
-/* Stage 51: length-bounded resolution.  On success *len_out is
+/* Length-bounded resolution.  On success *len_out is
  * the number of bytes usable at the returned pointer: the
  * registered blob's remaining length, the DGROUP allocation
  * remainder (sizeof(state) - offset; the stack-alias tail is
@@ -144,7 +144,7 @@ const uint8_t *dk_eng_resolve_farptr_c_len(const dk_engine_state_t *st,
                                            dk_farptr_t fp,
                                            size_t *len_out);
 
-/* Stage 51: copy the NUL-terminated string `fp` names into
+/* Copy the NUL-terminated string `fp` names into
  * `out` (at most out_len bytes including the NUL).  Returns
  * false -- and stores "" when out_len > 0 -- when the pointer
  * does not resolve, when no NUL lies inside the resolved
@@ -154,7 +154,7 @@ const uint8_t *dk_eng_resolve_farptr_c_len(const dk_engine_state_t *st,
 bool dk_eng_resolve_farptr_cstr(const dk_engine_state_t *st,
                                 dk_farptr_t fp, char *out,
                                 size_t out_len);
-/* Stage 54: resolve a far pointer to a C string, or NULL when
+/* Resolve a far pointer to a C string, or NULL when
  * no NUL terminator exists inside the containing blob /
  * DGROUP / framebuffer.  Filename and text pointers from
  * (possibly corrupt) state were strlen'd unbounded. */
@@ -164,13 +164,12 @@ const char *dk_eng_resolve_cstr_c(const dk_engine_state_t *st,
 /* Register a heap blob (a loaded sprite file, a decoded chunk, a
  * malloc'd work buffer) so far pointers to it resolve. Returns the
  * far pointer to store in the state struct (a fresh
- * generation-tagged segment in 0xC000..0xFFFF, offset 0; Stage
- * 60); the blob must stay alive while registered. At most 32
+ * generation-tagged segment in 0xC000..0xFFFF, offset 0); the blob must stay alive while registered. At most 32
  * blobs; returns {0, 0} when full. Unregister when the blob is
  * freed (11ec frees unk_6766 before reallocating it, for example).
  * Re-registering the same base returns the existing slot (no leak
  * on repeated zone loads of static buffers) and takes the length
- * exactly as re-declared (Stage 30C: no stale max length).
+ * exactly as re-declared (no stale max length).
  * The sprite blobs the loaders install into st (unk_67a2, unk_6786,
  * unk_6758, unk_67cc, unk_6972, unk_59f2, unk_59de, unk_5988,
  * unk_6754, unk_696e) must be registered by whoever loads them. */
@@ -178,7 +177,7 @@ dk_farptr_t dk_eng_renderer_register_blob(const uint8_t *base,
                                           size_t len);
 void dk_eng_renderer_unregister_blob(dk_farptr_t fp);
 
-/* Stage 51: register a blob whose allocation the registry
+/* Register a blob whose allocation the registry
  * consumer (2c84:0065 farfree) may free.  Only 2c84:0008
  * farmalloc uses this; plain register_blob() buffers (static
  * buffers, loader-owned allocations) are never freeable through
@@ -200,11 +199,11 @@ size_t dk_eng_renderer_blob_remaining(dk_farptr_t fp);
  * 11ec/0f5e refresh it from their game_dir parameter. */
 void dk_eng_renderer_set_game_dir(const char *dir);
 
-/* 2951:01f6 -- load chunk `chunk` of the .C1 container named by
+/* 2951:01f6 -- load chunk `chunk` of the.C1 container named by
  * the filename far pointer (a, b) = (offset, segment) into the
  * destination far pointer `dst` (BPE-decode in place in the
  * original).  Implemented in renderer_chunk_loader.c
- * (Stage 2d); replaces the main_stubs no-op. */
+ *; replaces the main_stubs no-op. */
 void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
                           dk_farptr_t dst);
 
@@ -219,16 +218,16 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
  * = DS:0x318): bound DS:0x2D6, present flag DS:0x2D8, ground
  * shade DS:0x2E8 (unk_e4[4]), shape colour DS:0x2E9
  * (unk_e4[5], written per shape by 29f7:05fc). They are read
- * from the state; the Stage 2e integration removed the
+ * from the state; the integration removed the
  * never-installed setter statics that shadowed them. The
- * shape colour byte is applied in 0082 (Stage 2f). */
+ * shape colour byte is applied in 0082. */
 
 /* The sprite blob DAT_2ac6_0142 (the display-list blob 29f7:0531
  * draws) and DAT_2ac6_0156 (the pattern blob 29f7:087c draws),
  * both pointers in segment 2ac6's data. Only tests install them;
  * no production caller does, and nothing reads the installed
  * values (the draw paths resolve blobs through DGROUP far
- * pointers / the blob registry), so Stage 2r removed the unused
+ * pointers / the blob registry), so removed the unused
  * getters. The setters remain for the tests that call them. */
 void dk_eng_renderer_set_view_blob(dk_farptr_t blob);
 void dk_eng_renderer_set_pattern_blob(dk_farptr_t blob);
@@ -243,7 +242,7 @@ const uint8_t *dk_eng_renderer_registered_blob(dk_farptr_t fp);
  * observability only, for the 0c21/139c blob-balance checks). */
 int dk_eng_renderer_blob_count(void);
 
-/* Vestigial display-list scale setter (Stage 39): 2d99:01c0
+/* Vestigial display-list scale setter: 2d99:01c0
  * computes ((raw + record_off) * scale_param) >> 8 from the
  * per-record offsets and its scale_param argument, so this
  * setter stores nothing.  Kept for the test that calls it. */
@@ -324,7 +323,7 @@ void dk_eng_FUN_2cec_0008(uint8_t *dst, const uint8_t *src);
  * `dst_row`). Row offsets are row*320. */
 void dk_eng_FUN_2cec_0020(const uint8_t *src, int src_row,
                           uint8_t *dst, int dst_row, int row_count);
-/* Stage 51: explicit-length forms (0 = unknown/legacy full
+/* Explicit-length forms (0 = unknown/legacy full
  * frame) for resolved buffers whose length the registry cannot
  * infer, e.g. a DGROUP interior. */
 void dk_eng_FUN_2cec_0008_len(uint8_t *dst, size_t dst_len,
@@ -352,7 +351,7 @@ void dk_eng_FUN_2cf1_0002(const uint8_t *src, int src_x, int src_y,
 /* 2e33:00df -- install the font: copy the 614 font bytes from the
  * font header `font_fp` and store the mode byte `mode`, which is
  * also the text colour (it patches 001a's plot immediate at
- * CS:0xAD; Stage 2e). (11dc:073f wraps this; the font header
+ * CS:0xAD). (11dc:073f wraps this; the font header
  * pointer is the far pointer stored at DGROUP 0x59D8/0x59DA.) */
 void dk_eng_FUN_2e33_00df(dk_engine_state_t *st, dk_farptr_t font_fp,
                           int mode);
@@ -368,7 +367,7 @@ void dk_eng_FUN_2e33_0124(int a, int b);
 void dk_eng_FUN_2e33_001a(int x, int y, uint8_t *dst,
                           const char *text);
 
-/* Stage 51: bounded forms -- scan at most text_len bytes of
+/* Bounded forms -- scan at most text_len bytes of
  * `text` (stopping at an earlier NUL), for far-pointer strings
  * whose resolved length is known but whose termination is not. */
 void dk_eng_FUN_2e33_001a_len(int x, int y, uint8_t *dst,
@@ -565,7 +564,7 @@ void dk_eng_FUN_2d8c_0085(dk_engine_state_t *st, int sprite,
 void dk_eng_FUN_2f99_004b(dk_engine_state_t *st, dk_farptr_t node);
 /* 2f99:004b: circular doubly-linked-list insert (the sprite chain).
  * The head is the farptr at DGROUP 0x46D8/0x46DA; each node's prev
- * farptr is at node+8/+0xA, its next at node+0xC/+0xE. Stage 2c:
+ * farptr is at node+8/+0xA, its next at node+0xC/+0xE.:
  * the old (rec)->farptr form was Ghidra mis-attributing the 1f9d
  * near calls to 1f9d:000b; the five 1f9d call sites now use
  * 1f9d:000b, and this is the real insert (helpers-owned). */
@@ -642,13 +641,13 @@ void dk_sound_play_song(dk_engine_state_t *st, int song_id);
 uint8_t *dk_eng_FUN_2c28_000f(dk_engine_state_t *st,
                               const char *game_dir,
                               dk_farptr_t name); /* 2c28:000f:
- * load a bare .C0 pointer-table file named by `name` (a filename-
+ * load a bare.C0 pointer-table file named by `name` (a filename-
  * table entry: resi_vga.6c0 in 11ec); BPE-decodes it, registers
  * the buffer as a blob, and relocates its offset table to far
  * pointers into that blob.  Returns the malloc'd buffer (free it
  * after unregistering its blob), or NULL on failure -- including
- * a .C1 container, which this loader must refuse.  Implemented
- * in renderer_loader.c (Stage 2c). */
+ * a.C1 container, which this loader must refuse.  Implemented
+ * in renderer_loader.c. */
 dk_farptr_t dk_eng_FUN_2c92_0006(dk_engine_state_t *st,
                                  const char *game_dir,
                                  dk_farptr_t name); /* 2c92:0006:

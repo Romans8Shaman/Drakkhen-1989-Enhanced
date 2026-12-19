@@ -211,7 +211,7 @@ static void fun_1e21_17ca_noop(dk_engine_state_t *st) {
  * ten hidden records (spell_table_hidden, DS:0x0A14) in the packed
  * struct, so slots 24..33 land exactly where the original's
  * `0x08C4 + idx * 14` computation lands.  Both ranges are declared
- * dk_spell_record_t subobjects (Stage 2x), so no cast overlay or
+ * dk_spell_record_t subobjects, so no cast overlay or
  * past-the-array indexing is involved.  Anything outside 0..33
  * (only reachable from a corrupt save/script value, never from the
  * shipped tables) resolves to the slot-0 dummy instead of reading
@@ -232,7 +232,7 @@ const dk_spell_record_t *dk_eng_spell_record(dk_engine_state_t *st, int idx) {
 /* ------------------------------------------------------------------ */
 
 /* 170e:0006 -- select the current character: set the index and the
- * runtime far pointer to that party record.  Stage 8: clamp idx to
+ * runtime far pointer to that party record.  Clamp idx to
  * 0..3 -- live callers are all bounded, but both save loaders pass
  * a save-derived index straight through, and the shop exit passes
  * main_loop_flag - 1, so an out-of-range value used to wrap the
@@ -257,7 +257,7 @@ void dk_eng_FUN_170e_0028(dk_engine_state_t *st, dk_char_record_t *rec,
     dk_char_record_t *target;
 
     if ((sel & 0x3000u) == 0 || (sel & 0xFFu) > 3) {
-        return; /* Stage 42: corrupt selector guard */
+        return; /* Corrupt selector guard */
     }
     if ((sel & 0x1000u) == 0) {
         target = &st->monster_records[sel & 0xFFu];
@@ -294,7 +294,7 @@ void dk_eng_FUN_170e_00c4(dk_engine_state_t *st, uint16_t packed, int *out_x,
     if (slot_idx >= DK_EFFECT_SLOTS ||
         rec_idx >= 4) {
         *out_x = 0x40; *out_y = 3; *out_w = 0; *out_h = 0;
-        return; /* Stage47 corrupt packed index guard */
+        return; /* Corrupt packed index guard */
     }
     rec = ((packed & 0x1000u) != 0)
               ? &st->party_records[rec_idx]
@@ -561,14 +561,14 @@ void dk_eng_FUN_170e_0673(dk_engine_state_t *st, dk_spell_effect_t *effects,
                           int slot) {
     dk_spell_effect_t *src;
     (void)st;
-    /* Stage 50: slot is an index into the 8-slot array; an
+    /* Slot is an index into the 8-slot array; an
      * out-of-range value (corrupt caller state) used to memcpy
      * over neighbouring record bytes.  Live callers pass 0..7. */
     if (!effects || slot < 0 || slot >= DK_EFFECT_SLOTS)
         return;
     src = &effects[7];
 
-    /* Stage 8: the original's scan has no lower bound; if every
+    /* The original's scan has no lower bound; if every
      * slot were empty it would walk below effects[0] and copy/zero
      * neighbouring record bytes.  The removed slot is always
      * non-empty in live play, so this only changes the
@@ -606,7 +606,7 @@ void dk_eng_FUN_170e_0710(dk_engine_state_t *st, dk_char_record_t *recs,
     int r;
     (void)st;
     if (!recs || count <= 0 || target < 0 || target > 254)
-        return; /* Stage 50: fired_once is a byte, target+1 fits */
+        return; /* Fired_once is a byte, target+1 fits */
 
     for (r = 0; r < count; r++) {
         dk_char_record_t *rec = &recs[r];
@@ -653,7 +653,7 @@ void dk_eng_FUN_170e_07ed(dk_engine_state_t *st, dk_char_record_t *rec,
     dk_eng_FUN_1a4a_060e(st, rec, amount);
     /* The message is built in a stack buffer: msg[50] ("gets ") +
      * the decimal amount (itoa, 0730) + msg[51] (" Hit points").
-     * Stage 8: the old unbounded strcpy/strcat could overflow
+     * The old unbounded strcpy/strcat could overflow
      * buf[40] on a corrupt/modded message string; snprintf
      * truncates instead (shipped strings fit, so no live change). */
     snprintf(buf, sizeof(buf), "%s%s%s", msg_string(st, 50),
@@ -676,7 +676,7 @@ void dk_eng_FUN_170e_089b(dk_engine_state_t *st, dk_spell_effect_t *effects,
                           dk_char_record_t *rec, int slot) {
     dk_spell_effect_t *s = &effects[slot];
 
-    /* Stage 8: fired_once is save-persisted, so a crafted save can
+    /* Fired_once is save-persisted, so a crafted save can
      * hold any value 0..255; the live producer only emits 1..4
      * (party/monster record indices + 1).  Guard the index. */
     if (s->fired_once >= 1 && s->fired_once <= 4) {
@@ -831,7 +831,7 @@ void dk_eng_FUN_170e_0beb(dk_engine_state_t *st, dk_char_record_t *rec,
     dk_char_record_t *target;
     uint32_t mask = (uint32_t)low_mask | ((uint32_t)high_mask << 16);
 
-    /* Stage 8: idx is fired_once - 1 (1-based, save-persisted);
+    /* Idx is fired_once - 1 (1-based, save-persisted);
      * live values are 0..3.  Out-of-range indices used to index
      * past the record arrays. */
     if (idx < 0 || idx > 3)
@@ -860,7 +860,7 @@ static void targeted_flag_effect(dk_engine_state_t *st,
                                  uint16_t low_mask, uint16_t high_mask) {
     dk_spell_effect_t *s = &effects[slot];
 
-    /* Stage 8: fired_once == 0 zeroes the duration and removes
+    /* Fired_once == 0 zeroes the duration and removes
      * the slot; an out-of-range fired_once (> 4, only reachable
      * from a crafted save) is treated the same way instead of
      * indexing a record out of bounds in 0beb. */
@@ -1061,7 +1061,7 @@ void dk_eng_FUN_170e_11ad(dk_engine_state_t *st, dk_spell_effect_t *effects,
                           dk_char_record_t *rec, int slot) {
     dk_spell_effect_t *s = &effects[slot];
 
-    /* Stage 8: fired_once is save-persisted; guard the
+    /* Fired_once is save-persisted; guard the
      * monster_records index (live values are 1..4). */
     if (s->fired_once >= 1 && s->fired_once <= 4) {
         dk_eng_FUN_1c82_0b9b(st, rec,
@@ -1340,7 +1340,7 @@ void dk_eng_FUN_170e_1939(dk_engine_state_t *st, dk_spell_effect_t *effects,
                           dk_char_record_t *rec, int slot) {
     const dk_spell_record_t *spell;
     if (!effects || !rec || slot < 0 || slot >= DK_EFFECT_SLOTS)
-        return; /* Stage 50 */
+        return; 
     spell =
         dk_eng_spell_record(st, effects[slot].spell_idx);
     uint8_t effect_id = spell->effect_id;
@@ -1363,7 +1363,7 @@ void dk_eng_FUN_170e_1990(dk_engine_state_t *st, dk_char_record_t *recs,
                           int count) {
     int r;
     if (!recs || count <= 0)
-        return; /* Stage 50 */
+        return; 
 
     for (r = 0; r < count; r++) {
         dk_char_record_t *rec = &recs[r];
@@ -1628,7 +1628,7 @@ void dk_eng_click_dispatcher(dk_engine_state_t *st) {
     }
     /* dk_zone_rect_t is 4 x int16 (x0, y0, x1, y1), so the table
      * is the int16 rect array 01f7 reads.  Copy it to an aligned
-     * local first (Stage 2v): main_zone_table is a packed member
+     * local first: main_zone_table is a packed member
      * (alignment 1), so casting it to const int16_t * is formally
      * UB / strict-aliasing even though DS:1DEC is even and the
      * state base is now 16-byte aligned. */
@@ -1885,7 +1885,7 @@ void dk_eng_FUN_1c82_1537(dk_engine_state_t *st, int idx,
         dk_eng_FUN_170e_1b21(st, rec, (int)rec->unk_54[1], x - 0x40, y - 3);
     } else {
         int weapon = (int)rec->held_weapon_slot;
-        /* Stage 41: held_weapon_slot is save-persisted; a corrupt
+        /* Held_weapon_slot is save-persisted; a corrupt
          * value 8..254 (other than the 0x7F empty marker) must not
          * index items[8] -- treat it as empty-handed, as combat.c
          * already does. */

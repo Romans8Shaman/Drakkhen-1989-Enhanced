@@ -20,11 +20,11 @@
 static SDL_Window *g_window;
 static SDL_Renderer *g_renderer;
 static SDL_Texture *g_texture;
-static SDL_Joystick *g_joystick; /* first stick, if any (Stage 2q) */
+static SDL_Joystick *g_joystick; /* first stick, if any */
 static uint8_t g_framebuffer[DRAK_VIDEO_SIZE];
 static drak_color g_palette[256];
 static uint32_t g_rgba[DRAK_VIDEO_SIZE];
-/* Last uploaded frame (Stage 2r): the game presents ~2.3-2.5
+/* Last uploaded frame: the game presents ~2.3-2.5
  * times per dispatch, often with identical pixels (the original
  * re-copied to VGA memory each time; the port's conversion +
  * texture upload is pure overhead then).  When framebuffer and
@@ -44,7 +44,7 @@ static uint32_t g_mouse_buttons;
  * mouse-button-up events: the OS may never deliver the real
  * releases (Alt-Tab while holding Space or a mouse button), and a
  * level-based consumer would otherwise see the input held forever
- * (Stage 2p).  The synthetic releases queue here and are returned
+ *.  The synthetic releases queue here and are returned
  * by drak_poll_event() before any newer SDL event. */
 #define DK_HELD_KEY_MAX 512
 static bool g_held_keys[DK_HELD_KEY_MAX];
@@ -53,7 +53,7 @@ static drak_event g_synth_queue[DK_SYNTH_QUEUE_LEN];
 static int g_synth_head, g_synth_count;
 
 /* ---- key mapping: SDL scancode + keysym -> drak_key ----
- * Stage 50 (AZERTY): letters come from the layout-dependent
+ *  (AZERTY): letters come from the layout-dependent
  * keysym (the label the user pressed: A on AZERTY is 'a', not
  * the 'q' its US-QWERTY-named scancode used to produce);
  * digits/punctuation/specials stay positional (see
@@ -96,7 +96,7 @@ static int map_key_positional(SDL_Scancode sc) {
     case SDL_SCANCODE_RALT:      return DRAK_KEY_RALT;
     /* Keypad Enter is Return, and '-' / '.' are name-entry
      * characters in the creator (its AZERTY table holds both);
-     * Stage 2p: these used to map to DRAK_KEY_NONE, so the keypad
+     * These used to map to DRAK_KEY_NONE, so the keypad
      * and the '-' / '.' keys did nothing at all. */
     case SDL_SCANCODE_KP_ENTER:  return DRAK_KEY_RETURN;
     case SDL_SCANCODE_MINUS:
@@ -134,7 +134,7 @@ void drak_platform_set_headless(int headless) {
 }
 
 int drak_platform_init(const char *title, int scale) {
-    /* Stage 54: a second init without shutdown leaked the
+    /* A second init without shutdown leaked the
      * window/renderer/texture/joystick and unbalanced SDL's
      * init refcount (one shutdown for two inits).  Re-init
      * now shuts the previous instance down first, matching
@@ -144,16 +144,16 @@ int drak_platform_init(const char *title, int scale) {
     if (scale < 1)
         scale = 1;
     if (scale > 8)
-        scale = 8; /* Stage46 overflow/off-screen guard */
+        scale = 8; /* Overflow/off-screen guard */
     /* No input state may survive from a previous init/shutdown
-     * cycle (Stage 2p: mouse buttons and position used to). */
+     * cycle (mouse buttons and position used to). */
     g_mouse_x = g_mouse_y = 0;
     g_mouse_buttons = 0;
     memset(g_held_keys, 0, sizeof(g_held_keys));
     g_synth_head = g_synth_count = 0;
 
     if (g_headless) {
-        /* Headless run (Stage 2i): dummy drivers, so no display
+        /* Headless run: dummy drivers, so no display
          * or audio device is needed.  An explicit environment
          * setting wins over the hint. */
         if (!getenv("SDL_VIDEODRIVER"))
@@ -161,14 +161,14 @@ int drak_platform_init(const char *title, int scale) {
         if (!getenv("SDL_AUDIODRIVER"))
             SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
     }
-    /* Stage 2q: AUDIO is deliberately not initialised here --
+    /* AUDIO is deliberately not initialised here --
      * drak_sound_init brings it up separately, so a bogus/absent
      * audio driver degrades to silence instead of killing the game. */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return -1;
     }
-    /* Joystick is optional (Stage 2q): a missing game-port
+    /* Joystick is optional: a missing game-port
      * equivalent must never block startup -- the original ran
      * keyboard/mouse-only until calibration succeeded.  Open
      * the first stick now; hotplug is handled in poll. */
@@ -176,7 +176,7 @@ int drak_platform_init(const char *title, int scale) {
         SDL_NumJoysticks() > 0)
         g_joystick = SDL_JoystickOpen(0);
 
-    /* Resizable (Stage 2p): the framebuffer is presented
+    /* Resizable: the framebuffer is presented
      * letterboxed at an integer scale (see view_rect), so any
      * window size -- or fullscreen via F11 / Alt+Enter -- keeps
      * square pixels and the mouse mapping stays exact.  Before
@@ -187,7 +187,7 @@ int drak_platform_init(const char *title, int scale) {
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         DRAK_VIDEO_W * scale, DRAK_VIDEO_H * scale,
         SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE |
-            SDL_WINDOW_ALLOW_HIGHDPI); /* Stage 50 */
+            SDL_WINDOW_ALLOW_HIGHDPI); 
     if (!g_window) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         if (g_joystick) {
@@ -220,7 +220,7 @@ int drak_platform_init(const char *title, int scale) {
 
     /* RGBA8888 (not RGBA32, which is ABGR8888 on little-endian
      * hosts) to match the R<<24|G<<16|B<<8|A packing in
-     * drak_present.  Stage 2u portability audit. */
+     * drak_present.  Portability audit. */
     g_texture = SDL_CreateTexture(
         g_renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
         DRAK_VIDEO_W, DRAK_VIDEO_H);
@@ -286,9 +286,9 @@ uint8_t *drak_framebuffer(void) {
 
 void drak_set_palette(const drak_color *colors, int first, int count) {
     if (!colors || count <= 0 || first >= 256)
-        return; /* Stage43 */
+        return; 
     if (first < 0) {
-        /* Stage 54: a first far below zero made the pointer
+        /* A first far below zero made the pointer
          * adjustment itself overflow before the count check
          * could reject the call. */
         if (first < -count)
@@ -298,7 +298,7 @@ void drak_set_palette(const drak_color *colors, int first, int count) {
         first = 0;
     }
     if (count > 256 - first)
-        count = 256 - first; /* Stage43 no overflow */
+        count = 256 - first; /* No overflow */
     if (count <= 0)
         return;
     memcpy(&g_palette[first], colors, (size_t)count * sizeof(drak_color));
@@ -306,9 +306,9 @@ void drak_set_palette(const drak_color *colors, int first, int count) {
 
 void drak_get_palette(drak_color *colors, int first, int count) {
     if (!colors || count <= 0 || first >= 256)
-        return; /* Stage43 */
+        return; 
     if (first < 0) {
-        /* Stage 54: a first far below zero made the pointer
+        /* A first far below zero made the pointer
          * adjustment itself overflow before the count check
          * could reject the call. */
         if (first < -count)
@@ -318,7 +318,7 @@ void drak_get_palette(drak_color *colors, int first, int count) {
         first = 0;
     }
     if (count > 256 - first)
-        count = 256 - first; /* Stage43 no overflow */
+        count = 256 - first; /* No overflow */
     if (count <= 0)
         return;
     memcpy(colors, &g_palette[first], (size_t)count * sizeof(drak_color));
@@ -329,7 +329,7 @@ void drak_get_palette(drak_color *colors, int first, int count) {
  * 320x200 a fractional fit instead.  Used for both the present
  * destination (renderer output pixels) and the mouse mapping
  * (window coordinates), so the two can never disagree about where
- * the picture is (Stage 2p). */
+ * the picture is. */
 static void view_rect(int w, int h, int *vx, int *vy, int *vw, int *vh) {
     int s = w / DRAK_VIDEO_W;
     if (h / DRAK_VIDEO_H < s)
@@ -356,7 +356,7 @@ static void view_rect(int w, int h, int *vx, int *vy, int *vw, int *vh) {
 void drak_present(void) {
     if (g_headless)
         return; /* framebuffer/palette state is maintained; only
-                 * the window blit is skipped (Stage 2i: software
+                 * the window blit is skipped (software
                  * rendering every interior-loop iteration made
                  * headless runs crawl) */
     if (!g_renderer || !g_texture)
@@ -380,7 +380,7 @@ void drak_present(void) {
         }
         for (int i = 0; i < DRAK_VIDEO_SIZE; i++)
             g_rgba[i] = g_palette_rgba[g_framebuffer[i]];
-        /* Stage 54: only cache as presented when the upload
+        /* Only cache as presented when the upload
          * actually succeeded; a failed update used to mark
          * the stale texture current until the frame changed. */
         if (SDL_UpdateTexture(g_texture, NULL, g_rgba,
@@ -418,7 +418,7 @@ void drak_present(void) {
 static void to_framebuffer_coords(int wx, int wy, int *fx, int *fy) {
     int w = 0, h = 0, ow = 0, oh = 0, vx, vy, vw, vh;
     SDL_GetWindowSize(g_window, &w, &h);
-    /* Stage 50 (HiDPI): mouse events are in window coordinates
+    /*  (HiDPI): mouse events are in window coordinates
      * but the picture is presented in renderer-output pixels.
      * Map through the presented view rectangle (output pixels),
      * converting the mouse position first; at fractional
@@ -492,7 +492,7 @@ static void toggle_fullscreen(void) {
                                         : SDL_WINDOW_FULLSCREEN_DESKTOP);
 }
 
-/* Stage 54: scripted events update the same held-state the
+/* Scripted events update the same held-state the
  * SDL event path maintains (the stub already did for the
  * mouse).  Without this, drak_mouse_state was stale in
  * scripted SDL runs and a focus-loss release missed
@@ -548,7 +548,7 @@ bool drak_poll_event(drak_event *ev) {
         switch (e.type) {
         case SDL_RENDER_TARGETS_RESET:
         case SDL_RENDER_DEVICE_RESET:
-            g_presented_valid = false; /* Stage46 */
+            g_presented_valid = false; 
             break;
         case SDL_QUIT:
             ev->type = DRAK_EVENT_QUIT;
@@ -604,7 +604,7 @@ bool drak_poll_event(drak_event *ev) {
             /* Only the three buttons the interface defines.
              * Side buttons (X1/X2) used to be emitted as button
              * 4/5, which the engine's else-branch read as a
-             * right click (Stage 2p). */
+             * right click. */
             if (e.button.button != SDL_BUTTON_LEFT &&
                 e.button.button != SDL_BUTTON_MIDDLE &&
                 e.button.button != SDL_BUTTON_RIGHT)
@@ -622,7 +622,7 @@ bool drak_poll_event(drak_event *ev) {
             ev->mouse_pressed = (e.type == SDL_MOUSEBUTTONDOWN);
             return true;
         case SDL_JOYDEVICEADDED:
-            /* First stick wins, as at init (Stage 2q). */
+            /* First stick wins, as at init. */
             if (!g_joystick)
                 g_joystick = SDL_JoystickOpen(e.jdevice.which);
             continue;
@@ -668,7 +668,7 @@ bool drak_key_is_down(int key) {
     return false;
 }
 
-/* Joystick (Stage 2q): level poll of the first stick's first
+/* Joystick: level poll of the first stick's first
  * two axes/buttons -- the original game-port stick had exactly
  * those.  Scripted state wins, for deterministic tests.  The
  * calibration is process state and deliberately survives
@@ -735,14 +735,14 @@ void drak_sleep_ms(uint32_t ms) {
 }
 
 void drak_input_wait_sleep_ms(uint32_t ms) {
-    /* Pump-only wait loops (Stage 2r): never sleep a scripted
+    /* Pump-only wait loops: never sleep a scripted
      * run -- its schedule is counted in pumps. */
     if (drak_script_input_active())
         return;
     drak_sleep_ms(ms); /* itself a no-op while headless */
 }
 
-/* ---- sound (IFGM/OPL2 + PC speaker, Stage 2b part 2) ----
+/* ---- sound (IFGM/OPL2 + PC speaker) ----
  *
  * The sound engine (src/sound/sound_engine.c) owns the IFGM driver,
  * the speaker driver and the OPL2 core; this file only owns the SDL2
@@ -753,7 +753,7 @@ void drak_input_wait_sleep_ms(uint32_t ms) {
 
 static dk_sound_engine_t *g_sound;
 static SDL_AudioDeviceID g_audio_dev;
-/* Stage 54: the headless mode the engine was created under.
+/* The headless mode the engine was created under.
  * Tick/shutdown used to consult the live g_headless flag, so
  * toggling headless between init and shutdown double-ticked
  * the sequencer (callback + tick) or quit the audio
@@ -763,7 +763,7 @@ static int g_sound_headless;
 static void audio_callback(void *userdata, Uint8 *stream, int len) {
     /* Stereo 16-bit: 4 bytes per frame.  SDL does not document the
      * stream alignment, so render into an aligned staging buffer
-     * and memcpy out (Stage 2v cast-align audit). */
+     * and memcpy out (cast-align audit). */
     int16_t tmp[512]; /* 256 stereo frames per chunk */
     int frames = len / 4;
     (void)userdata;
@@ -789,7 +789,7 @@ int drak_sound_init(void) {
         return 0;
     g_sound_headless = g_headless;
     if (g_headless) {
-        /* Headless (Stage 2i): no audio device.  The engine is
+        /* Headless: no audio device.  The engine is
          * tick-driven by drak_sound_tick (one tick per engine
          * frame), exactly as in the stub build, so a headless
          * run's sequencer state -- and therefore its save

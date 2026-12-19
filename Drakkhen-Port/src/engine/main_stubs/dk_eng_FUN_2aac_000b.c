@@ -21,11 +21,11 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 2aac:000b -- adapter (Stage 2j): the IFGM AH=0A music command
+/* 2aac:000b -- adapter: the IFGM AH=0A music command
  * (IFGM_CONTRACT.md section 9), not a poll.  The original argument
  * order is (value, mask, cmd) -- [bp+6]=CX, [bp+8]=SI, [bp+10]=DX
  * in the disassembly, the same order sound_game's call sites were
- * corrected from in Stage 2h -- while the platform form is
+ * corrected from in  -- while the platform form is
  * drak_sound_music_cmd(mask, value, cmd), hence the swap.  The
  * sole production caller is world's intro (1e21:0c21) volume
  * commands; the world test's recording stub shadows this entry. */

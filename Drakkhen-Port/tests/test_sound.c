@@ -32,7 +32,7 @@
 #include "sound_game.h"
 #include "speaker.h"
 
-/* Stage 56: build-time default paths come from the generated
+/* Build-time default paths come from the generated
  * drakkhen_paths.h (see root CMakeLists.txt); the fallback
  * below keeps manual compiles working. */
 #if defined(__has_include)
@@ -512,14 +512,14 @@ static void test_speaker(const uint8_t *spk0, size_t spk0_len)
     dk_spk_init(&s2);
     check(!dk_spk_load_bank(&s2, garbage, sizeof(garbage), 0),
           "speaker loader rejects garbage");
-    /* Stage 2i MB world-entry sequence (1055:0ff8): load bank 0,
+    /*  MB world-entry sequence (1055:0ff8): load bank 0,
      * restart (load-bank path), then stop music.  The stop
      * command (2b83:0363 bit 0x40 -> 02e5) clears the gate byte
      * and port 0x61 bits 0-1, and the per-tick callback
      * (2b83:009B) rewrites port 0x61 from that byte every tick,
      * so the original speaker is gated OFF in the world.  The
      * constant -5000 DC (with a 1-LSB ~1.2 kHz mixer ripple)
-     * in the Stage 2h DOSBox MB capture after load is therefore
+     * in the  DOSBox MB capture after load is therefore
      * a DOSBox speaker/mixer artefact (its output holds the
      * last level instead of returning to zero), not a tone the
      * original emits; the port must stay silent. */
@@ -585,7 +585,7 @@ static void test_engine(const uint8_t *music8, size_t music8_len,
     engine_music_run(e, music8, music8_len, buf1, 44100);
     check(max_abs32(buf1, 44100 * 2) > 100,
           "engine renders non-silent audio while music plays");
-    /* Stage 2h: the game's load-bank fade-in sequence, in
+    /* The game's load-bank fade-in sequence, in
      * platform (mask, value, cmd) order, must render at full
      * level after the fade -- not near-silence.  (The reversed
      * order rendered peak 88 on the intro bank; correct order
@@ -639,14 +639,14 @@ static void test_engine(const uint8_t *music8, size_t music8_len,
     dk_sound_engine_render(e, buf, 44100);
     check(max_abs32(buf, 44100 * 2) > 100,
           "speaker mode renders non-silent audio");
-    /* Stage 2h tempo regression: the speaker sequencer steps
+    /* Tempo regression: the speaker sequencer steps
      * at 54.623 Hz, not 218.5 Hz (DOSBox MB capture pitch track
      * matches only at stretch 4).  After 1 s of rendering bank
      * 0 the pattern counter is still 1; at the old 4x rate it
      * would already be 2. */
     check(dk_sound_engine_speaker(e)->music.pat_counter == 1,
           "speaker tempo is 54.6 Hz, not 218.5 Hz (Stage 2h)");
-    /* Stage 2i: after the MB stop command the render is exact
+    /* After the MB stop command the render is exact
      * silence -- no DC offset.  (DOSBox's MB capture holds
      * -5000 DC after load; that is its mixer artefact, see
      * test_speaker.  The original gates the speaker off.) */
@@ -924,7 +924,7 @@ static void test_game(const char *game_dir)
         drak_sound_tick();
     check(drak_sound_music_cmd(0, 0, 0x10) != 0xFFFF,
           "load_bank starts the music (fade-in)");
-    /* Stage 2h regression: the fade-in must actually reach the
+    /* Regression: the fade-in must actually reach the
      * configured volume (0x7F).  The original wrappers take
      * (value, mask, cmd) but the platform API takes
      * (mask, value, cmd); passing the original order set the
@@ -1086,7 +1086,7 @@ static void test_game(const char *game_dir)
     drak_sound_shutdown();
 }
 
-/* ---- I. Stage 2m branch coverage ---- */
+/* ---- I. Branch coverage ---- */
 
 static int g_lock_count;
 static int g_unlock_count;
@@ -1439,7 +1439,7 @@ static void test_coverage(const uint8_t *music8, size_t music8_len,
 /* ---- main ---- */
 
 
-/* ---- Stage 54: mutated-bank hangs + engine guards ---- */
+/* ---- Mutated-bank hangs + engine guards ---- */
 
 static void test_stage54_sound(void)
 {

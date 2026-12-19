@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Forwarding adapter (Stage 2k): the canonical tick is scripts'
+/* Forwarding adapter: the canonical tick is scripts'
  * dk_eng_event_tick; main.c defines this same forwarder when the
  * main library is linked, so this entry serves subsystem links
  * without main (world's test recording stub still shadows it). */

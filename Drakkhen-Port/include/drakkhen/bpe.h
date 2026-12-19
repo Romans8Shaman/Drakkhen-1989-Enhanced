@@ -70,10 +70,10 @@ const char *bpe_error(void);
 uint8_t *bpe_decode(const uint8_t *packed, size_t packed_len,
                     size_t expected_len, int *out_blocks);
 
-/* Decode one bare .C0 chunk: `file` is the whole file in memory.
+/* Decode one bare.C0 chunk: `file` is the whole file in memory.
  * The file must be exactly 8 + packed bytes; truncated files and
  * files with trailing bytes after the packed stream are rejected
- * (Stage 2o integration -- every shipped .C0 is exact-size). */
+ * (integration -- every shipped.C0 is exact-size). */
 uint8_t *bpe_decode_bare(const uint8_t *file, size_t file_len,
                          size_t *out_len, int *out_blocks);
 
@@ -91,7 +91,7 @@ uint8_t *bpe_load_container_chunk(const char *path, int index,
 uint8_t *bpe_load_bare_chunk(const char *path, size_t *out_len,
                              int *out_blocks);
 
-/* Test-only allocation fault injection (Stage 2o): after `skip`
+/* Test-only allocation fault injection: after `skip`
  * further allocations in this module succeed, the next `count`
  * allocations (the decode buffer's realloc growth and the
  * whole-file read's malloc) fail as if malloc/realloc returned

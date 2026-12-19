@@ -1,4 +1,4 @@
-# Drakkhen sound -- CMake targets (Stage 2b part 2).
+# Drakkhen sound -- CMake targets ().
 #
 # Wired into the root CMakeLists.txt via add_subdirectory(src/sound)
 # plus target_link_libraries(drakkhen_core PUBLIC drakkhen_sound)

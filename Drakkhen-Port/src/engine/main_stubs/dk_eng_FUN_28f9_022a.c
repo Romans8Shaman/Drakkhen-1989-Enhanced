@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 28f9:022a -- adapter (Stage 2j): real implementation is
+/* 28f9:022a -- adapter: real implementation is
  * sound_game's dk_sound_stop_music; screens calls the FUN_ name. */
 void dk_eng_FUN_28f9_022a(dk_engine_state_t *st)
 {

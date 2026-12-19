@@ -25,8 +25,8 @@
  * blocks later-queued events behind it, even ones due sooner,
  * so schedule in delivery order.
  *
- * The synthetic joystick level (Stage 2q) can likewise be
- * scheduled by pump count (Stage 2s,
+ * The synthetic joystick level can likewise be
+ * scheduled by pump count (
  * drak_script_set_joystick_delayed): a press, an axis move and
  * the matching release land on chosen pumps, so a wait-for-
  * release loop in either the engine pump or the creator pump
@@ -68,7 +68,7 @@ bool drak_script_inject_delayed(const drak_event *ev, int pumps);
  * inside one frame cannot leak a held key into the next frame's
  * key dispatch.  Returns false if the queue has no room for
  * both events (neither is queued then).  Used by the headless
- * auto-Return in dk_input_pump (Stage 2i). */
+ * auto-Return in dk_input_pump. */
 bool drak_script_inject_key_tap(int key);
 
 /* Set/clear a synthetic held key, reported by drak_key_is_down()
@@ -80,7 +80,7 @@ void drak_script_set_key(int key, int down);
 /* True while `key` is held in the scripted set. */
 bool drak_script_key_is_down(int key);
 
-/* Set/clear a synthetic joystick level (Stage 2q), reported by
+/* Set/clear a synthetic joystick level, reported by
  * drak_joystick_poll() in both builds ahead of any real stick,
  * so the pump's axis/button mapping is deterministically
  * testable headless.  present=0 clears it.  drak_script_clear()
@@ -93,7 +93,7 @@ void drak_script_set_joystick(int present, int axis_x, int axis_y,
                               uint32_t buttons);
 
 /* Schedule a synthetic joystick level to take effect `pumps`
- * pumps from now (Stage 2s).  The entry becomes effective when
+ * pumps from now.  The entry becomes effective when
  * the pump counter reaches its due pump -- applied by
  * drak_script_begin_pump() at that pump boundary, before the
  * engine/creator pump polls the stick, so the whole pump sees
@@ -127,7 +127,7 @@ bool drak_script_joystick_poll(drak_joystick_state_t *out);
  * joystick levels due at the new count.  Called by
  * dk_input_pump() and the creator pump (once per invocation),
  * and by the launcher calibration waits (once per wait-loop
- * iteration, plus once before its presence poll -- Stage 2t);
+ * iteration, plus once before its presence poll --);
  * game tests do not call it directly. */
 void drak_script_begin_pump(void);
 
@@ -147,7 +147,7 @@ bool drak_script_poll(drak_event *ev);
  * events, held keys, a synthetic joystick, or a scheduled
  * joystick level not yet due).  The platform's input-wait
  * sleep consults this so a scripted run never sleeps in a wait
- * loop (Stage 2r). */
+ * loop. */
 bool drak_script_input_active(void);
 
 /* Drop all queued events and scheduled joystick levels, and

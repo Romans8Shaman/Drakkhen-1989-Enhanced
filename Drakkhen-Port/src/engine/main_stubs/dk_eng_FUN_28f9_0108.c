@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 28f9:0108 -- adapter (Stage 2j): real implementation is
+/* 28f9:0108 -- adapter: real implementation is
  * sound_game's dk_sound_play_area, which also needs the game
  * directory; the sole caller is screens, whose installed game
  * directory is the one main forwards at startup. */

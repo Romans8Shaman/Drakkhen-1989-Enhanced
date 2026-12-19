@@ -42,7 +42,7 @@ void dk_lcg_set_state(uint32_t state)
 void dk_lcg_spin(uint32_t n)
 {
     /* Fast-forward the affine recurrence state = state*A + 1 by
-     * binary exponentiation (Stage 2h): composing transformations
+     * binary exponentiation: composing transformations
      * (a, c) -- state -> state*a + c -- is exact mod 2^32, so the
      * result is identical to n dk_lcg_rand() calls, but a script
      * with a huge spin count no longer loops for billions of

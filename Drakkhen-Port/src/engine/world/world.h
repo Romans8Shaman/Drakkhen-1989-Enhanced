@@ -132,7 +132,7 @@ void dk_eng_FUN_1564_000c(dk_engine_state_t *st);
  * zero u16 at npc_record_ptrs[slot] + 6 (the descriptor bytes
  * 00b8/00fc index), or NULL when the entry does not resolve.
  * Zone tables live in the registered NPC-chunk blob, so the
- * resolution is blob-aware (Stage 2v). */
+ * resolution is blob-aware. */
 uint8_t *dk_eng_FUN_1564_0087(dk_engine_state_t *st, int slot);
 
 /* 1564:00b8 -- slot lookup: for faction `faction` and slot index
@@ -752,7 +752,7 @@ void dk_eng_building_dispatch(dk_engine_state_t *st, dk_char_record_t *rec);
  * save/restore (139c/0c21) must operate on this buffer, not
  * the platform framebuffer, or scaled display-list frames
  * accumulate instead of being erased by the restore
- * (Stage 2d integration). */
+ * (integration). */
 uint8_t *dk_eng_renderer_draw_buffer(void);
 
 /* 29f7:039e -- draws one projected point: (x, y, flag, row) as
@@ -789,7 +789,7 @@ void dk_eng_FUN_2ca0_017d(int y0, int y1);
 /* 2d99:01c0 -- display-list draw with the transform: draw entry
  * `idx` of the display list `blob` at (x, y).  `scale_param` is
  * the sixth word the original's call sites push: the display
- * list scale, points ((raw+offset)*scale_param)>>8 (Stage 2d
+ * list scale, points ((raw+offset)*scale_param)>>8 (
  * disassembly).  Signature
  * as established by renderer.h. */
 void dk_eng_FUN_2d99_01c0(dk_engine_state_t *st, int idx, int x, int y,
@@ -804,7 +804,7 @@ void dk_eng_FUN_2b66_00d6(void);
 void dk_eng_FUN_2b66_00e6(void);
 
 /* Renderer blob registry (renderer.h): register a heap blob so
- * far pointers to it resolve (generation-tagged segment, Stage 60).  World
+ * far pointers to it resolve (generation-tagged segment).  World
  * registers the decoded intro-screen chunks before blitting
  * them and unregisters them before freeing. */
 dk_farptr_t dk_eng_renderer_register_blob(const uint8_t *base,
@@ -815,7 +815,7 @@ size_t dk_eng_renderer_blob_remaining(dk_farptr_t fp);
  * (renderer.h); NULL when it does not resolve. */
 uint8_t *dk_eng_resolve_farptr(dk_engine_state_t *st, dk_farptr_t fp);
 uint8_t *dk_eng_resolve_farptr_len(dk_engine_state_t *st,
-                                   dk_farptr_t fp, size_t *out_len); /* Stage 51 */
+                                   dk_farptr_t fp, size_t *out_len); 
 
 /* 1564:013f / 0564 / 085a / 08ff / 0af3 / 0f5e / 11fd -- renderer
  * sprite routines.  Signatures as established by renderer.h;
@@ -900,7 +900,7 @@ void dk_sound_stub_0585(int event_id, int unused);
  * decompile call FUN_2cec_0008(A, B) ports as
  * dk_eng_FUN_2cec_0008(B, A) (arguments swapped).  See NOTES.md. */
 void dk_eng_FUN_2cec_0008(uint8_t *dst, const uint8_t *src);
-/* Stage 60: explicit-length form; the 64000-byte heap above is
+/* Explicit-length form; the 64000-byte heap above is
  * not a registered blob, and lengthless copies now fail closed
  * on unknown buffers instead of assuming 64 KiB. */
 void dk_eng_FUN_2cec_0008_len(uint8_t *dst, size_t dst_len,
@@ -949,7 +949,7 @@ void dk_eng_FUN_13ad_1137(void);
  * dir_bits / buttons_b, which only this pump updates in the port. */
 void dk_input_pump(dk_engine_state_t *st);
 
-/* Passive pump (Stage 2q, main.h): same delivery/level refresh
+/* Passive pump (main.h): same delivery/level refresh
  * without advancing scripted/headless pump schedules; used by
  * the intro scroll and palette fades. */
 void dk_input_pump_passive(dk_engine_state_t *st);

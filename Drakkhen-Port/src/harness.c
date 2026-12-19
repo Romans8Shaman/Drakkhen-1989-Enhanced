@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Stage 56: build-time default paths come from the generated
+/* Build-time default paths come from the generated
  * drakkhen_paths.h (see root CMakeLists.txt); the fallback
  * below keeps manual compiles working. */
 #if defined(__has_include)
@@ -101,7 +101,7 @@ static void draw_test_pattern(bool ok, size_t engine_size,
 }
 
 int main(int argc, char **argv) {
-    drak_utf8_argv(&argc, &argv); /* Stage 50: UTF-8 paths */
+    drak_utf8_argv(&argc, &argv); /* UTF-8 paths */
     char default_path[DRAK_PATH_MAX];
     const char *cc1_path = NULL;
 

@@ -122,7 +122,7 @@ if(DRAKKHEN_BUILD_TESTS)
       "${DRAKKHEN_GAME_DIR}"
   )
 
-  # Stage 2i: headless CLI termination.  Both bounded runs must
+  # Headless CLI termination.  Both bounded runs must
   # complete their frames and exit 0 (the load-save resume and
   # the full 182f path through the drive-selection dialogue);
   # an invalid --frames value is a usage error, not an unbounded

@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 1a4a:0646 -- adapter (Stage 2j coverage audit): the real
+/* 1a4a:0646 -- adapter (coverage audit): the real
  * implementation is combat's dk_eng_damage; spells/main call it by
  * its FUN_ name, which previously resolved to this no-op in the
  * production executable.  Forward so both names reach it.  The

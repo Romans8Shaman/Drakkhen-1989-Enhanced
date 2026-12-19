@@ -23,14 +23,14 @@
 
 /* --- invented accessors / main-owned dispatch --- */
 
-/* 2ca0:0190 -- adapter (Stage 2j): scripts' invented accessor for
+/* 2ca0:0190 -- adapter: scripts' invented accessor for
  * the renderer blitter.  Its only call sites (scripts' event tick,
  * states 4/5) pass dst = drak_framebuffer() and
  * src = dk_eng_farptr(st, st->unk_67a2), so the far pointers the
  * real blitter needs are st->frame_buffer_ptr and st->unk_67a2
  * (the same pair main's stopgap event tick passes).  unk_67a2
  * is installed as a registered inte blob by zone load
- * (13ad:1205, Stage 2k). */
+ * (13ad:1205). */
 void dk_eng_blit(dk_engine_state_t *st, unsigned mode, int x, int y,
                  uint8_t *dst, const uint8_t *src)
 {
