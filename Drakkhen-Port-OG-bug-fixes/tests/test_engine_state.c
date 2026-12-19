@@ -56,7 +56,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -300,7 +300,7 @@ int main(int argc, char **argv) {
     check(dk_eng_dgroup_ptr(&st, 0x70F0) == NULL,
           "dk_eng_dgroup_ptr() returns NULL for the stack-alias region");
 
-    /* ---- typed char-record resolution (Stage 2y) ---- */
+    /* ---- typed char-record resolution ---- */
     {
         int i, ident = 1;
         dk_farptr_t fp;
@@ -341,7 +341,7 @@ int main(int argc, char **argv) {
         check(dk_eng_char_record(&st, fp) == NULL &&
               dk_eng_char_record_at(&st, 0x70F0) == NULL,
               "dk_eng_char_record NULL for non-DGROUP / stack alias");
-        /* Const flat form (Stage 2z slot-helper dedup): same
+        /* Const flat form (slot-helper dedup): same
          * declared identity and flat corrupt-offset address. */
         check(dk_eng_char_record_at_c(&st, (u16)(0x5A2Eu + 2u * 0x19Au)) ==
                   &st.party_records[2] &&

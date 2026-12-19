@@ -17,7 +17,7 @@
  *
  * The monster ticks (2280/2525/2c0e/3114) are ported from
  * decompiled/recovered_functions.c (HIGH confidence, re-verified
- * from the image in Stage 2a).  1f9d:0de5, 1f9d:059f and 22db:069d
+ * from the image in).  1f9d:0de5, 1f9d:059f and 22db:069d
  * are re-recovered from the objdump disassembly of
  * unpacked/DRAKM.01.bin (Ghidra's renderings are contamination --
  * see NOTES.md).
@@ -414,7 +414,7 @@ void dk_eng_FUN_1f9d_0fb6(dk_engine_state_t *st, dk_char_record_t *rec)
 /* 1f9d:103a -- remove monster slot `idx`. */
 void dk_eng_remove_monster(dk_engine_state_t *st, int idx)
 {
-    if (idx < 0 || idx > 3) return; /* Stage 41: slot bound */
+    if (idx < 0 || idx > 3) return; /* Slot bound */
     dk_eng_FUN_1f9d_06f1(st, &st->monster_records[idx]);
 }
 
@@ -423,7 +423,7 @@ void dk_eng_remove_monster(dk_engine_state_t *st, int idx)
 void dk_eng_set_monster_effect(dk_engine_state_t *st, int idx, int flag)
 {
     dk_char_record_t *rec;
-    if (idx < 0 || idx > 3) return; /* Stage 41: slot bound */
+    if (idx < 0 || idx > 3) return; /* Slot bound */
     rec = &st->monster_records[idx];
 
     if (flag == 0)
@@ -478,7 +478,7 @@ void dk_eng_FUN_1f9d_129c(dk_engine_state_t *st, dk_char_record_t *rec)
 {
     int kind = (int)dk_combat_rec_kind_197(rec);
 
-    /* Stage 41: rec+0x4E indexes id_table_5990[4]; a corrupt
+    /* Rec+0x4E indexes id_table_5990[4]; a corrupt
      * value > 3 read/wrote past it.  Fail closed (no song-slot
      * assignment) -- live monsters always carry their slot 0..3. */
     if (dk_combat_rec_id_4e(rec) > 3)
@@ -497,7 +497,7 @@ void dk_eng_FUN_1f9d_129c(dk_engine_state_t *st, dk_char_record_t *rec)
                 int c;
 
                 st->unk_0d5e = (uint16_t)(st->unk_0d5e ^ 1);
-                /* Stage 41: mask to the two song slots; a corrupt
+                /* Mask to the two song slots; a corrupt
                  * unk_0d5e otherwise made slot an arbitrary index
                  * into the 0x599E far-pointer array.  Legitimate
                  * unk_0d5e is 0/1, so this changes nothing live. */
@@ -559,7 +559,7 @@ uint16_t dk_eng_create_monster(dk_engine_state_t *st, int kind, int level,
     const uint8_t *entry = dk_combat_kind_entry(st, kind);
     dk_char_record_t *rec;
 
-    /* Stage 30C hardening (Stage 29 risk): a negative kind
+    /* Hardening (risk): a negative kind
      * (sign-extended spawn byte, only reachable from corrupt
      * save/out-of-world state -- shipped spawn values are
      * <= 58) wraps the kind-table offset into the DGROUP
@@ -569,7 +569,7 @@ uint16_t dk_eng_create_monster(dk_engine_state_t *st, int kind, int level,
      * same observable failure as no deployment spot). */
     if (entry == NULL)
         return 0;
-    /* Stage 41: slot/kind bounds.  slot indexes monster_records[4],
+    /* Slot/kind bounds.  slot indexes monster_records[4],
      * id_table_5990[4] and the 0x6098 slot-state table; kind
      * indexes the 60-entry kind table (0..59) -- past that the
      * "entry" is unrelated DGROUP bytes and its name field need
@@ -590,7 +590,7 @@ uint16_t dk_eng_create_monster(dk_engine_state_t *st, int kind, int level,
     rec = &st->monster_records[slot];
     memset(rec, 0, sizeof(*rec));
     rec->unk_4e = (uint8_t)slot;
-    /* Stage 41: bounded name copy.  The kind name is 3 chars + NUL
+    /* Bounded name copy.  The kind name is 3 chars + NUL
      * in the shipped table, but strcpy (2f04:000c) into name[7]
      * overran the record if the table bytes had no NUL within 7;
      * copy at most 6 and terminate (record was just memset). */
@@ -635,7 +635,7 @@ uint16_t dk_eng_create_monster(dk_engine_state_t *st, int kind, int level,
     dk_eng_FUN_1f9d_0e92(st, rec);
     {
         const uint8_t *tmpl =
-            ((const uint8_t *)st + 0x1BBF + (entry[4] & 0x7F) * 6) /* Stage42 flat DGROUP, no array-bounds UB */;
+            ((const uint8_t *)st + 0x1BBF + (entry[4] & 0x7F) * 6) /* Flat DGROUP, no array-bounds UB */;
         int a;
 
         for (a = 0; a < 6; a++)
@@ -1189,7 +1189,7 @@ uint16_t dk_eng_FUN_1f9d_238e(dk_engine_state_t *st, dk_char_record_t *rec)
                     6 - (dk_eng_FUN_1a4a_051e(st, party) >> 2);
                 int k;
 
-                /* Stage 2q corrupt-save guard: 051e can range far
+                /* Corrupt-save guard: 051e can range far
                  * outside the in-play values, making weight up to
                  * 38; clamp to the original list design (4 x 6). */
                 if (weight < 0)
@@ -1760,7 +1760,7 @@ void dk_eng_FUN_22db_0771(dk_engine_state_t *st)
  * 2d8c:0004 return.  The first 040b call's return is stored in
  * unk_5814 (22db:11cf blits from it) and kept as the second
  * call's out.  Heap destinations resolve through the renderer's
- * blob registry (Stage 2k: 28f9:0009 adopts the monster heap). */
+ * blob registry (28f9:0009 adopts the monster heap). */
 void dk_eng_FUN_22db_07eb(dk_engine_state_t *st, dk_char_record_t *rec,
                           int param_2, int param_3)
 {
@@ -1809,7 +1809,7 @@ void dk_eng_FUN_22db_07eb(dk_engine_state_t *st, dk_char_record_t *rec,
     data_fp = st->heap_buffer_ptr;
     data = dk_eng_resolve_farptr_c(st, data_fp);
     out = dk_eng_resolve_farptr(st, st->unk_581c);
-    /* Stage 49: real remaining lengths for 040b -- the monster
+    /* Real remaining lengths for 040b -- the monster
      * heap blob's registered length, or the DGROUP allocation
      * bound for a DGROUP-resident table; unknown room is 0 and
      * 040b fails closed instead of assuming 64 KiB. */
@@ -1923,7 +1923,7 @@ void dk_eng_FUN_22db_0d6e(dk_engine_state_t *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* 22db alternate entries (Stage 2k): 098c / 113f / 146d and their   */
+/* 22db alternate entries: 098c / 113f / 146d and their   */
 /* uninventoried sub-entries 078a / 0a1b / 0dfc / 0ed1 / 11cf,       */
 /* recovered from disassembly (logs/objdump_engine.txt).  All take   */
 /* no original arguments (11cf/0a1b take one) and operate on the     */

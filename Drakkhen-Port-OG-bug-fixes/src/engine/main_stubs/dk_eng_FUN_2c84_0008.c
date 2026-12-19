@@ -40,7 +40,7 @@ dk_farptr_t dk_eng_FUN_2c84_0008(int size, int mode)
         return (dk_farptr_t){ 0, 0 };
     buf = (uint8_t *)calloc(1, bytes);
     if (buf != NULL) {
-        fp = dk_eng_renderer_register_blob_owned(buf, bytes); /* Stage 51 */
+        fp = dk_eng_renderer_register_blob_owned(buf, bytes); 
         if (fp.segment != 0)
             return fp;
         free(buf);

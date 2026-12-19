@@ -8,7 +8,7 @@
  *
  * This state used to live in main.c (file-static globals, with the
  * accessors declared in main.h). That broke the build the moment a
- * subsystem file needed it: Stage 8's R5 fix made screens.c test
+ * subsystem file needed it: 's R5 fix made screens.c test
  * the quit flag / frame cap in the 11dc:0ebe interior and shop
  * loops, but the subsystem test executables link the subsystem
  * libraries without drakkhen_engine_main, so the symbols were
@@ -16,7 +16,7 @@
  * drakkhen_core, which every subsystem library and test links;
  * main.h re-exports these declarations for its existing callers.
  * There is exactly one instance of the state; moving it changed
- * no semantics (Stage 8 verification fix, 2026-12-06).
+ * no semantics (verification fix, 2026-12-06).
  */
 
 #ifndef DRAKKHEN_ENGINE_RUN_H

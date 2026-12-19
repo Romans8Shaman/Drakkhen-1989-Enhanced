@@ -235,7 +235,7 @@ static const dk_spell_record_t dk_spell_table[DK_SPELL_SLOTS] = {
 /* sprite_x/sprite_y; the divisor u16 at +14 is record +0x32) and,     */
 /* identically, in the first 16 bytes of a spell-effect slot (below).  */
 /* Defined here, not in combat.h, so the effect slot can name it as    */
-/* a union member (Stage 2w).  (The 15-byte figure in old session      */
+/* a union member.  (The 15-byte figure in old session      */
 /* notes was an arithmetic slip: the divisor is a u16 at +14, so the   */
 /* mover spans +0x24..+0x33 of a record.)                              */
 /* ------------------------------------------------------------------ */
@@ -274,7 +274,7 @@ DK_STATIC_ASSERT(offsetof(dk_eng_mover_t, divisor) == 14, "mover divisor");
 /* The first 16 bytes ARE a dk_eng_mover_t: unk_00 is cur_x/cur_y,     */
 /* x/y are tgt_x/tgt_y, unk_06 holds dx_abs/dy_abs/step/dominant/      */
 /* accum, and the flags dword's low bytes are sx/sy with its high      */
-/* word as the divisor.  That dual view is a union member (Stage 2w    */
+/* word as the divisor.  That dual view is a union member (*/
 /* aliasing audit): flags (u32) vs divisor (u16) / sx,sy (i8) is an    */
 /* incompatible non-char overlap, so casting the slot to               */
 /* dk_eng_mover_t * was the tree's only -Wstrict-aliasing hit;         */
@@ -530,7 +530,7 @@ typedef struct DK_PACKED {
     u32  xp_pool;        /* +0x18: monster records only: remaining
                                 XP pool; 0 in party records */
     u8   unk_1c[8];      /* +0x1C..0x23: unknown, observed 0 */
-    /* +0x24..0x35: the mover view (Stage 2x).  Bytes +0x24..0x33
+    /* +0x24..0x35: the mover view.  Bytes +0x24..0x33
      * ARE a dk_eng_mover_t (sprite_x/sprite_y are its cur_x/cur_y,
      * unk_32[0..1] its divisor); unk_32[2..3] (+0x34/+0x35, sprite
      * half-width/height) sit just past the mover.  Modelling the
@@ -539,7 +539,7 @@ typedef struct DK_PACKED {
      * punning instead of a cast overlaying u16 mover fields on
      * declared u8 storage.  The anonymous inner struct is tagged
      * DK_PACKED: packed does not propagate to nested struct types
-     * on GCC/Clang (Stage 2w).  Layout is unchanged and pinned by
+     * on GCC/Clang.  Layout is unchanged and pinned by
      * the offsetof asserts below. */
     union {
         dk_eng_mover_t mover; /* +0x24..0x33: the mover view */

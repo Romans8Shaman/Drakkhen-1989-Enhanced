@@ -1,7 +1,7 @@
-/* dk_mech_probe.c -- Stage 31 differential probe.
+/* dk_mech_probe.c --  differential probe.
  *
  * Reads JSON lines on stdin, runs the REAL port function for each,
- * writes JSON lines on stdout: {"result": ...}.  The Python model
+ * writes JSON lines on stdout: {"result":...}.  The Python model
  * (dk_mechanics.py) predicts each result arithmetically and asserts
  * equality.  A mismatch is a candidate bug only -- prove it against
  * the original disassembly before changing production code.
@@ -155,7 +155,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot read %s\n", argv[1]);
         return 2;
     }
-    /* Stage 54: validate size before allocating/reading (a
+    /* Validate size before allocating/reading (a
      * huge or truncated file was malloc'd and read first). */
     if (fseek(f, 0, SEEK_END) != 0 ||
         (size = ftell(f)) != (long)DK_ENGINE_BIN_SIZE ||
@@ -174,7 +174,7 @@ int main(int argc, char **argv)
 
     reset_state(st);
     while (fgets(line, sizeof(line), stdin)) {
-        /* Stage 55: an over-long request line is one error
+        /* An over-long request line is one error
          * result, not a second request parsed from its tail
          * (which desynchronised the differential protocol:
          * two results for one physical line). */
@@ -191,7 +191,7 @@ int main(int argc, char **argv)
         if (has_op(line, "lcg") || has_op(line, "lfsr")) {
             long n = field(line, "n"), i;
             int is_lcg = has_op(line, "lcg");
-            if (n < 0 || n > 10000) { /* Stage 54 */
+            if (n < 0 || n > 10000) { 
                 printf("{\"result\": null, \"error\": "
                        "\"n out of range\"}\n");
                 fflush(stdout);
@@ -318,7 +318,7 @@ int main(int argc, char **argv)
                 snprintf(key, sizeof(key), "s%d", i);
                 rec->stats[i] = (uint8_t)field(line, key);
             }
-            /* Stage 54: row indexes unk_1da8[36]; an unchecked
+            /* Row indexes unk_1da8[36]; an unchecked
              * row read out of bounds. */
             if (field(line, "row") < 0 || field(line, "row") > 5) {
                 printf("{\"result\": null, \"error\": "
@@ -330,7 +330,7 @@ int main(int argc, char **argv)
                            &st->unk_1da8[field(line, "row") * 6],
                            rec));
             }
-/* Stage 40 probe ops: melee, armour2, sort, shield, poison,
+/* Probe ops: melee, armour2, sort, shield, poison,
  * spell_record, spell_dmg_idx. Inserted before final else. */
         } else if (has_op(line, "melee")) {
             dk_char_record_t *atk, *tgt;
@@ -522,7 +522,7 @@ int main(int argc, char **argv)
             dk_eng_FUN_1c82_0d14(st, atk, tgt, &slot);
             printf("{\"result\": %d}\n", hp_before - tgt->hp_cur);
         } else if (has_op(line, "spark_hit")) {
-            /* Stage 50: real 05d0 hit sparks.  Result =
+            /* Real 05d0 hit sparks.  Result =
              * [attacker XP, target hp, LCG state after], so
              * the exact spark draw count/order is pinned. */
             dk_char_record_t *atk, *tgt;
@@ -547,7 +547,7 @@ int main(int argc, char **argv)
                    tgt->hp_cur,
                    tgt->hp_cur ? dk_lcg_state() : 0u);
         } else if (has_op(line, "effect_driver")) {
-            /* Stage 50: real 1990 driver (+ 06d6 death zeroing
+            /* Real 1990 driver (+ 06d6 death zeroing
              * via dk_eng_damage when death=1).  Slot encoding:
              * kind | duration<<3 | fired<<11; kinds 1 shield
              * (spell 8/rec 22), 2 speed (16/2), 3 remove
@@ -594,7 +594,7 @@ int main(int argc, char **argv)
             if (field(line, "death"))
                 dk_eng_damage(st, rec, 10);
             ticks = (int)field(line, "ticks");
-            if (ticks < 0) ticks = 0;      /* Stage 54 bound */
+            if (ticks < 0) ticks = 0;      /* Bound */
             if (ticks > 1000) ticks = 1000;
             for (i = 0; i < ticks; i++)
                 dk_eng_FUN_170e_1990(st, st->party_records, 1);
@@ -622,7 +622,7 @@ int main(int argc, char **argv)
                    (rec->effect_flags & 0x10000000u) != 0,
                    rec->hp_cur);
         } else if (has_op(line, "effect_target")) {
-            /* Stage 50: real 0710 targeted removal.  Slot
+            /* Real 0710 targeted removal.  Slot
              * encoding rec_0d | fired<<8 | rec_0a<<16. */
             dk_char_record_t *rec;
             int i;
@@ -653,7 +653,7 @@ int main(int argc, char **argv)
             }
             printf("]}\n");
         } else if (has_op(line, "regen_tick")) {
-            /* Stage 54: real 1c82:146c full regen tick.
+            /* Real 1c82:146c full regen tick.
              * Per member i: hp/hm/mp/mm/lv/hc/mc/ef/mg/vr.
              * Result per member hp,mp,hp_cd,mp_cd,magic,
              * variant, then the LCG state (draw order pin). */
@@ -700,7 +700,7 @@ int main(int argc, char **argv)
             }
             printf(", %u]}\n", dk_lcg_state());
         } else if (has_op(line, "monster_create")) {
-            /* Stage 54: real 1f9d:13c0 creation.  Reports the
+            /* Real 1f9d:13c0 creation.  Reports the
              * fields determined before deployment (hp_max,
              * stats, mp, class, xp, jades, weapon, armour
              * variant, unk_54[1], level); deployment may fail

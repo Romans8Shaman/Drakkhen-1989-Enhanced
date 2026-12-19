@@ -118,7 +118,7 @@ DK_STATIC_ASSERT(offsetof(dk_farptr_t, segment) == 2, "farptr segment");
 #define DK_DGROUP_SEG 0x1FD4u
 
 /* ------------------------------------------------------------------ */
-/* Alignment / strict-aliasing helpers (Stage 2v cast-align audit).   */
+/* Alignment / strict-aliasing helpers (cast-align audit).   */
 /*                                                                     */
 /* The packed structs above have alignment 1, and much of the port    */
 /* overlays byte buffers (DGROUP, decoded files, heap blobs) whose     */
@@ -174,7 +174,7 @@ static inline void dk_store_u32(void *p, u32 v)
 /* A far pointer read out of a byte table (message/filename tables
  * reached through a DGROUP far pointer): the sanctioned replacement
  * for casting the table base to dk_farptr_t * and indexing it
- * (Stage 2w aliasing audit).  Same 4 bytes, no struct overlay. */
+ * (aliasing audit).  Same 4 bytes, no struct overlay. */
 static inline dk_farptr_t dk_load_farptr(const void *p)
 {
     dk_farptr_t fp;
@@ -185,10 +185,10 @@ static inline dk_farptr_t dk_load_farptr(const void *p)
 }
 
 /* ------------------------------------------------------------------ */
-/* Accepted aliasing patterns (Stage 2w residual audit, reduced      */
-/* further in Stages 2x/2y; final classification Stage 2z).           */
+/* Accepted aliasing patterns (residual audit, reduced      */
+/* further in; final classification).           */
 /*                                                                     */
-/* Stage 2x removed the remaining overlays whose storage had a       */
+/* Removed the remaining overlays whose storage had a       */
 /* known declared type or a cheap copy-out: the record mover at      */
 /* +0x24 is now a union member of dk_char_record_t (like the         */
 /* spell-effect slot), the ten hidden spell records at DS:0x0A14     */
@@ -198,7 +198,7 @@ static inline dk_farptr_t dk_load_farptr(const void *p)
 /* instead of returning a cast pointer into DGROUP (past the         */
 /* catalog those bytes are filename strings).  Production casts to   */
 /* dk_eng_mover_t *, dk_spell_record_t * and dk_item_t * are now 0.  */
-/* Stage 2y routed the char-record resolutions through the typed     */
+/* Routed the char-record resolutions through the typed     */
 /* accessors in engine_state.h (dk_eng_char_record / _at / _at_c /   */
 /* _c, plus the runtime-segment _rt form for the screens resolver):  */
 /* an offset that is exactly a party_records/monster_records         */
@@ -213,7 +213,7 @@ static inline dk_farptr_t dk_load_farptr(const void *p)
 /* inside those accessors (_at, _at_c, _rt, _c), reached only for    */
 /* corrupt/other DGROUP offsets, the deliberate idx 4..7 flat        */
 /* addressing, the _rt stack-alias-inclusive bound, or a             */
-/* blob/VGA-resolved pointer.  Stage 2z re-audited the whole         */
+/* blob/VGA-resolved pointer.  Re-audited the whole         */
 /* production tree (113 files): 18 packed types (alignment 1, now    */
 /* _Alignof-asserted, except dk_engine_state_t at 16), 3 unions,     */
 /* no other cast to a packed struct type, no implicit void* ->       */
@@ -231,7 +231,7 @@ static inline dk_farptr_t dk_load_farptr(const void *p)
 /* different record where the original read flat bytes), so they      */
 /* are classified and left, not silently "fixed".                    */
 /*                                                                     */
-/* What remains after Stages 2v/2w/2x/2y/2z, and why it is accepted    */
+/* What remains after, and why it is accepted    */
 /* rather than claimed eliminated:                                   */
 /*                                                                     */
 /* 1. Packed-struct member access through a struct pointer derived   */
@@ -279,8 +279,8 @@ static inline dk_farptr_t dk_load_farptr(const void *p)
 /*    the st parameter must be assumed to alias; the residual        */
 /*    optimiser hazard needs same-function incompatible non-char     */
 /*    accesses, of which the audits found none left (GCC             */
-/*    -Wstrict-aliasing=1 sweep: 2 sites before Stage 2w, 0 after;   */
-/*    Stage 2x re-sweep also 0).                                     */
+/*    -Wstrict-aliasing=1 sweep: 2 sites before after;   */
+/*    Re-sweep also 0).                                     */
 /*                                                                     */
 /* Do not "fix" any of this by casting through void *: that silences */
 /* a warning and changes nothing for the optimiser.  New code: use   */

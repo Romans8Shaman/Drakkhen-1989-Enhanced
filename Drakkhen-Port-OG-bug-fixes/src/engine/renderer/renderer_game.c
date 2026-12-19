@@ -1,5 +1,5 @@
 /* renderer_game.c -- the Drakkhen engine renderer's 40 CSV game
- * functions (Stage 2b part 2).
+ * functions ().
  *
  * Everything that draws at the game level: bevelled boxes, message
  * text, record sprite draws (1564), the sprite-draw dispatcher
@@ -21,7 +21,7 @@
  * owning subsystems at integration (the test file stubs them).
  * The 2c92:0006 raw file loader is implemented in
  * renderer_file_loader.c and 2c28:000f in renderer_loader.c
- * (Stage 30C: this comment previously called 2c92 unidentified).  The BPE chunk
+ * (this comment previously called 2c92 unidentified).  The BPE chunk
  * loads this file needs (0f5e's background, 11ec's travel image)
  * are done by the static helpers below; filename case is
  * resolved centrally by drak_read_file (files.c).
@@ -79,7 +79,7 @@ static uint8_t *rend_load_game_file(const char *game_dir,
 }
 
 /* Resolve a filename far pointer (an entry of the filename table)
- * to the C string it names, copied bounded into `out` (Stage 51:
+ * to the C string it names, copied bounded into `out` (
  * an unterminated string must not strlen past its resolved
  * end). The strings live in DGROUP. */
 static bool rend_name_cstr(dk_engine_state_t *st, dk_farptr_t name_fp,
@@ -152,7 +152,7 @@ static dk_farptr_t rend_filename_entry(dk_engine_state_t *st, int idx)
                                           st->filename_table_ptr,
                                           &room);
         if (tbl && (size_t)idx * 4 + 4 > room)
-            return fp; /* Stage 51: entry must lie in the table */
+            return fp; /* Entry must lie in the table */
     }
     if (!tbl)
         tbl = (const uint8_t *)&st->filename_table_1;
@@ -247,7 +247,7 @@ static uint8_t rend_rd_u8(const dk_engine_state_t *st, uint16_t off)
     return p ? *p : 0;
 }
 
-/* Stage 41: the NPC block for ui_char_flag, bounded.  The flag is
+/* The NPC block for ui_char_flag, bounded.  The flag is
  * a save/zone byte and npc_record_ptrs has 32 entries, so a value
  * >= 32 must not index it; and the sprite/rect walks in 0af3/0f5e
  * must stop at the registered blob's remaining length (or the
@@ -267,7 +267,7 @@ static const uint8_t *rend_npc_block(dk_engine_state_t *st,
         return NULL;
     fp = st->npc_record_ptrs[st->ui_char_flag];
     if (fp.segment == 0xA000u)
-        return NULL; /* VGA was room-0/rejected before Stage 51 */
+        return NULL; /* VGA was room-0/rejected before  */
     blk = dk_eng_resolve_farptr_c_len(st, fp, &rem);
     if (!blk || rem < 6)
         return NULL;
@@ -295,7 +295,7 @@ void dk_eng_FUN_13ad_0118(dk_engine_state_t *st, int x0, int y0,
 /* 13ad:048e -- draw message-table entry `msg_index` at (x, y) on
  * the VISIBLE page. The text is the far pointer at DGROUP
  * 0x05A8 + index*4 (st->unk_05a8, 10 far pointers); NULL-guarded.
- * Stage 2c: the original's visible page IS the screen, so the
+ * The original's visible page IS the screen, so the
  * text is visible at once; the port's present copies only the
  * draw buffer to the display, so text drawn only to the visible
  * buffer never reaches the screen (the 04f8 dialog text was
@@ -424,7 +424,7 @@ void dk_eng_FUN_1564_0564(dk_engine_state_t *st, int idx, int mode,
                 dk_eng_resolve_farptr_c_len(st, rec->runtime_ptr,
                                             &rt_room);
             if (blob6972 && rt) {
-                /* Stage 42/51: corrupt item id/runtime can push
+                /* Corrupt item id/runtime can push
                  * u/tval far past the overlay table; both rooms
                  * are the resolved lengths for every segment
                  * kind (the old form assumed 672 bytes when the
@@ -466,7 +466,7 @@ void dk_eng_FUN_1564_0564(dk_engine_state_t *st, int idx, int mode,
  * outline from the spawn-rect table (DS:0x1D90 = rects[5..7]):
  * lines (x0+0x40, 0x80)-(x1+0x40) and (x0+0x40, 0x81) colour
  * 0xC, outline (x0+0x40, 0x7F)-(x1+0x40, 0x82) colour 1.
- * Stage 2v: the disassembly reads x0/x1 as u16 words (mov ax,
+ * The disassembly reads x0/x1 as u16 words (mov ax,
  * es:[bx] / es:[bx+4]); the port previously ORed the y-words
  * into the high half (a Ghidra int-read misreading), making x
  * huge so the clipped line primitives drew nothing -- with
@@ -659,7 +659,7 @@ void dk_eng_FUN_1564_0f5e(dk_engine_state_t *st, const char *game_dir)
             uint8_t *dst6754 =
                 dk_eng_resolve_farptr_len(st, st->unk_6754, &dst_len);
             st->unk_60e4 = (uint16_t)(int)b;
-            /* Stage 51: cap by the destination's actual
+            /* Cap by the destination's actual
              * remaining length, not the nominal 0x83D6. */
             if (dst_len > 0x83D6u)
                 dst_len = 0x83D6u;
@@ -822,7 +822,7 @@ void dk_eng_FUN_1c82_0e17(dk_engine_state_t *st, int idx)
  * second arguments are Ghidra misattributions; random takes one
  * argument. The 4-argument 2d2d:000d call in the decompile is
  * really the 2-argument plot.) */
-/* Stage 61: clamp an int64 coordinate to int for the plot/line
+/* Clamp an int64 coordinate to int for the plot/line
  * primitives (only reachable past int range from corrupt
  * extreme endpoints, where the segment is off-screen anyway). */
 static int rend_clamp_i64(int64_t v)
@@ -842,7 +842,7 @@ void dk_eng_FUN_1e21_0166(dk_engine_state_t *st, int x1, int y1,
     (void)st;
     if (count <= 0)
         return;
-    /* Stage 61: int64 extents (x2 - x1 overflowed for extreme
+    /* Int64 extents (x2 - x1 overflowed for extreme
      * endpoints) and a count cap (legit counts are <= ~50; a
      * corrupt count near INT_MAX hung the frame plotting
      * clipped dots).  The cap only truncates the effect. */
@@ -885,7 +885,7 @@ void dk_eng_FUN_1e21_0256(dk_engine_state_t *st, int x1, int y1,
                           int x2, int y2, int color, int flag,
                           int splits)
 {
-    /* Stage 61: int64 geometry (x2 - x1 and the accumulating
+    /* Int64 geometry (x2 - x1 and the accumulating
      * cx/cy + jitter overflowed for extreme endpoints) and a
      * splits cap (legit splits are 8/9; a corrupt count near
      * INT_MAX hung the frame drawing clipped segments). */
@@ -987,7 +987,7 @@ void dk_eng_FUN_1e21_0466(dk_engine_state_t *st)
         size_t target_len = 0;
         const uint8_t *resolved =
             dk_eng_resolve_farptr_c_len(st, target_fp, &target_len);
-        /* Stage 51: fields read reach +0x3B; a shorter resolved
+        /* Fields read reach +0x3B; a shorter resolved
          * record is not a record. */
         target = target_len >= 0x3Cu
                      ? dk_eng_char_record_c(st, target_fp, resolved)
@@ -1017,7 +1017,7 @@ void dk_eng_FUN_1e21_0466(dk_engine_state_t *st)
 void dk_eng_FUN_1e21_0a4c(dk_engine_state_t *st, int x1, int y1,
                           int x2, int y2)
 {
-    /* Stage 61: int64 geometry (x2 - x1 overflowed for
+    /* Int64 geometry (x2 - x1 overflowed for
      * extreme endpoints; the >> 3 stays arithmetic). */
     int64_t dx, dy, ax, ay, cx, cy;
     int n, seg, sub;
@@ -1086,7 +1086,7 @@ void dk_eng_FUN_1e21_117e(dk_engine_state_t *st, int msg, int y)
                                           &room);
         if (!tbl)
             return;
-        /* Stage43/51: msg table entry must lie inside the
+        /* Msg table entry must lie inside the
          * resolved length for every segment kind. */
         if (msg > 4096 || (size_t)msg * 4 + 4 > room)
             return;
@@ -1135,7 +1135,7 @@ void dk_eng_FUN_1e21_11ec(dk_engine_state_t *st,
     if (!st)
         return;
     dk_eng_renderer_set_game_dir(game_dir);
-    /* Slot-neutral on repeat calls (Stage 2d): the original
+    /* Slot-neutral on repeat calls: the original
      * calls 11ec once per program run, but the port's resume
      * path and tests call it per fresh state while the blob
      * registry is process-global.  Release the previous call's
@@ -1171,7 +1171,7 @@ void dk_eng_FUN_1e21_11ec(dk_engine_state_t *st,
         dk_farptr_t first = dk_eng_farptr_from_bytes(table);
         if (dk_eng_renderer_registered_blob(
                 (dk_farptr_t){ 0, first.segment }) == table) {
-            /* Stage 2o: 11ec reads seven entries (28 bytes) from
+            /* 11ec reads seven entries (28 bytes) from
              * this table, but 2c28 only guarantees a nonzero
              * entry count -- a corrupt resi file with 1..6
              * entries decoded fine and the reads at table+4..24
@@ -1232,7 +1232,7 @@ void dk_eng_FUN_1e21_11ec(dk_engine_state_t *st,
      * pointer table) must not free that blob. */
     old_font_fp.offset = st->unk_59d8;
     old_font_fp.segment = st->unk_59da;
-    /* Stage 51: only a farmalloc-owned blob may be freed here;
+    /* Only a farmalloc-owned blob may be freed here;
      * a state-derived pointer at a static buffer's base (or at
      * the just-registered new table after slot reuse) must not
      * be freed. */
@@ -1269,7 +1269,7 @@ void dk_eng_FUN_1e21_11ec(dk_engine_state_t *st,
      * with stride 0x70 -- not an "exit table"). */
     {
         /* 007b touches 0xA8 word-pairs (672 bytes); only swap
-         * when that much is known to remain (Stage 2o). */
+         * when that much is known to remain. */
         size_t room = 0;
         uint8_t *exit_tbl = st->unk_6972.segment == 0xA000u
                                 ? NULL
@@ -1660,7 +1660,7 @@ void dk_eng_FUN_22db_035b(dk_engine_state_t *st)
         size_t rec_len = 0;
         const uint8_t *resolved =
             dk_eng_resolve_farptr_c_len(st, st->unk_5994, &rec_len);
-        /* Stage 51: unk_194[3] is at +0x197. */
+        /* Unk_194[3] is at +0x197. */
         rec = rec_len >= 0x198u
                   ? dk_eng_char_record_c(st, st->unk_5994, resolved)
                   : NULL;
@@ -1885,7 +1885,7 @@ void dk_eng_FUN_2435_19b1(dk_engine_state_t *st)
  * the view pipeline. See NOTES.md. */
 /* 29f7:039e -- draw one projected point's sprite. Guard: if
  * DGROUP 0x0312 == 1 and y >= unk_697e (DGROUP 0x697E, signed
- * 16-bit cmp), return without drawing. (Stage 2g: the guard
+ * 16-bit cmp), return without drawing. (the guard
  * compares AX, which 0448 loads with the point's y -- BP holds
  * x; the port previously compared unk_697e >= x, which dropped
  * the 41px point sprite at x79..90,y74..78 from the 0bc5
@@ -1895,7 +1895,7 @@ void dk_eng_FUN_2435_19b1(dk_engine_state_t *st)
  * flag. Row <= 14: the sprite comes from the 040b blob for zone
  * `flag` (the out table at view-block +0x750, one farptr per
  * zone, installed by 04dd) with mode = row. Dst is
- * frame_buffer_ptr. (Stage 2c rewrite: the old code guarded on
+ * frame_buffer_ptr. (rewrite: the old code guarded on
  * unk_674e vs x with the comparison inverted, passed row as the
  * mode and the never-installed pattern blob as the source.) */
 int dk_eng_FUN_29f7_039e(dk_engine_state_t *st, int x, int y, int flag,
@@ -1933,7 +1933,7 @@ int dk_eng_FUN_29f7_039e(dk_engine_state_t *st, int x, int y, int flag,
  * via the display list (blob = the 4fd2 chunk, DGROUP 0x4FD2/
  * 0x4FD4, loaded by 04dd). The index is the building kind
  * (DGROUP 0x30C, set by 0633). The 6th word is (y - 0x43) * 8;
- * the draw runs only when it is >= 0. (Stage 2c fix: the old
+ * the draw runs only when it is >= 0. (fix: the old
  * code passed save_globals.unk_e4[5] as the index and the
  * never-installed view blob as the source.) */
 void dk_eng_FUN_29f7_0531(dk_engine_state_t *st)
@@ -2009,7 +2009,7 @@ char *dk_eng_scene_draw_and_present(dk_engine_state_t *st, int present)
     if (present == 0 || st->save_globals.unk_fe[2] != 0 ||
         (rend_flags_word(st) & 0x1000u) != 0)
         st->save_globals.unk_30b[0x0B] = 1;
-    /* Stage 2e: the gradient fills frame_buffer_ptr, i.e. the
+    /* The gradient fills frame_buffer_ptr, i.e. the
      * current draw target -- not always the draw buffer.  0bc5
      * swaps the target to the 6766 backup before calling here,
      * and the whole scene (gradient included) must land there

@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Stage 56: build-time default paths come from the generated
+/* Build-time default paths come from the generated
  * drakkhen_paths.h (see root CMakeLists.txt); the fallback
  * below keeps manual compiles working. */
 #if defined(__has_include)
@@ -40,7 +40,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -80,7 +80,7 @@ static void check_palette(const char *game_dir) {
           "palette: entry 0 is black");
     /* Known 6-bit values from the file, scaled by bit
      * replication (v << 2) | (v >> 4), as DOSBox expands DAC
-     * values (Stage 2h). */
+     * values. */
     check(pal[1].r == 195 && pal[1].g == 227 && pal[1].b == 227,
           "palette: entry 1 is (195, 227, 227)");
     check(pal[4].r == 0 && pal[4].g == 65 && pal[4].b == 227,
@@ -128,7 +128,7 @@ static void check_xt_text(const char *game_dir) {
     const char *e95 = dk_xt_entry(&xt, 95);
     check(e95 && strcmp(e95, "Riches cannot win your head.") == 0,
           "0.7XT: entry 95 is \"Riches cannot win your head.\"");
-    /* Credits regression (Stage 21): 1055:12b9 reads the 100-entry
+    /* Credits regression: 1055:12b9 reads the 100-entry
      * BE offset table, seeks to table[92] (file bytes 0xB8/0xB9),
      * then reads 4000 bytes into the credits buffer; 4960 is
      * buf[1]<<5.  The production buffer is file-static and the
@@ -191,7 +191,7 @@ static void check_font(const char *game_dir) {
           "font: out-of-range bits read false");
     check(!dk_font_load_spoc("no-such-file.6C0", &font),
           "font: missing file returns false");
-    /* Stage 2g rune-font header (resi entry 3): 'A'..'Y', 5 rows,
+    /* Rune-font header (resi entry 3): 'A'..'Y', 5 rows,
      * stride 16, table_end 88, 25 entries of width 5. */
     {
         uint8_t rune[138];
@@ -216,7 +216,7 @@ static void check_font(const char *game_dir) {
     }
 }
 
-/* Stage 2i fuzz regression: a .XT entry whose line area has no
+/* Fuzz regression: a.XT entry whose line area has no
  * NUL before the entry end must be rejected at load, so
  * dk_xt_entry never hands out an unterminated string into the
  * file image.  Synthetic file: 1 entry, header_len 2, entry at
@@ -247,7 +247,7 @@ static void check_xt_unterminated(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Stage 2o all-assets audit: every container/bare/raw file the
+/* All-assets audit: every container/bare/raw file the
  * production port loads (VGA table + launcher + creator alternate
  * SPOC/palette), decoded from the real files with exact expected
  * lengths, plus destination-bound and corrupt-input checks. */
@@ -360,7 +360,7 @@ static void check_containers(const char *game_dir) {
           "bounds: largest interior chunk fits monster heap");
     check(k_mons_lens[46] <= 17500u,
           "bounds: largest monster chunk fits slot-1 room");
-    /* Credits regression (Stage 2o): chunks 42..45 are MONS_VGA
+    /* Credits regression: chunks 42..45 are MONS_VGA
      * (filename entry 6), not SPOC_VGA (entry 12, a bare file). */
     check(k_mons_lens[42] == 15548 && k_mons_lens[45] == 13725,
           "credits: MONS chunks 42..45 exist");
@@ -478,7 +478,7 @@ static void check_corrupt(const char *game_dir) {
 }
 
 
-/* Stage 61: corrupt/hand-built asset structs must fail closed
+/* Corrupt/hand-built asset structs must fail closed
  * in the accessors, not read outside the image/font array. */
 static void check_stage61_corrupt_structs(void) {
     dk_font_t font;

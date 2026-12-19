@@ -27,7 +27,7 @@
  * expansion bomb (doubling pair tables) fails cleanly instead of
  * attempting a multi-GB allocation and expansion write -- the
  * original decoded into fixed far buffers and would have
- * corrupted memory; the port must fail gracefully (Stage 2i). */
+ * corrupted memory; the port must fail gracefully. */
 #define BPE_MAX_DECODED (1024u * 1024u)
 
 static char g_error[256];
@@ -42,7 +42,7 @@ const char *bpe_error(void) {
     return g_error[0] ? g_error : "no error";
 }
 
-/* Test-only allocation fault injection (Stage 2o): while armed,
+/* Test-only allocation fault injection: while armed,
  * bpe_malloc/bpe_realloc fail as if the real allocator returned
  * NULL, after `skip` successful attempts, for `count` attempts.
  * A failed realloc leaves the caller's block untouched, matching
@@ -147,7 +147,7 @@ static void expand_pair(const block_tables *t, int i, uint8_t **cursor) {
  * Appends the block's output to the growable `out` buffer.
  * `budget` is how many more output bytes the caller expects in
  * total; a block expanding past it is an error, checked BEFORE
- * allocating (expansion-bomb guard, Stage 2i).
+ * allocating (expansion-bomb guard).
  * On success returns the position just past the block and stores the
  * block's `more` flag in *more_out. Returns 0 on error. */
 static size_t decode_block(const uint8_t *data, size_t len, size_t pos,
@@ -264,7 +264,7 @@ static size_t decode_block(const uint8_t *data, size_t len, size_t pos,
 
     /* *out may still be NULL when block_out is 0 (clen == 0). */
     uint8_t *cursor = *out ? *out + *out_len : NULL;
-    /* Stage 8: defensive guard making the invariant explicit --
+    /* Defensive guard making the invariant explicit --
      * block_out == 0 iff clen == 0, so a non-empty block always
      * has a cursor; the analyzer could not prove it. */
     if (clen > 0 && !cursor) {
@@ -338,7 +338,7 @@ uint8_t *bpe_decode(const uint8_t *packed, size_t packed_len,
     }
     if (!out) {
         /* Zero-length success: hand back a real buffer so NULL
-         * unambiguously means failure (Stage 2o). */
+         * unambiguously means failure. */
         out = (uint8_t *)bpe_malloc(1);
         if (!out) {
             set_error("out of memory");
@@ -366,14 +366,14 @@ uint8_t *bpe_decode_bare(const uint8_t *file, size_t file_len,
     size_t packed = rd_u32be(file);
     size_t unpacked = rd_u32be(file + 4);
     /* A bare chunk is exactly [u32be packed][u32be unpacked]
-     * [packed bytes]: every shipped .C0 file is exactly
-     * 8 + packed bytes (Stage 2o assets audit).  Reject both
+     * [packed bytes]: every shipped.C0 file is exactly
+     * 8 + packed bytes (assets audit).  Reject both
      * truncation and trailing bytes after the packed stream --
      * the old form accepted a padded/concatenated file as
      * intact, which the font loader (dk_font_load_spoc, via
      * bpe_load_bare_chunk) reached unchecked.  Subtraction
      * form: 8 + packed wraps on 32-bit size_t when a corrupt
-     * header claims a near-4 GiB packed size (Stage 2i). */
+     * header claims a near-4 GiB packed size. */
     if (packed > file_len - 8) {
         set_error("bare chunk truncated");
         return NULL;
@@ -423,7 +423,7 @@ uint8_t *bpe_container_decode_chunk(const uint8_t *file, size_t file_len,
     }
     size_t hdr = 2 + 4u * (size_t)n;
     /* 64-bit start: hdr + a corrupt u32 offset wraps on 32-bit
-     * size_t and could land back inside the file (Stage 2i). */
+     * size_t and could land back inside the file. */
     uint64_t start64 = (uint64_t)hdr +
                        rd_u32be(file + 2 + 4u * (size_t)index);
     size_t start;
@@ -455,7 +455,7 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
     FILE *f = drak_fopen_utf8(path, "rb");
     if (!f) {
         /* Same central case resolution as drak_read_file
-         * (Stage 2o integration): exact, UPPER, lower, then a
+         * (integration): exact, UPPER, lower, then a
          * unique mixed-case spelling; never a different file
          * when the exact one exists but is unreadable, and
          * never an ambiguous mixed-case guess.  This reader

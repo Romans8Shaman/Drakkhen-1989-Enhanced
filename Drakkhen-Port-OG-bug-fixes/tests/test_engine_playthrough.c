@@ -35,20 +35,20 @@
  *      and returns main_loop_flag.  The full 15a0 loop is driven
  *      here and closes: the click is scheduled into 139f's
  *      pre-switch pump, 139f case 1 calls the 1296 click handler
- *      (Stage 2c screens follow-up -- the old case 1 re-ran
+ *      (screens follow-up -- the old case 1 re-ran
  *      11ec's tail and returned +4224 with the table installed),
  *      and 15a0 returns after exactly 5 pumps.  Test 3b repeats
  *      the open + close with the real resi table installed
  *      (11ec run first), and proves control returns to the world
  *      loop without forcing main_loop_flag = 0 (1296 sets 6d72
  *      = 0 on the exit path).
- *  10. music bank on resume (Stage 2c) -- the zone bank is NOT
+ *  10. music bank on resume -- the zone bank is NOT
  *      loaded by resume_init itself; it loads during 0f1e's
  *      view computation (0a5b -> 0633 -> 05ad -> 04dd ->
  *      play_area(zone)), and after the full resume path it is
  *      MUSIC.8C1 chunk 18 (zone 2): 5775 bytes, FNV-1a hash
  *      0x2abf01f06e51e662.
- *  11. speech-1 building entry (Stage 2c) -- the one speech-1
+ *  11. speech-1 building entry -- the one speech-1
  *      building in the world, tile (5,10) (row 10 descriptor
  *      0x12: kind 2, speech 1, Earth type 255), is detected by
  *      0633, but the 1119 entry gate does NOT open for it: the
@@ -61,18 +61,18 @@
  *      is the original's arithmetic (decompile 0c4b/1119/10ae),
  *      not a port defect -- see NOTES.md section 10.
  *
- *  12. save-menu reachability (Stage 2d) -- the real grid
+ *  12. save-menu reachability -- the real grid
  *      dispatch (main_stubs dk_eng_dialogue_grid_dispatch,
  *      linked here, not a recording stub) opens the 13ad:0ef0
  *      in-game menu on cell 8 and does nothing on cells 0-7.
  *      The menu is exited via its Cancel row, so no save is
  *      written (the Save row itself is covered with a
  *      recording 0749 stub in test_engine_screens).
- *  13. F2 selection + menu Save byte0 (Stage 2r) -- 261b
+ *  13. F2 selection + menu Save byte0 -- 261b
  *      F1-F4 sets current_char_index, not main_loop_flag;
  *      the real Save row (Y confirm, F2 drive dialogue)
  *      writes PERSO byte0 = 0 into a /tmp copy dir.
- *  14. stick-only movement/turn/spell (Stage 2t) -- a
+ *  14. stick-only movement/turn/spell -- a
  *      calibrated scripted stick walks and turns with the
  *      same exact deltas as the arrow keys in steps 2-3, and
  *      its buttons select/step/cast MALIKA's spell as the
@@ -243,7 +243,7 @@ static dk_engine_state_t *fresh_state(const char *engine_bin,
 /* Fresh state teleported to (x, y) in `zone`: the position/zone
  * override lands after the save load and before resume_init, so
  * 0f1e's 0633 scan and 1205 see the teleported tile exactly as a
- * teleported save copy would present it (Stage 2u).  The 01ac /
+ * teleported save copy would present it.  The 01ac /
  * brightness restores mirror run_from_save. */
 static dk_engine_state_t *fresh_state_at(const char *engine_bin,
                                          const char *perso,
@@ -324,7 +324,7 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
      * essentially under the party, and at x=5851 29f7:0448
      * projects it to screen (192,140) — dead centre, row 15 —
      * so it sets 030a bit 0x01 and 29f7:09bc pushes the party
-     * back 32.  Frame trace (Stage 2c WALK follow-up, verified
+     * back 32.  Frame trace (WALK follow-up, verified
      * against the disassembly and against DOSBox captures that
      * match the port's renders exactly at x=5803/5843/5835/
      * 5819): frames 0-4 walk +8 to 5843; frame 5 steps to 5851,
@@ -469,7 +469,7 @@ int main(int argc, char **argv)
     setenv("SDL_AUDIODRIVER", "dummy", 0);
 #endif
 
-    /* --- Test 0: the 2c28:000f loader, via 11ec (Stage 2c). */
+    /* --- Test 0: the 2c28:000f loader, via 11ec. */
     /* Runs FIRST, on a minimal state (DGROUP only -- no save,
      * no zone), because the blob registry is empty here and
      * 2c28 needs one slot to register its buffer; by Test 3
@@ -500,7 +500,7 @@ int main(int argc, char **argv)
             };
             dk_engine_load_dgroup(st, engine_bin);
             dk_engine_set_game_dir(game_dir);
-            /* Stage 41: bare .C0 with unpacked size 1 fails. */
+            /* Bare.C0 with unpacked size 1 fails. */
             {
                 static const uint8_t tiny[13] = {
                     0, 0, 0, 5, 0, 0, 0, 1,
@@ -525,10 +525,10 @@ int main(int argc, char **argv)
                           st, "drakkhen_test_tiny_loader",
                           name_fp) == NULL);
                 remove("drakkhen_test_tiny_loader/tiny.c0");
-                /* Stage 61: a farptr loader name containing a
+                /* A farptr loader name containing a
                  * separator must not escape the game dir
                  * (the tiny.c0 above would be reachable as
-                 * ../drakkhen_test_tiny_loader/tiny.c0 from a
+                 *../drakkhen_test_tiny_loader/tiny.c0 from a
                  * sibling game dir). */
                 memcpy(st->sprintf_buf,
                        "../drakkhen_test_tiny_loader/tiny.c0",
@@ -610,7 +610,7 @@ int main(int argc, char **argv)
                 free(file);
             }
             /* 2c92:0006 really loaded dataext.6in (1250 bytes)
-             * into unk_696e (Stage 2d; was a no-op stub). */
+             * into unk_696e (was a no-op stub). */
             CHECK(st->unk_696e.segment != 0 &&
                   dk_eng_renderer_blob_remaining(st->unk_696e) == 1250);
             /* Slot-neutral teardown: unregister and free the
@@ -644,7 +644,7 @@ int main(int argc, char **argv)
     }
 
     /* --- Test 3b: character-screen open AND close WITH the real
-     * resi table installed (Stage 2c screens follow-up).  Runs
+     * resi table installed (screens follow-up).  Runs
      * right after Test 0, while the blob registry is still
      * empty (Test 0 tore its blobs down): 11ec needs 2 slots
      * (the resi table + the 6766 draw buffer).  The old 139f
@@ -850,7 +850,7 @@ int main(int argc, char **argv)
         } else {
             /* Adjacent: the building next to the start tile sets
              * 030a bit 0x1000 at load (kind 2, speech 0, type 255).
-             * Stage 2c: 0633 used to write speech and type
+             * 0633 used to write speech and type
              * swapped (030E = 255, 0310 = 0); the corrected
              * layout is kind -> 030C, speech -> 030E,
              * type-table value -> 0310 (symbol file + QoL
@@ -977,7 +977,7 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --- Test 4: music bank on resume (Stage 2c). */
+    /* --- Test 4: music bank on resume. */
     {
         dk_engine_state_t *st =
             (dk_engine_state_t *)calloc(1, sizeof(*st));
@@ -1024,7 +1024,7 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --- Test 5: speech-1 building entry (Stage 2c). */
+    /* --- Test 5: speech-1 building entry. */
     {
         dk_engine_state_t *st = fresh_state(engine_bin, perso, game_dir);
         if (!st) {
@@ -1105,7 +1105,7 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --- Test 5b: building entry by click-deploy (Stage 2u).
+    /* --- Test 5b: building entry by click-deploy.
      * Test 5's gate never opens IDLE, but it is not unreachable:
      * in the 0ac9 -> 0d1e approach loop the click dispatcher is
      * live, and a left click in the play area deploys the current
@@ -1115,7 +1115,7 @@ int main(int argc, char **argv)
      * the 1119 window (x in (114,146), y < 697e+5 = 111) and
      * 0ebe's building interior runs; the dialogue-grid cell 7
      * click then exits it (697a set) and Return exits the
-     * approach loop.  DOSBox-verified Stage 2u: the DOS interior
+     * approach loop.  DOSBox-verified the DOS interior
      * frame matches the port's except the 97px cursor, palette
      * exact.  The odd-x click (193,65) is the negative control:
      * the mover's 2px steps land sprite 0 at y = 111, never
@@ -1149,7 +1149,7 @@ int main(int argc, char **argv)
             /* One frame only: the approach/interior/Return-exit
              * completes inside frame 1, and since 11dc:0a34
              * correctly clears 030A bit 0x04 on exit (mask
-             * 0xFFFB, Stage 12), a second frame re-dispatches
+             * 0xFFFB), a second frame re-dispatches
              * the building approach with all scripted events
              * consumed and waits forever. */
             (void)dk_engine_run_frames(st, 1);
@@ -1173,10 +1173,10 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --- Test 5c: speech-zone click-deploy outcomes (Stage 2w).
+    /* --- Test 5c: speech-zone click-deploy outcomes.
      * Same (200,65) click at pump 30 as Test 5b, at the three
      * speech buildings whose DOS interiors could not be captured
-     * with this party (see tmp-scratch/stage2w-zones/NOTES.md):
+     * with this party (see the project notes):
      *  - speech 0, tile (12,19): the dragon-arc trap
      *    (11dc:1119, 10ae(0xAF,0xD4,0x6E)) is exempt while the
      *    arc counter 02F6 is in (13,27), or when the deployed
@@ -1195,7 +1195,7 @@ int main(int argc, char **argv)
      *  - speech 1, tile (5,10): gate y < 697e+5 = 89 lies inside
      *    the trap window (10ae(0xA2,0xE6,0x75): x in (98,166),
      *    y < 114), so the deployed member is killed (damage
-     *    1000) before reaching the gate; only 031C != 0 (UNLOCK
+     *    1000) before reaching the gate; only 031C!= 0 (UNLOCK
      *    cast inside the approach loop; 0ac9 clears it on entry
      *    and UNLOCK needs level 2, this party is level 1)
      *    disables the trap.  DOSBox confirms the kill; the
@@ -1342,7 +1342,7 @@ int main(int argc, char **argv)
      * 0582=1, 674e=1, 697c=2) -> 04f8 waits for the Y release,
      * takes F2, waits for its release, so the marshal's
      * last_scancode byte0 is 0, as in every original DOS save
-     * (Stage 2q).  The trio is written to a scratch copy dir,
+     *.  The trio is written to a scratch copy dir,
      * never the game directory. */
     {
         dk_engine_state_t *st = fresh_state(engine_bin, perso, game_dir);
@@ -1412,9 +1412,9 @@ int main(int argc, char **argv)
         }
     }
 
-    /* --- Test 8: stick-only movement/turn/spell (Stage 2t).
+    /* --- Test 8: stick-only movement/turn/spell.
      * A calibrated scripted stick, scheduled by pump count
-     * (Stage 2s), drives the same sequence the arrow keys and
+     *, drives the same sequence the arrow keys and
      * mouse drive in run_playthrough steps 2-6, with the same
      * exact expectations: walk dx +16/dy 0 over 30 frames
      * (the blocked-road pushback cycle), turn +20 heading

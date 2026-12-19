@@ -27,8 +27,8 @@ long dk_eng_FUN_2bf3_002f(dk_engine_state_t *st, const char *filename,
     (void)st;
     (void)filename;
     (void)mode;
-    /* Stage 9: failure sentinel is 0 per the documented open
+    /* Failure sentinel is 0 per the documented open
      * convention (SIGNATURES.md); -1 reads as success under the
-     * 09c7 probe's != 0 test. No production caller. */
+     * 09c7 probe's!= 0 test. No production caller. */
     return 0;
 }

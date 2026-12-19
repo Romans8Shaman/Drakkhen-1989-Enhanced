@@ -75,7 +75,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -175,7 +175,7 @@ static char g_2f44_text[160];
 
 static int g_pump_clears_scancode;
 static int g_pump_press_scancode;
-/* Stage 2n: scripted input sequence for the dialogue waits.
+/* Scripted input sequence for the dialogue waits.
  * Each pump pops one (scancode, buttons_b) pair; -1 keeps the
  * current value.  When the sequence is exhausted the pump falls
  * back to the press/clear behaviour above. */
@@ -183,7 +183,7 @@ static int g_pump_seq_sc[24];
 static int g_pump_seq_btn[24];
 static int g_pump_seq_len;
 static int g_pump_seq_pos;
-/* Stage 2n: one-shot framebuffer snapshot taken on the next
+/* One-shot framebuffer snapshot taken on the next
  * pump, to observe dialogue boxes that erase themselves after
  * the input wait (13ad:0190). */
 static int g_pump_snapshot_armed;
@@ -310,7 +310,7 @@ static int render_text_scratch(uint8_t *scratch, uint8_t fill,
 {
     int w = dk_eng_FUN_2e33_0137(text);
     memset(scratch, fill, (size_t)320 * 200);
-    /* Stage 60: register the scratch length; unknown buffers
+    /* Register the scratch length; unknown buffers
      * fail closed instead of assuming 64 KiB.  Same-base
      * re-registration dedupes, so this consumes one slot. */
     dk_eng_renderer_register_blob(scratch, (size_t)320 * 200);
@@ -325,7 +325,7 @@ static uint8_t g_scratch[(size_t)320 * 200];
  * the text into the scratch buffer and require the glyph shape
  * to match exactly, in one uniform framebuffer colour.  The
  * text must actually be present (the scratch holds non-zero
- * pixels) so the check is not vacuous. Stage 2e: the 073f mode
+ * pixels) so the check is not vacuous. The 073f mode
  * is the text colour (CS:0xAD), and the code under test may
  * install a different mode after drawing (e.g. 0c38 draws at
  * mode 1, then dialogue_routine runs), so the scratch colour
@@ -717,7 +717,7 @@ void dk_eng_FUN_13ad_16a4(dk_engine_state_t *st, int mode)
     g_16a4_calls++;
 }
 
-/* dk_eng_FUN_22db_14e9 is defined in world.c since Stage 2e
+/* dk_eng_FUN_22db_14e9 is defined in world.c since 
  * (the 0d1e loop's present); no test-local stub. */
 
 void dk_eng_FUN_2435_00a2(dk_engine_state_t *st)
@@ -842,7 +842,7 @@ static char *dlg_line(dk_engine_state_t *st, int i)
     return (char *)st + 0x5426 + (size_t)i * 0x28;
 }
 
-/* Stage 2n helpers: arm a scripted pump sequence of scancodes
+/* Helpers: arm a scripted pump sequence of scancodes
  * (buttons_b released throughout), and hash the framebuffer for
  * determinism checks. */
 static void pump_seq(const int *scancodes, int n)
@@ -1311,7 +1311,7 @@ static void test_1d31(dk_engine_state_t *st)
           "1d31: previous/current cell bytes become 4");
     check(g_grid_dispatch_calls == 1 && g_grid_dispatch_cell == 4,
           "1d31: new cell dispatched to the grid handler");
-    /* Stage 2g: holding the same cell must not re-dispatch
+    /* Holding the same cell must not re-dispatch
      * (2834/2835 are separate bytes, not a u16 overlap). */
     dk_eng_FUN_2435_1d31(st);
     check(g_grid_dispatch_calls == 1,
@@ -1389,7 +1389,7 @@ static void test_1d31(dk_engine_state_t *st)
     check(g_grid_dispatch_calls == 0,
           "1d31: no button does not dispatch");
 
-    /* Stage 2z regression: prev == cur make path with
+    /* Regression: prev == cur make path with
      * main_loop_flag == 0, selection only in current_char_ptr. */
     reset_state(st);
     dg_set_u16(st, 0x1E24, 0x40);
@@ -1408,7 +1408,7 @@ static void test_1d31(dk_engine_state_t *st)
     check(st->unk_1d04 == 0 && st->unk_1d06 == 0x42,
           "1d31: prev == cur mlf=0 takes current_char_ptr make path");
 
-    /* Stage 52: corrupt-save magic slot 8 (0x41 = 0x40|8) must
+    /* Corrupt-save magic slot 8 (0x41 = 0x40|8) must
      * not read magic_items[8] (UBSan bounds pre-fix); no valid
      * worn item there, so the kind-0 path runs. */
     reset_state(st);
@@ -1428,7 +1428,7 @@ static void test_1d31(dk_engine_state_t *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* Dialogue-grid cells 0-7 (Stage 2f).  The dispatch itself is      */
+/* Dialogue-grid cells 0-7.  The dispatch itself is      */
 /* main_stubs-owned (shadowed here by the recording shim), so these */
 /* call the recovered entries directly and check the DGROUP 0x2810  */
 /* table in the loaded image against the dispatch mapping.          */
@@ -1511,7 +1511,7 @@ static void test_grid_cells(dk_engine_state_t *st)
     check(st->unk_1d04 == 2 && st->unk_1d06 == 0x42,
           "cell 5 outside: make_magic_item kind 2");
 
-    /* Stage 2z regression: normal interior play has
+    /* Regression: normal interior play has
      * main_loop_flag == 0 and selection only in
      * current_char_ptr; cell 5 must still make the magic item. */
     reset_state(st);
@@ -1588,7 +1588,7 @@ static void test_grid_cells(dk_engine_state_t *st)
     check(dg_u16(st, 0x6006) == 0x3001,
           "16c3 armour hit: entry word gains taken bit 0x1000");
 
-    /* Stage 52: unterminated reward list in a small registered
+    /* Unterminated reward list in a small registered
      * blob must stop at the blob end (ASan heap over-read
      * pre-fix, flat 8192-entry cap).  All-0xFF entries are
      * taken-bit skips, so the scan ends with What?. */
@@ -2148,7 +2148,7 @@ static void test_122e_12c6(dk_engine_state_t *st)
 static void test_09ec(dk_engine_state_t *st)
 {
     /* F5: wait for the key release, store the scancode, open the
-     * member screen (095c).  Stage 2d: 139f case 2 is 1110 and
+     * member screen (095c).  139f case 2 is 1110 and
      * no longer exits the 095c loop, so the pump arms a case-0
      * sell exit (after the F-release pump); the saved click
      * (6dda) is 0, so no zone dispatch follows. */
@@ -2528,7 +2528,7 @@ static void test_0c38(dk_engine_state_t *st)
           "0c38 (give fails): quest counter untouched");
     check(st->unk_6ddc == 0, "0c38 (give fails): 6ddc stays 0");
 
-    /* Stage 41 (enhanced/qol): unaffordable at buy time (jades
+    /*  (enhanced/qol): unaffordable at buy time (jades
      * 50 < price 100, affordability flag stale) -- item not
      * given, jades do not underflow, farewell path runs. */
     reset_state(st);
@@ -2560,7 +2560,7 @@ static void test_0c38(dk_engine_state_t *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* 139f cases 0/2/3 + 0ef0 menu (Stage 2d).  Sell zone is the        */
+/* 139f cases 0/2/3 + 0ef0 menu.  Sell zone is the        */
 /* 0x1F24 table's entry 2 (230,96)-(265,123); entry 1 is             */
 /* (270,97)-(297,119).  Pointer (240,110) is main-zone 1, so 0701    */
 /* returns 0 and 0f88 reaches the zone test.                         */
@@ -2616,7 +2616,7 @@ static void test_139f(dk_engine_state_t *st)
     check(r == 0 && st->unk_54f0 == 3 && st->main_loop_flag == 0,
           "139f case 3 sell: same 0f88 handler as case 0");
 
-    /* Stage 41: F5-F8 tail is reachable from case 0.  F6
+    /* F5-F8 tail is reachable from case 0.  F6
      * (0x40) on member 1's screen reselects member 2: return 2,
      * 6d72 = 2, unk_0c9e = 0x40.  (Before the fix case 0
      * returned main_loop_flag = 1 and the key was dropped.) */
@@ -2632,7 +2632,7 @@ static void test_139f(dk_engine_state_t *st)
     r = dk_eng_FUN_1b20_139f(st);
     check(r == 2 && st->main_loop_flag == 2 && st->unk_0c9e == 0x40,
           "139f case 0 + F6: tail reselects member 2 (r=%d)", r);
-    /* Stage 41: F9 (0x43) mute tail runs after case 0 and the
+    /* F9 (0x43) mute tail runs after case 0 and the
      * case result is still returned. */
     reset_state(st);
     st->main_loop_flag = 1;
@@ -2647,7 +2647,7 @@ static void test_139f(dk_engine_state_t *st)
         check(r == 1 && st->unk_1b0a == (uint16_t)(mute_before ^ 1u),
               "139f case 0 + F9: mute toggled, result kept");
     }
-    /* Stage 41: ESC tail runs after case 0 (quit confirm, N
+    /* ESC tail runs after case 0 (quit confirm, N
      * answer: no quit call, case result returned). */
     reset_state(st);
     st->main_loop_flag = 1;
@@ -2736,7 +2736,7 @@ static void test_139f(dk_engine_state_t *st)
     check(dg_u16(st, 0x3F86) == 0x1548 && dg_u16(st, 0x3F88) == 0x13AD,
           "0d1a: file callback restored to 13ad:1548");
 
-    /* ENHANCED Stage 32: Save row live inside a palace
+    /* ENHANCED Save row live inside a palace
      * (unk_6984 == 0) under the same no-live-monsters gate. */
     reset_state(st);
     st->unk_6984 = 0;
@@ -2760,7 +2760,7 @@ static void test_139f(dk_engine_state_t *st)
 
 /* ------------------------------------------------------------------ */
 /* 1f9d:0ea9 velocity decay + 2743:0acf category selection            */
-/* (Stage 2j disassembly recovery).                                   */
+/* (disassembly recovery).                                   */
 /* ------------------------------------------------------------------ */
 
 static void rec_set_u8(dk_char_record_t *rec, int off, uint8_t v)
@@ -2991,8 +2991,8 @@ static void test_shop_interior(dk_engine_state_t *st)
 
 static void test_fkey(dk_engine_state_t *st)
 {
-    /* Stage 39: exact (count, key) pair per F-key scancode
-     * (';' = F1 .. '@' = F6), read back via dk_eng_fkey_pair;
+    /* Exact (count, key) pair per F-key scancode
+     * (';' = F1.. '@' = F6), read back via dk_eng_fkey_pair;
      * a non-F-key leaves the pair untouched. */
     static const struct { int scan; int count; int key; } cases[6] = {
         { ';', 1, 0xC }, { '<', 2, 0xB }, { '=', 3, 10 },
@@ -3038,10 +3038,10 @@ static void test_2f15(dk_engine_state_t *st)
 
 
 /* ------------------------------------------------------------------ */
-/* Stage 2m branch coverage: whole uncovered 11dc/13ad/2743 entries.  */
+/* Branch coverage: whole uncovered 11dc/13ad/2743 entries.  */
 /* ------------------------------------------------------------------ */
 
-/* Stage 2y 170f/0004 +0x20 helpers: member 0 alone, alive at sprite
+/*  170f/0004 +0x20 helpers: member 0 alone, alive at sprite
  * (152,99) so the 170f test point is (216,102); +0x22/+0x23 carry
  * sentinels (state/priority) that a wider-than-word access would
  * read or clobber; divisor preset 7 and drain counter preset 3 so
@@ -3111,7 +3111,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     dk_eng_FUN_11dc_0004(st);
     check(st->party_records[0].hp_cur == 0,
           "0004: high unk_f6 threshold branch");
-    /* 11dc:170f pool pixel test (Stage 2x zone0 INVISIB root cause):
+    /* 11dc:170f pool pixel test (zone0 INVISIB root cause):
      * pixel read is (sprite_x+64, sprite_y+3), not y=3. */
     reset_state(st);
     dk_eng_renderer_set_target(FB());
@@ -3143,7 +3143,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     check(dk_load_u16((const uint8_t *)&st->party_records[0] + 0x20) == 0 &&
               dk_load_u16((const uint8_t *)&st->party_records[0] + 0x32) == 2,
           "170f: pixel 4 at wrong row y=3 does not trigger pool");
-    /* Stage 2y: +0x20 is a signed WORD (cmpw/incw/decw/addw/movw);
+    /* +0x20 is a signed WORD (cmpw/incw/decw/addw/movw);
      * +0x22 state / +0x23 priority must neither feed the value nor
      * be clobbered (the old i32 access did both). */
     setup_170f(st, 0, true);
@@ -3216,7 +3216,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     dk_eng_FUN_11dc_0004(st);
     check(st->party_records[0].hp_cur == 0,
           "0004: +0x20 == 1 at threshold kills");
-    /* Stage 2z: unk_f6 (02F6) is a SIGNED word in 0004 (cmpw
+    /* Unk_f6 (02F6) is a SIGNED word in 0004 (cmpw
      * $0x1a; jle proceed, cmpw $0xf; jge high branch) with 16-bit
      * threshold/sub/abs arithmetic.  Live arc cycle is
      * 0..26/101..110/201..240, so negative/high-bit cases are
@@ -3365,7 +3365,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     dk_eng_renderer_set_target(FB());
     memset(FB(), 9, (size_t)320 * 200);
     dk_eng_FUN_11dc_077b(st);
-    /* Stage 2n: original 077b saves fb rect -> backup. */
+    /* Original 077b saves fb rect -> backup. */
     check(count_color((uint8_t *)dk_eng_renderer_registered_blob(st->unk_6766), 9, 0, 0, 319, 199) > 0 &&
               count_color(FB(), 7, 0, 0, 319, 199) == 0,
           "077b: copies fb rect to backup (backup9=%d fb7=%d)",
@@ -3374,7 +3374,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     dk_eng_FUN_11dc_07ee(st);
     dk_eng_FUN_11dc_0806(st);
     check(true, "07ee/0806: present chain runs");
-    /* Stage 51: 07ac from a 16-byte backup blob copies only
+    /* 07ac from a 16-byte backup blob copies only
      * the in-bounds prefix of row 0. */
     {
         uint8_t *tiny = (uint8_t *)malloc(16);
@@ -3417,7 +3417,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     dg_set_u16(st, 0x030A, 0x30);
     dk_eng_FUN_11dc_0894(st);
     check(dg_u16(st, 0x030A) == 0x30, "0894: 0x10 gate");
-    /* 0955 teleport scatter incl. negative-tile guard (Stage 2m
+    /* 0955 teleport scatter incl. negative-tile guard (
      * fix) and the tile == 0x14 branch. */
     reset_state(st);
     st->save_globals.x = 0;
@@ -3563,7 +3563,7 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
 }
 
 /* ------------------------------------------------------------------ */
-/* Stage 2n: dialogue / text-box / spellbook combos after the .XT     */
+/* Dialogue / text-box / spellbook combos after the.XT     */
 /* seek fix.  Every real entry of the three live .XT classes is      */
 /* drawn through its live caller (1856 slots 0+2, 0f25 slot 1),     */
 /* plus truncation, out-of-range, price-code classes, the interior   */
@@ -4275,7 +4275,7 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
 /* ------------------------------------------------------------------ */
 
 
-/* Stage 39: recording-stub counters that no check asserts yet.
+/* Recording-stub counters that no check asserts yet.
  * Reading them here keeps Clang 23 -Wunused-but-set-global
  * quiet without deleting recorders a future check may
  * assert on.  No behaviour change. */
@@ -4297,7 +4297,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    /* Game dir: argv[2] when given (Stage 2t: CMake passes
+    /* Game dir: argv[2] when given (CMake passes
      * DRAKKHEN_GAME_DIR so clean copies at arbitrary paths
      * pass); otherwise derive from the binary path, as the
      * helpers test does: <dir of the binary>/../Drakkhen/game. */

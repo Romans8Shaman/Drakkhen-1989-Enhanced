@@ -6,9 +6,9 @@
  *
  * This is the port's stand-in for the original's 2435:1d31
  * grid dispatch through the farptr table at DGROUP 0x2810
- * (file 0x24F50; entries verified Stage 2f from disassembly).
+ * (file 0x24F50; entries verified from disassembly).
  * 1d31 pushes no arguments; the selected character is read
- * from globals by each entry.  See screens/NOTES.md Stage 2f.
+ * from globals by each entry.  See screens/NOTES.md.
  */
 
 #include "engine_state.h"

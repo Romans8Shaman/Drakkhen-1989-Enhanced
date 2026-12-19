@@ -98,7 +98,7 @@ static int parse_line(const char *line, dk_creator_script_char_t *out)
     size_t i;
 
     /* Spins and the assignment indices are read as tokens and
-     * validated digit by digit (Stage 2h spins; Stage 55
+     * validated digit by digit (spins; 
      * assignments): %u silently wrapped "-1" to 4294967295 and
      * 4294967296 to 0, so a corrupt assignment token was
      * accepted as a valid index (and overflow in sscanf is
@@ -124,7 +124,7 @@ static int parse_line(const char *line, dk_creator_script_char_t *out)
     for (i = 0; spins_tok[i] != '\0'; i++) {
         if (spins_tok[i] < '0' || spins_tok[i] > '9')
             return -1;
-        if (spins > 429496729ul) return -1; /* Stage43 portable */
+        if (spins > 429496729ul) return -1; /* Portable */
         spins = spins * 10ul + (unsigned long)(spins_tok[i] - '0');
         if (spins > 0xFFFFFFFFul)
             return -1;
@@ -139,7 +139,7 @@ static int parse_line(const char *line, dk_creator_script_char_t *out)
         return -1;
     if (strlen(name) > 10)
         return -1;
-    /* Stage 62: validate here what dk_creator_build_party
+    /* Validate here what dk_creator_build_party
      * would reject later (name charset A-Z/0-9/'-'/'.', as
      * the interactive name entry accepts, and a stat
      * assignment that is a permutation of 0..4).  These
@@ -185,7 +185,7 @@ static int load_script(const char *path, dk_creator_script_t *script)
         char *p = line;
         while (*p == ' ' || *p == '\t')
             p++;
-        /* Stage 55: an over-long line must not have its tail
+        /* An over-long line must not have its tail
          * parsed as a fresh character line (a >255-char comment
          * could smuggle a character in its tail).  Skip an
          * over-long comment/blank whole; an over-long character
@@ -217,7 +217,7 @@ static int load_script(const char *path, dk_creator_script_t *script)
             fclose(f);
             return -1;
         }
-        /* Stage 62: duplicate names and duplicate
+        /* Duplicate names and duplicate
          * (sex, class) pairs are malformed scripts (the
          * interactive UI forbids both), not runtime
          * failures; see parse_line. */
@@ -252,7 +252,7 @@ static int load_script(const char *path, dk_creator_script_t *script)
 
 /* Value for an option that takes one: the next argv token, or
  * NULL (with a named error) when it is missing or is another
- * option -- the engine executable's rule (Stage 2p: this CLI
+ * option -- the engine executable's rule (this CLI
  * used to report a trailing "--game-dir" as an unknown argument
  * and swallow "--reference" as a directory name).  Paths
  * beginning with "--" must be spelled with a directory prefix. */
@@ -268,7 +268,7 @@ static const char *option_value(int argc, char **argv, int *i,
 
 int main(int argc, char **argv)
 {
-    drak_utf8_argv(&argc, &argv); /* Stage 50: UTF-8 paths */
+    drak_utf8_argv(&argc, &argv); /* UTF-8 paths */
     const char *game_dir = NULL;
     const char *out_dir = ".";
     const char *script_path = NULL;

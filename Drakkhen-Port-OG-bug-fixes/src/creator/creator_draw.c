@@ -95,7 +95,7 @@ void dk_creator_present(dk_creator_state_t *st)
     fb = drak_framebuffer();
     if (fb)
         memcpy(fb, st->fb_draw, DRAK_VIDEO_SIZE);
-    /* Stage 2q: the original present waited for retrace; without
+    /* The original present waited for retrace; without
      * pacing the interactive creator burned a full core.  Headless
      * sleep is a no-op, so deterministic runs are unaffected. */
     drak_sleep_ms(14);
@@ -188,7 +188,7 @@ void dk_creator_fill_rect(dk_creator_state_t *st, int x0, int y0,
         y0 = g_clip_y0;
     if (y1 > g_clip_y1)
         y1 = g_clip_y1;
-    /* Stage 54: the clip rectangle can exceed the screen;
+    /* The clip rectangle can exceed the screen;
      * clamp to the framebuffer too (the row writes below
      * were unbounded for an oversized clip). */
     if (x0 < 0) x0 = 0;
@@ -208,7 +208,7 @@ void dk_creator_fill_rect(dk_creator_state_t *st, int x0, int y0,
 
 /* ---- line (15ae:0002) ---- */
 
-/* Stage 54: clamp clip interpolation to int range. */
+/* Clamp clip interpolation to int range. */
 static int line_clamp_i64(int64_t v)
 {
     if (v > 2147483647)
@@ -312,12 +312,12 @@ void dk_creator_draw_line(dk_creator_state_t *st, int x0, int y0,
     if (x3 < 0 || x2 >= DRAK_VIDEO_W ||
         (y2 < 0 && y3 < 0) ||
         (y2 >= DRAK_VIDEO_H && y3 >= DRAK_VIDEO_H))
-        return; /* Stage 54: no on-screen point */
+        return; /* No on-screen point */
     dx = line_clamp_i64((int64_t)x3 - x2);
     dy = line_clamp_i64((int64_t)y3 - y2);
     if (dx == 0 && dy == 0)
         return;
-    /* Stage 54: track x/y and write only on-screen points;
+    /* Track x/y and write only on-screen points;
      * the raw-pointer walk left the framebuffer when the
      * clip rectangle was larger than the screen. */
     {
@@ -331,7 +331,7 @@ void dk_creator_draw_line(dk_creator_state_t *st, int x0, int y0,
         if (dy < dx) {
             err = dx >> 1;
             n = dx;
-            /* Stage 54: fast-forward a start far left of the
+            /* Fast-forward a start far left of the
              * screen (cx=INT_MIN walked 2^31 steps).  Exact:
              * err/cy advance as the per-step loop would. */
             if (cx < -1) {
@@ -365,7 +365,7 @@ void dk_creator_draw_line(dk_creator_state_t *st, int x0, int y0,
         } else {
             err = dy >> 1;
             n = dy;
-            /* Stage 54: fast-forward a start far above/below
+            /* Fast-forward a start far above/below
              * the screen, exact as above. */
             if ((ydir > 0 && cy < -1) ||
                 (ydir < 0 && cy > DRAK_VIDEO_H)) {
@@ -546,7 +546,7 @@ static const uint8_t *sprite_header(const dk_sprite_blob_t *blob,
     const uint8_t *h;
     int idx = id & 0xFFF;
     if (idx >= blob->count || (size_t)(idx + 1) * 4 > blob->len)
-        return NULL; /* Stage 42: table entry must lie in blob */
+        return NULL; /* Table entry must lie in blob */
     e = (uint32_t)blob->base[idx * 4] |
         ((uint32_t)blob->base[idx * 4 + 1] << 8) |
         ((uint32_t)blob->base[idx * 4 + 2] << 16) |

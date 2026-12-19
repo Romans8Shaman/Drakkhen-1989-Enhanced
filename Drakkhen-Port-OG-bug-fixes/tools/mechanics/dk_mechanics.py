@@ -2,7 +2,7 @@
 """Drakkhen (1989 PC/DOS) mathematical mechanics model, battle solver,
 campaign policy, and differential assertions against the portable-C port.
 
-Stage 31, enhanced mode Stage 32.  Every formula here is transcribed from the port code that was
+Enhanced mode.  Every formula here is transcribed from the port code that was
 itself verified against the disassembly of the unpacked binaries; the
 original segment:offset is cited at each function.  This script is the
 "smart script": it predicts outcomes arithmetically (no screenshots, no
@@ -136,10 +136,10 @@ def mp_max_for_level(mp_base, mp_per_level, level):
 def hp_max_after_levelups(hp_max, n_levelups):
     """1c82:036a: hp_max += hp_max/16 per level-up, clamped 0xFA
     (path-dependent: depends on how many level-ups were applied,
-    not just the resulting level).  Stage 41: this note lived in
+    not just the resulting level).  This note lived in
     mp_max_for_level's docstring; moved to the function it
     describes."""
-    # Stage 42: C increments once per level_up call, however many
+    # C increments once per level_up call, however many
     # levels the XP jump spans (helpers.c level_up).
     if n_levelups > 0:
         hp_max = min(0xFA, hp_max + hp_max // 16)
@@ -175,7 +175,7 @@ def weighted_stat_sum(weights, stats):
     stat indices [0,1,3,2,4,5] paired with weight indices
     [0,1,3,2,4,5] -- the scramble cancels, but both orders are
     written out so a future getter/weight change cannot silently
-    re-pair them.  (Stage 31 differential caught an earlier
+    re-pair them.  (differential caught an earlier
     getter-order API mispairing: predicted 108 vs port 107.)"""
     getter_stat_order = [0, 1, 3, 2, 4, 5]
     acc = 0
@@ -199,7 +199,7 @@ def weighted_stat_sum(weights, stats):
 #   return total
 # Item type table at DS:1C73 + id.
 # 0873(amount, attacker, target): armour absorption for a hit.
-#   FLAG SEMANTICS (Stage 31 study A): effect_flags 0x08000000 =
+#   FLAG SEMANTICS (): effect_flags 0x08000000 =
 #   PARTY / level-up-eligible, NOT monster (port comments calling
 #   it monster are inverted).  Monster target (bit clear):
 #   amount -= 0537(target,0,0) full armour once (= kind +0x0B,
@@ -230,7 +230,7 @@ def armour_0537(rec_53, rec_5d, items, item_types, filter_=0, limit=0):
     broken = []
     for i, slot in enumerate(items[:8]):
         if (slot.flags & 0x80) and (slot.flags & 0x40):
-            # Stage 41: C compares (uint8_t)filter, so filter=256
+            # C compares (uint8_t)filter, so filter=256
             # matches item type 0 (and is not the filter==0
             # all-types case).  Mask before comparing.
             if filter_ == 0 or item_types[slot.id] == (filter_ & 0xFF):
@@ -305,7 +305,7 @@ def melee_damage_range(atk_level, tgt_level, stat_sum_dmg, weapon_value,
         base += 0x14
         weapon += weapon >> 1
     d = trunc_div(base * weapon, 100)
-    # Stage 40 model fix: random(d+1) draws nothing when d < 0
+    # Model fix: random(d+1) draws nothing when d < 0
     # (random(n<1) == 0), so negative damage stays exactly d.
     lo, hi = (d, d + d) if d >= 0 else (d, d)
     if target_halved:
@@ -340,7 +340,7 @@ def spell_damage(caster_level, target_level, stat_sum_spell, amount,
     if target_halved:
         damage >>= 1
     damage -= target_armour0
-    # Stage 42: 33a7 immunity (was documented, never applied).
+    # 33a7 immunity (was documented, never applied).
     if target_kind is not None:
         immune = target_kind in LIGHTNG_IMMUNE_KINDS
         if spell_idx == 3 and immune:
@@ -371,20 +371,20 @@ SPELL_UNLOCK = 10
 # 33a7: LIGHTNG cannot hurt these kinds; ANTIMAT only these.
 LIGHTNG_IMMUNE_KINDS = {0x1D, 0x1E, 0x25, 0x37, 0x39, 0x3A}
 
-ENHANCED = True  # Stage 32 branch: original-game bugfixes on
+ENHANCED = True  # Branch: original-game bugfixes on
 QOL = False
 
 def spell_duration(duration_word, caster_level, enhanced=ENHANCED):
     """Cast path 170e:1b21.  Faithful original: fee_scale(level,
     word, 0x8000) & 0xFFF -- INVISIB 320*level wraps at L13 to
-    64 ticks.  ENHANCED (Stage 32): saturate at the 0xFFF cap."""
+    64 ticks.  ENHANCED: saturate at the 0xFFF cap."""
     d = fee_scale(caster_level, duration_word, 0x8000)
     return min(d, 0xFFF) if enhanced else d & 0xFFF
 
 def poison_tick(state, rng, enhanced=ENHANCED):
     """170e:143f handler 24.  state: dict duration, countdown
     (fired_once; faithful original starts 0, wraps to 255,
-    first damage tick 256; ENHANCED Stage 32 initialises to
+    first damage tick 256; ENHANCED initialises to
     random(10)+40, then every 40-49 ticks,
     up to 50 damage events), hp, cure_flag.  At countdown 0
     reset random(10)+40, 1 HP damage, duration-- if survived.
@@ -392,7 +392,7 @@ def poison_tick(state, rng, enhanced=ENHANCED):
     removes slot.  Returns event string."""
     if state["duration"] != 0 and not state.get("cure_flag"):
         if enhanced and state["countdown"] == 0:
-            # Stage 32: fresh slot initialises to the normal
+            # Fresh slot initialises to the normal
             # interval instead of wrapping to 255 (tick 256).
             state["countdown"] = rng.random(10) + 40
             return "init"
@@ -413,7 +413,7 @@ def poison_tick(state, rng, enhanced=ENHANCED):
 def save_row_live(overworld, live_monsters_faction, enhanced=ENHANCED):
     """13ad:0ef0 Save row.  Faithful: live only overworld
     (unk_6984==1) with zero live monsters of the faction --
-    blank inside any palace.  ENHANCED (Stage 32): indoors
+    blank inside any palace.  ENHANCED: indoors
     allowed under the same monster gate."""
     if live_monsters_faction != 0:
         return False
@@ -423,8 +423,8 @@ def shield_recast_trap(active_slots, enhanced=ENHANCED):
     """170e:1295 SHIELD: first tick sets rec[0x5D]=1, expiry of ANY
     shield slot sets rec[0x5D]=0.  Overlap-recast: old slot expiry
     clears the flag while new slot already fired (fired_once=1,
-    never re-sets) -- shield silently down.  Proven Stage 29.
-    ENHANCED (Stage 32): expiry only clears the flag when no
+    never re-sets) -- shield silently down.  Proven.
+    ENHANCED: expiry only clears the flag when no
     other SHIELD slot remains, so the trap state cannot arise
     from overlap-recast.  Returns True if trap state."""
     if enhanced:
@@ -433,7 +433,7 @@ def shield_recast_trap(active_slots, enhanced=ENHANCED):
                for s in active_slots) and \
         not any(s.get("flag_set") for s in active_slots)
 
-# Stage 40 extended differential model (inserted into dk_mechanics.py)
+# Extended differential model (inserted into dk_mechanics.py)
 def sort_items_000a(items, tracked=0x7F):
     """1b20:000a exact: bubble sort 8 items, ids<4 zeroed for
     i<count-1 each pass, key (id-1)&0xFF, stable adjacent swaps,
@@ -471,7 +471,7 @@ def armour_0537_mut(rec_level, rec_5d, items, item_types,
     for i in range(8):
         slot = items[i]
         if (slot.flags & 0x80) and (slot.flags & 0x40):
-            # Stage 41: C compares (uint8_t)filter, so filter=256
+            # C compares (uint8_t)filter, so filter=256
             # matches item type 0 (and is not the filter==0
             # all-types case).  Mask before comparing.
             if filter_ == 0 or item_types[slot.id] == (filter_ & 0xFF):
@@ -516,7 +516,7 @@ def melee_attack(atk_party, atk_level, tgt_level, stats,
 def shield_expiry_clears(other_slots, enhanced):
     """170e:1295 expiry: faithful always clears the shield byte;
     enhanced clears only when no other live SHIELD slot
-    (spell 8, effect 22, duration>0) remains. Stage 40: a stale
+    (spell 8, effect 22, duration>0) remains. A stale
     duration-0 slot does not count as live."""
     if not enhanced:
         return True
@@ -538,10 +538,10 @@ def shield_expiry_clears(other_slots, enhanced):
 def xp_for_hit(damage, hp_cur, xp_pool):
     if damage >= hp_cur:
         return xp_pool
-    # Stage 42: C computes (uint32_t)damage * xp_pool / hp_cur.
+    # C computes (uint32_t)damage * xp_pool / hp_cur.
     return (((damage & 0xFFFFFFFF) * xp_pool) & 0xFFFFFFFF) // hp_cur
 
-# Stage 50: hit-spark RNG + effect compaction/death expiry.
+# Hit-spark RNG + effect compaction/death expiry.
 # 1c82:05d0 sparks: only when target.class_mask_monster ==
 # ui_char_flag and unk_1956 == 0xFFFF; 3 plots, each
 # random(11) for x then random(3) for y (sy clamped to 0x81
@@ -751,7 +751,7 @@ def night_kind_for_heading(heading):
 
 def monster_hp_range(hp_base):
     """hp_max = random(hp_base*4) + hp_base*4, stored u8.
-    Stage 54: for hp_base > 32 the u8 sum wraps, so (lo, hi)
+    For hp_base > 32 the u8 sum wraps, so (lo, hi)
     is the wrapped interval endpoints, not a numeric range
     (hp_base 52 -> lo 208, hi 159, values wrap through 0).
     Callers drawing an HP must use monster_create_hp."""
@@ -764,7 +764,7 @@ def monster_create_hp(hp_base, rng):
     return (rng.random(hp_base * 4) + hp_base * 4) & 0xFF
 
 def monster_create(entry, class_template, caster_bytes, level, rng):
-    """Stage 54: 1f9d:13c0 creation fields determined before
+    """1f9d:13c0 creation fields determined before
     deployment (combat_monsters.c dk_eng_create_monster).
     Draw order: hp_max random(hp_base*4), then six stats
     random(4)+class_template[i] (template at DGROUP
@@ -796,7 +796,7 @@ def extract_tables(bin_path):
     with open(bin_path, "rb") as f:
         data = f.read()
     dg = data[0x2A00 + 0x1FD40:]
-    # Stage 54: a truncated/wrong binary used to crash with a
+    # A truncated/wrong binary used to crash with a
     # bare IndexError deep in table extraction.
     if len(dg) < 0x1EBF:
         raise ValueError(
@@ -839,7 +839,7 @@ def extract_tables(bin_path):
         "item_types": list(dg[0x1C73:0x1C73 + 128]),
         "clock_limits": [u16at(0x3CE + i * 8 + 4) for i in range(9)],
         "arc_table": [u16at(0x442 + i * 2) for i in range(10)],
-        # Stage 54 monster creation: class stat templates and
+        # Monster creation: class stat templates and
         # the caster unk_54 byte table (0xD56 + signed shift).
         "class_templates": [list(dg[0x1BBF + i * 6:
                                     0x1BBF + (i + 1) * 6])
@@ -911,7 +911,7 @@ def interior_threshold(clock_phase, zone, zone_sub):
 # Note the HP countdown reset is negative as i8 for all levels >= 1
 # (level 1: -40 = 0xD8 = 216 as u8), so HP regen is slow: one
 # random(2) heal per ~216+ ticks at level 1, fewer at high level
-# (level 15: -96 = 160).  This is why idle regen bursts in Stage 30A
+# (level 15: -96 = 160).  This is why idle regen bursts in 
 # never raised the HP bar.
 # ----------------------------------------------------------------------
 
@@ -924,7 +924,7 @@ def mp_regen_countdown(level, effect_8000=False):
     return cd >> 1 if effect_8000 else cd
 
 def regen_tick(members, rng):
-    """Stage 54: full 1c82:146c regen_tick (helpers.c), not
+    """Full 1c82:146c regen_tick (helpers.c), not
     just the countdown resets.  Each member dict is mutated:
     hp/hp_max/mp/mp_max/level/hp_cd/mp_cd/effect_flags/magic
     (unk_3f[2])/variant (worn magic item variant).  Living
@@ -1176,7 +1176,7 @@ def simulate_campaigns(n, seed=1):
         while level < 14 and nights < 10000:
             nights += 1
             # Night: heading steered to H L (pool 3100); hit rate and
-            # survival from Stage 19B record (kills 11/21 banked,
+            # survival from record (kills 11/21 banked,
             # H L 13/23 kills) modelled as bank probability.
             if level >= 6 and rng.random(100) < 57:
                 xp += 3100
@@ -1258,13 +1258,13 @@ def differential(probe, bin_path, cases=2000, seed=1):
         rows = [WEIGHTS[k] for k in ("melee_hit", "melee_dmg",
                 "variant_hit", "variant_dmg", "spell_dmg", "dispel")]
         predictions.append(weighted_stat_sum(rows[row], stats))
-    # Stage 40 extended differential: melee stochastic branches,
+    # Extended differential: melee stochastic branches,
     # armour break/sort, SHIELD/poison, hidden spells 24-33, sort.
     # Item-type table + spell table read from the DGROUP image.
     with open(bin_path, "rb") as fh:
         bin_data = fh.read()
     dgroup = bin_data[0x2A00 + 0x1FD40:]
-    # Stage 56: validate before indexing (a truncated binary
+    # Validate before indexing (a truncated binary
     # crashed with a bare IndexError here, before
     # extract_tables' own length check could run).
     if len(dgroup) < 0x1EBF:
@@ -1379,7 +1379,7 @@ def differential(probe, bin_path, cases=2000, seed=1):
             [{"spell_idx": other_spell, "rec_0d": other_rec,
               "duration": other_dur}], ENHANCED)
         # 0673 copies slot1 over slot0 when slot1 non-empty.
-        slot0 = other_spell if other_rec else 0  # Stage42: 0673 emptiness is rec fields only
+        slot0 = other_spell if other_rec else 0  # 0673 emptiness is rec fields only
         predictions.append([0 if clears else 1, slot0, 0])
     # Hidden spell records 24-33 + out-of-range dummy, and
     # spell damage through hidden amounts.
@@ -1393,7 +1393,7 @@ def differential(probe, bin_path, cases=2000, seed=1):
                          "stat_sum": 60, "armour": 5})
         predictions.append(max(0, spell_damage(
             14, 10, 60, amount, 5)))
-    # Stage 50: hit-spark RNG (exact draw count/order via the
+    # Hit-spark RNG (exact draw count/order via the
     # next LCG state), effect compaction/driver/death expiry,
     # and targeted removal (0710).  Deterministic pattern set
     # plus randomised slot layouts (gaps included).
@@ -1464,7 +1464,7 @@ def differential(probe, bin_path, cases=2000, seed=1):
         requests.append(req)
         predictions.append([o["rec_0d"] | (o["fired"] << 8) |
                             (o["rec_0a"] << 16) for o in out])
-    # Stage 54: full regen_tick + monster creation.
+    # Full regen_tick + monster creation.
     _tables = extract_tables(bin_path)
     for case_i in range(ext):
         members = []
@@ -1598,7 +1598,7 @@ def selftest():
         target_level=14, retaliation=65))
     ck("lord solve 12 casts 9100xp", sol and sol["casts"] == 12
        and sol["xp"] == 9100 and sol["caster_hp"] == 48)
-    # Stage 40 extended model checks.
+    # Extended model checks.
     ck("melee negative range", melee_damage_range(1, 20, 0, 50)
        == (-19, -19))
     _items = [Item(flags=0, id=i) for i in (0, 9, 3, 20, 4, 0, 0, 0)]
@@ -1648,7 +1648,7 @@ def selftest():
         _slots, 1, death=True, shield_flag=1)
     ck("death expiry compaction skip", _sf == 0 and
        _out[0]["kind"] == 2 and _spb == 99 and _svb == 99)
-    # Stage 54: regen_tick / monster creation / validation.
+    # Regen_tick / monster creation / validation.
     _members = [
         {"hp": 10, "hp_max": 50, "mp": 5, "mp_max": 50,
          "level": 5, "hp_cd": 0, "mp_cd": 0,
@@ -1710,7 +1710,7 @@ def main(argv=None):
     p = sub.add_parser("table")
     p.add_argument("--bin", required=True)
     args = ap.parse_args(argv)
-    # Stage 56: invalid counts/kind are usage errors (exit 2
+    # Invalid counts/kind are usage errors (exit 2
     # via argparse), not silent empty successes / tracebacks.
     if args.cmd == "simulate" and (args.battles < 0 or
                                    args.campaigns < 0):
@@ -1750,7 +1750,7 @@ def main(argv=None):
     print(json.dumps(out, indent=1, default=str))
     if args.cmd == "selftest" and out["failed"]:
         return 1
-    # Stage 56: a differential *error* (probe failed, output
+    # A differential *error* (probe failed, output
     # length mismatch, malformed output) and simulation
     # mismatches used to exit 0 -- a false green for any
     # caller checking only the exit code.
