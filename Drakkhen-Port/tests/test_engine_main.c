@@ -3,13 +3,13 @@
  * Usage:
  *   test_engine_main [engine_bin] [perso_sav] [game_dir]
  *
- *   engine_bin  the decoded engine image (default
+ *   engine_bin the decoded engine image (default
  *               unpacked/DRAKM.01.bin)
- *   perso_sav   a PERSO.SAV to load (default
+ *   perso_sav a PERSO.SAV to load (default
  *               tests/data/PERSO.SAV -- the user's save:
  *               party NIKKY/ROMUALD/MALIKA/WILLOW, zone 2 Earth,
  *               start (5803, 10015), heading 194)
- *   game_dir    the game files (default Drakkhen/game)
+ *   game_dir the game files (default Drakkhen/game)
  *
  * Four tests:
  *   1. Frame order: the 1180 dispatcher, called directly, must
@@ -31,24 +31,24 @@
  *      against the load-time set, frames vs control against the
  *      frame-advance set.  Anything outside either set is a
  *      regression.
- *   4. Headless auto-input (Stage 2i): the same 16-frame run
+ *   4. Headless auto-input: the same 16-frame run
  *      with no manually scripted Return (the pump's auto-input
  *      leaves the 0d1e wait), the 0ff8 top loop counting
  *      toward a frame cap, and the input-wait watchdog abort.
- *   5. Zones 4/5 full load (Stage 2m): 1205/13d8 for the last
+ *   5. Zones 4/5 full load: 1205/13d8 for the last
  *      two 0-based zones (NPC walk, shape/NPC/background blobs,
  *      party initialisation, deterministic reload, unload
  *      slot clearing).
- *   6. Zone-loader failures (Stage 2m): missing game directory,
+ *   6. Zone-loader failures: missing game directory,
  *      invalid zone, and allocation-failure injection for the
  *      6754 scratch and portrait buffers -- deterministic
  *      degraded state, then recovery.
- *   7. Blob-slot retention (Stage 2n): the one-time +1 registry
+ *   7. Blob-slot retention: the one-time +1 registry
  *      slot after the first zone-0 load/unload is the lazily
  *      adopted 35000-byte monster heap, retained by 13d8 as in
  *      the original; 1055:1190 teardown clears its slots and
  *      re-adoption works.
- *   8. Credits dragons (Stage 24): the real 1055:12b9 intro
+ *   8. Credits dragons: the real 1055:12b9 intro
  *      over a zeroed framebuffer must bake all four dragons
  *      into the unk_6766 backup (signed 0x048E base pairs).
  */
@@ -187,7 +187,7 @@ static void test_frame_order(dk_engine_state_t *st)
     CHECK(dk_engine_run_frames(st, 0) == 0);
 }
 
-/* Stage 2u: copy-protection gate (1e21:1149) reachability.
+/* Copy-protection gate (1e21:1149) reachability.
  * The gate is reachable (182f/1180/1055:0395) but the prompt
  * and DATAEXT readers are dead in the Steam build (0xEB skip
  * over the prompt's only call site).  Drive the gate through
@@ -270,7 +270,7 @@ static void test_input_pump(dk_engine_state_t *st)
     CHECK(dk_engine_key_to_scancode(DRAK_KEY_SPACE) == 0x39);
     CHECK(dk_engine_key_to_scancode(DRAK_KEY_F9) == 0x43);
     CHECK(dk_engine_key_to_scancode(DRAK_KEY_F1) == 0x3B);
-    /* Extended keys use their Set-1 scancodes (Stage 2p: arrows
+    /* Extended keys use their Set-1 scancodes (arrows
      * previously returned 0 and latched dir_bits forever;
      * Insert/Delete button keys were dead). */
     CHECK(dk_engine_key_to_scancode(DRAK_KEY_UP) == 0x48);
@@ -419,7 +419,7 @@ static void test_input_pump(dk_engine_state_t *st)
     }
     dk_input_pump(st);
     CHECK(st->pointer_state.buttons_b == 0);
-    /* Arrow hold/release (Stage 2p): dir bit follows held state
+    /* Arrow hold/release: dir bit follows held state
      * and clears on release instead of latching. */
     {
         drak_event ev;
@@ -485,7 +485,7 @@ static void test_input_pump(dk_engine_state_t *st)
     }
     dk_input_pump(st);
     CHECK(st->pointer_state.buttons_b == 0);
-    /* Scripted key tap (Stage 2i): press delivered by the next
+    /* Scripted key tap: press delivered by the next
      * pump, release by the pump after -- a wait loop sees the
      * press, and no held key leaks into the following frame. */
     CHECK(drak_script_inject_key_tap(DRAK_KEY_RETURN));
@@ -495,7 +495,7 @@ static void test_input_pump(dk_engine_state_t *st)
     CHECK(st->pointer_state.last_scancode == 0);
     drak_script_clear();
 
-    /* Timer pointer step + diagonals (Stage 2t): scripted pumps
+    /* Timer pointer step + diagonals: scripted pumps
      * advance one virtual 54.623 Hz tick each.  Arrow-right
      * held steps the pointer (accel: 10th step x2); Home is
      * dir 5 and steps diagonally; release stops stepping. */
@@ -530,7 +530,7 @@ static void test_input_pump(dk_engine_state_t *st)
     dk_input_pump(st);
     CHECK(st->pointer_state.dir_bits == 0);
 
-    /* Launcher calibration pump scheduling (Stage 2t): a press
+    /* Launcher calibration pump scheduling: a press
      * scheduled at pump 1 and release at pump 2 complete one
      * position in exactly two pumps; ESC cancels. */
     {
@@ -578,7 +578,7 @@ static void test_input_pump(dk_engine_state_t *st)
  *   stage B: 16 frames after a scripted Return (which exits the
  *     0d1e interior loop the save's 030a bit 0x10 puts the game
  *     in).  68 bytes differ from the control; they are the frame
- *     advances, pinned by in_frame_advance_set().  (Stage 2c,
+ *     advances, pinned by in_frame_advance_set().  (
  *     2026-11-28: was 68 with unk_6984 = 0; with the corrected
  *     resumed value 6984 = 1 the 1180 tick skips the
  *     script-refresh block, so NIKKY's +0x3A redeploy marker
@@ -589,7 +589,7 @@ static void test_input_pump(dk_engine_state_t *st)
  *     29f7:05fc writes shape[0] there during the view scan as
  *     the party moves, now that shape data loads -- so the
  *     total is 68.  Both totals are CHECKed below, not just
- *     commented: the control total is 48 (Stage 2c 05ad fix)
+ *     commented: the control total is 48 (05ad fix)
  *     and the frame-advance total is 68.)
  *
  * Party record i starts at 0x004 + i*0x19A; the save globals at
@@ -607,13 +607,13 @@ static void test_input_pump(dk_engine_state_t *st)
  * -sin 803, recomputed by 0f1e), 030a's high byte (+0x2F,
  * 0x00->0x10 -- 0633 sets bit 0x1000), unk_30b +0x30 (0x02,
  * the building kind) and +0x3C (0x1A).
- * (Stage 2c, 2026-11-28: the 0633 swap fix -- +0x32 is the
+ * (the 0633 swap fix -- +0x32 is the
  * building SPEECH (0x00 for the start building, matching the
  * save, so no diff), and +0x34 is the building TYPE (0xFF,
  * the type-table value for kind 2 in Earth, differing from
  * the save's 0x00).  Before the fix the two were swapped, so
  * +0x32 differed (0xFF) and +0x34 did not; the control total
- * is still 47 either way.)  (Stage 2c, 2026-11-28, 05ad fix:
+ * is still 47 either way.)  (05ad fix:
  * unk_e4[3] is now 0xFF and unk_e4[4] is table[0x37E] = 6 at
  * the start position (main.c 05ad comment), so +0x0C differs
  * too and the control total is 48, not 47.) */
@@ -628,7 +628,7 @@ static int in_control_set(size_t off)
     if (off >= 0x66C + 0x08 && off <= 0x66C + 0x0B)
         return 1; /* unk_e4[0..3] */
     if (off == 0x66C + 0x0C)
-        return 1; /* unk_e4[4] (Stage 2c 05ad fix: table[0x37E] = 6) */
+        return 1; /* unk_e4[4] (05ad fix: table[0x37E] = 6) */
     if (off == 0x66C + 0x0E)
         return 1; /* unk_e4[6], the view code */
     if (off >= 0x66C + 0x10 && off <= 0x66C + 0x13)
@@ -668,9 +668,9 @@ static int in_control_set(size_t off)
  * are cleared back to 0 by the frame ticks ONLY when
  * unk_6984 = 0 (the 1180 script-refresh block consumes the
  * redeploy markers); with the corrected resumed value
- * unk_6984 = 1 (Stage 2c) they stay, so NIKKY's +0x3A is not
+ * unk_6984 = 1 they stay, so NIKKY's +0x3A is not
  * in the stage-B diff and the total is 67, not 68.  The set
- * still whitelists them either way.  (Stage 2c, 2026-11-28:
+ * still whitelists them either way.  (2026-11-28:
  * unk_e4[5] (+0x0D) is now set too, 0x00->0x05 -- the shape
  * loader 29f7:05fc writes shape[0] there during the view
  * scan as the party moves, now that shape data loads; the
@@ -685,7 +685,7 @@ static int in_frame_advance_set(size_t off)
         off == 0x66C + 0x2E)
         return 1; /* clock_tick, 02fe counter, 030a low byte */
     if (off == 0x66C + 0x0D)
-        return 1; /* unk_e4[5] (Stage 2c: shape[0] from 29f7:05fc) */
+        return 1; /* unk_e4[5] (shape[0] from 29f7:05fc) */
     if (off == 0x66C + 0x3A || off == 0x66C + 0x3C ||
         off == 0x66C + 0x3E || off == 0x66C + 0x4C)
         return 1; /* unk_30b frame counters */
@@ -697,7 +697,7 @@ static int in_frame_advance_set(size_t off)
             return 1; /* sprite pos + mover targets */
         if (off >= base + 0x2A && off <= base + 0x2F)
             return 1; /* mover/slot state incl. +0x2E accumulator
-                       * (Stage 2l: 04b2 re-init is blocked-only,
+                       * (04b2 re-init is blocked-only,
                        * so the accumulator carries across clear
                        * steps and is nonzero at save time) */
         if (off == base + 0x30 || off == base + 0x31)
@@ -762,7 +762,7 @@ static void test_headless_run(dk_engine_state_t *st, const char *perso)
         return;
     }
     zone = (int)st->save_globals.zone;
-    /* Stage 2k: the loader's current_char_ptr must name the
+    /* The loader's current_char_ptr must name the
      * party record itself (170e:0006: DGROUP:0x5A2E +
      * idx * 0x19A), not the record's runtime_ptr frame list.
      * The old copy made script actions write into the
@@ -773,14 +773,14 @@ static void test_headless_run(dk_engine_state_t *st, const char *perso)
                      (unsigned)st->current_char_index * 0x19Au));
     CHECK(st->current_char_ptr.segment == DK_DGROUP_SEG);
     dk_engine_resume_init(st);
-    /* Stage 2c (2026-11-28): the resumed open-world scalars
+    /*  (2026-11-28): the resumed open-world scalars
      * are 14d9's values -- unk_6776 = 0, unk_6984 = 1 (the
      * 1448 prologue's 8/0 apply only during its zone-entry
      * loop; its epilogue restores 0/1).  See main.c and
      * NOTES.md section 11. */
     CHECK(st->unk_6776 == 0);
     CHECK(st->unk_6984 == 1);
-    /* Stage 2h: resume_init installs the game palette (139c's
+    /* Resume_init installs the game palette (139c's
      * garde.6al copy to unk_54f2 + save_loader's game.7AL load);
      * without it sprintf_buf stayed zero and 00fe installed
      * black.  Entry 1 is DAC (53,61,61) after 0f53's +5
@@ -857,9 +857,9 @@ static void test_headless_run(dk_engine_state_t *st, const char *perso)
                                    in_control_set, "control",
                                    &ctrl_total);
         CHECK(outside_ctrl == 0);
-        /* Stage 2c: the control total is 48 -- 47 for the
+        /* The control total is 48 -- 47 for the
          * load-time set plus unk_e4[4] (+0x0C), set by the 05ad
-         * else-binding fix (main.c, "Stage 2c fix": unk_e4[3]
+         * else-binding fix (main.c, " fix": unk_e4[3]
          * = 0xFF, unk_e4[4] = table[0x37E] = 6 at the start
          * position).  Verified by the loader agent's revert
          * probes; pinned here so a future 05ad change shows
@@ -869,11 +869,11 @@ static void test_headless_run(dk_engine_state_t *st, const char *perso)
                                      in_frame_advance_set, "16 frames",
                                      &frame_total);
         CHECK(outside_frames == 0);
-        /* Stage 2l: the frame-advance total is 85 (was 68 in
-         * Stage 2c; the 191b:06b2 blocked-only 04b2 fix lets the
+        /* The frame-advance total is 85 (was 68 in
+         * The 191b:06b2 blocked-only 04b2 fix lets the
          * mover accumulator carry across clear steps, changing
          * the deploy path and 17 more mover-state bytes).
-         * Stage 2c derivation: 67 without
+         * Derivation: 67 without
          * the 6984 = 1 correction (NIKKY's +0x3A marker no
          * longer cleared by the frames) plus unk_e4[5] (+0x0D),
          * set by the shape loader 29f7:05fc (world.c: shape[0])
@@ -887,7 +887,7 @@ static void test_headless_run(dk_engine_state_t *st, const char *perso)
 }
 
 /* ------------------------------------------------------------------ */
-/* Test 4: headless auto-input, 0ff8 frame cap, watchdog (Stage 2i).  */
+/* Test 4: headless auto-input, 0ff8 frame cap, watchdog.  */
 /* ------------------------------------------------------------------ */
 
 static void test_watchdog_abort(void *ctx)
@@ -931,7 +931,7 @@ static void test_headless_auto_input(dk_engine_state_t *st,
     drak_script_clear();
 
     /* (b) The 0ff8 top loop counts completed iterations
-     * toward a set frame cap (Stage 2i: it checked the cap
+     * toward a set frame cap (it checked the cap
      * but never advanced the counter, so the full 182f path
      * ran forever).  Entry runs 0d84 (drive-selection
      * dialogue + load), which the auto-input F2/Return taps
@@ -966,7 +966,7 @@ static void test_headless_auto_input(dk_engine_state_t *st,
     drak_script_clear();
 }
 
-/* Stage 2p: the intro code-entry screen (1e21:0c21) must pump
+/* The intro code-entry screen (1e21:0c21) must pump
  * input.  Its countdown and final wait poll last_scancode /
  * dir_bits / buttons_b, which only dk_input_pump updates in the
  * port (the original's ISR did); without the pump, letting the
@@ -1001,7 +1001,7 @@ static void test_intro_code_entry_pump(dk_engine_state_t *st,
     drak_script_clear();
 }
 
-/* Stage 2q: joystick pump mapping, passive pump, intro scroll
+/* Joystick pump mapping, passive pump, intro scroll
  * skip, F9 wait-for-release. */
 static void test_joystick_intro(dk_engine_state_t *st,
                                 const char *game_dir)
@@ -1040,7 +1040,7 @@ static void test_joystick_intro(dk_engine_state_t *st,
     CHECK(st->pointer_state.buttons_b == 0);
     drak_script_clear();
 
-    /* Scheduled stick press-hold-release (Stage 2s): the press
+    /* Scheduled stick press-hold-release: the press
      * lands on the next pump, holds, and the centred release
      * clears dir/buttons (incl. 0x80) on its pump -- no manual
      * level change between pumps. */
@@ -1145,7 +1145,7 @@ static void test_joystick_intro(dk_engine_state_t *st,
     drak_script_clear();
 }
 
-/* Stage 2k: the FUN-name event tick forwards to scripts'
+/* The FUN-name event tick forwards to scripts'
  * canonical dk_eng_event_tick (duplicate stopgap removed).
  * State 2 in the wrong zone must clear event_state; state 0
  * must stay idle. */
@@ -1162,8 +1162,8 @@ static void test_event_tick_wiring(dk_engine_state_t *st)
     dk_eng_FUN_2435_0bd2(NULL); /* guarded forwarder */
 }
 
-/* Stage 2k workstream 1: inte blob registration, 28f9:0009
- * monster-heap adoption, 2c84 farmalloc/farfree.  Stage 2l:
+/* Workstream 1: inte blob registration, 28f9:0009
+ * monster-heap adoption, 2c84 farmalloc/farfree.:
  * the remaining fake slots 59f2/6754/6778/67c4.  Runs after
  * the frame-order test, which loaded a zone (1205). */
 const uint8_t *dk_eng_resolve_farptr_c(const dk_engine_state_t *st,
@@ -1178,7 +1178,7 @@ dk_farptr_t dk_eng_renderer_register_blob(const uint8_t *base,
                                          size_t len);
 void dk_eng_renderer_unregister_blob(dk_farptr_t fp);
 
-/* Stage 2n: the one-time retained blob slot, identified as
+/* The one-time retained blob slot, identified as
  * the 35000-byte 1f9d:1126 monster heap.  Integration registers
  * it in 1126 itself (original heap is real memory from init;
  * building-interior loads into 5988 must work before any
@@ -1248,7 +1248,7 @@ static void test_blob_slot_retention(dk_engine_state_t *st)
     CHECK(st->unk_5988.segment == heap_seg);
 }
 
-/* Stage 2n: 1055:1190 is the one original farfree of the
+/* 1055:1190 is the one original farfree of the
  * monster heap.  It must unregister the heap blob AND clear
  * the heap slots' segment (offsets kept), so the stale
  * segment cannot resolve into a reused registry slot and the
@@ -1294,7 +1294,7 @@ static void test_stage2k_gaps(dk_engine_state_t *st)
     printf("stage2k gaps test\n");
     /* Inte entry 0 points into the whole registered blob;
      * entries 1/2 are u32 offsets past 64K, so 677c/59de are
-     * registered as offset-0 sub-blobs (Stage 2v). */
+     * registered as offset-0 sub-blobs. */
     CHECK(st->unk_67a2.segment != 0);
     CHECK(st->unk_677c.segment != 0 && st->unk_677c.offset == 0);
     CHECK(st->unk_59de.segment != 0 && st->unk_59de.offset == 0);
@@ -1304,7 +1304,7 @@ static void test_stage2k_gaps(dk_engine_state_t *st)
         CHECK((p[0] | (p[1] << 8)) == 562);
     CHECK(dk_eng_resolve_farptr_c(st, st->unk_677c) != NULL);
     CHECK(dk_eng_resolve_farptr_c(st, st->unk_59de) != NULL);
-    /* Stage 2l fake slots.  unk_67c4 is the inte allocation
+    /* Fake slots.  unk_67c4 is the inte allocation
      * base: same blob as 67a2 at offset 0, and its first three
      * table entries are u32 byte offsets (677c/59de past 64K). */
     CHECK(st->unk_67c4.offset == 0);
@@ -1369,7 +1369,7 @@ static void test_stage2k_gaps(dk_engine_state_t *st)
     CHECK(dk_eng_renderer_blob_count() == blobs);
     fp = dk_eng_FUN_2c84_0008(0xFFFF, 0xFFFF);
     CHECK(fp.segment == 0 && fp.offset == 0);
-    /* Stage 51: farfree refuses a plain-registered (static)
+    /* Farfree refuses a plain-registered (static)
      * blob and an interior pointer into a farmalloc blob. */
     {
         static uint8_t plain_buf[64];
@@ -1409,7 +1409,7 @@ static void test_stage2k_gaps(dk_engine_state_t *st)
     CHECK(nonzero);
 }
 
-/* Stage 2m: zones 4 and 5 (0-based) through the full zone
+/* Zones 4 and 5 (0-based) through the full zone
  * loader.  Runs after the frame-order/gaps tests, which leave a
  * zone loaded; each 1205 here must be blob-slot-neutral, and
  * 13d8 must clear the freed buffers' DGROUP slots.  Expected
@@ -1521,7 +1521,7 @@ static void test_zones_4_5(dk_engine_state_t *st)
     dk_eng_FUN_13ad_1205(st, (int)st->save_globals.zone);
 }
 
-/* Stage 2m: zone-loader failure paths.  A missing game
+/* Zone-loader failure paths.  A missing game
  * directory (or invalid zone) must degrade deterministically --
  * no NPCs, no script chunk (the previous zone's chunk is freed,
  * not run against the new zone's group/entry; that mismatch
@@ -1624,7 +1624,7 @@ static void test_loader_failures(dk_engine_state_t *st,
         CHECK(st->portrait_dest_ptr[i].segment == 0 &&
               st->portrait_dest_ptr[i].offset == 0);
     dk_engine_resume_init(st);
-    /* Stage 2o integration: each portrait slice is its own
+    /* Integration: each portrait slice is its own
      * registered blob (the original farmallocs four separate
      * buffers), so the 2951 loader's copy room is the 0x2FDA
      * slice, not the rest of a combined 4-slice blob -- a
@@ -1640,7 +1640,7 @@ static void test_loader_failures(dk_engine_state_t *st,
     }
 }
 
-/* Stage 2v speech gates (disassembly-verified):
+/* Speech gates (disassembly-verified):
  * - 11dc:0004 (speech-0 arc) damages only a member whose record
  *   word at +0x20 is > 0 (cmpw $0,0x20(%bx); jle skip), NOT
  *   hp_max.  The teleported-save party has +0x20 == 0, so the
@@ -1733,7 +1733,7 @@ static void test_speech_gates(dk_engine_state_t *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* Test 8: credits dragons (Stage 24, proven bug 7).                   */
+/* Test 8: credits dragons (proven bug 7).                   */
 /* ------------------------------------------------------------------ */
 
 /* Renderer entry points with no header visible here (as above). */

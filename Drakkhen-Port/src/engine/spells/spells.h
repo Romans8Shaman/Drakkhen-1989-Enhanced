@@ -1,5 +1,5 @@
 /*
- * spells.h -- the Drakkhen spell system (Stage 2b part 2, SPELLS subsystem).
+ * spells.h -- the Drakkhen spell system (SPELLS subsystem).
  *
  * Owns 73 functions (75 CSV rows minus the two spurious caseD_0 rows;
  * see NOTES.md): the spell-effect handlers and their far-pointer

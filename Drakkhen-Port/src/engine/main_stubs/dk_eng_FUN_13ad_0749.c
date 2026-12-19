@@ -6,7 +6,7 @@
  *
  * 13ad:0749 (the save writer) is implemented in the main
  * library (main.c), which the subsystem tests do not link;
- * screens' 13ad:0d1a wrapper calls it (Stage 2d), so those
+ * screens' 13ad:0d1a wrapper calls it, so those
  * tests need this safe-zero entry (0 = save aborted, the
  * wrapper shows "Save Adventure Aborted").  Links that do
  * include the main library (the drakkhen executable,

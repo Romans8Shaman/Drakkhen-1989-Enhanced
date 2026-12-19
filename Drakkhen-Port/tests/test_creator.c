@@ -35,25 +35,25 @@
  *     1558:018e (portrait, flipped portrait, dice panel,
  *     background, left-clipped portrait) match an independent
  *     RLE decode pixel for pixel.
- *   Stage 2j full flow (needs game dir): whole parties created
+ *   Full flow (needs game dir): whole parties created
  *     through the interactive screens with scripted mouse/keyboard
  *     (sex/class picks incl. a taken-class attempt, empty and
  *     duplicate name retries, two re-rolls then the forced third
  *     roll, drag assignment, view-char, keep YES + save flow to
  *     disk, keep NO redoing the party, ESC abort confirm Y/N).
- *   Stage 2r joystick/music: calibrated scripted stick axes move
+ *   Joystick/music: calibrated scripted stick axes move
  *     the pointer with the original accel/clamp, button 2 =
  *     mouse-left (confirm), button 1 = mouse-right (dismiss),
  *     uncalibrated stick ignored; creator music bank loads and
  *     starts/stops, F9 toggles mute (needs game dir).
- *   Stage 2s keyboard button keys: Q-position/Insert = button
+ *   Keyboard button keys: Q-position/Insert = button
  *     2, W-position/Space/Delete = button 1 (levels, dir 0x80
  *     on W/Space/Insert), confirm/dismiss/wait-release, and
  *     name/Y-N/drive prompts unaffected.
- *   Stage 2s pointer timing: virtual-time step counts at the
+ *   Pointer timing: virtual-time step counts at the
  *     original 54.623 Hz timer rate (exact rational period, no
  *     drift), accel timing, and stepping during bare pump waits.
- *   Stage 2t stick-only flow (needs game dir): a whole party
+ *   Stick-only flow (needs game dir): a whole party
  *     created and saved with a calibrated scripted stick --
  *     axes move the pointer to every sex/class/rolled-value/
  *     stat-row/keep-YES target, button 2 picks and drags --
@@ -88,7 +88,7 @@
 #define dk_rmdir rmdir
 #endif
 
-/* Stage 56: build-time default paths come from the generated
+/* Build-time default paths come from the generated
  * drakkhen_paths.h (see root CMakeLists.txt); the fallback
  * below keeps manual compiles working. */
 #if defined(__has_include)
@@ -103,7 +103,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -173,7 +173,7 @@ static void check_lcg(void)
         b = dk_lcg_rand();
         check(a == b, "lcg: spin equivalence");
     }
-    /* Stage 2h: spin is fast-forwarded by binary exponentiation;
+    /* Spin is fast-forwarded by binary exponentiation;
      * it must compose exactly even for huge counts (a script with
      * spins near 2^32 previously looped for billions of calls). */
     {
@@ -485,7 +485,7 @@ static void check_byte_identical(const char *ref_path)
 }
 
 
-/* ---- Stage 2h: broader creator checks ---- */
+/* ---- Broader creator checks ---- */
 
 static void check_script_validation_and_start(void)
 {
@@ -509,7 +509,7 @@ static void check_script_validation_and_start(void)
               dk_creator_encode_save(party, false, NULL) != 0,
           "validate: NULL arguments rejected");
 
-    /* Stage 2j: a script must describe a UI-reachable party. */
+    /* A script must describe a UI-reachable party. */
     reference_script(&script);
     script.chars[1].female = true;
     script.chars[1].class_mask = 1; /* second female fighter */
@@ -571,7 +571,7 @@ static void check_script_validation_and_start(void)
           "start: mouse held at save -> zone_flags 0 (quirk)");
 }
 
-/* Headless screens/flow through scripted input (Stage 2h: the
+/* Headless screens/flow through scripted input (the
  * creator pump now advances the scripted pump counter, so delayed
  * events arrive in sequence).  No font/SPOC needed: text drawing
  * guards on font_loaded, fills/boxes draw into the buffers. */
@@ -584,7 +584,7 @@ static void inject_key(int key, int down, int delay)
     (void)drak_script_inject_delayed(&ev, delay);
 }
 
-/* Stage 2j scheduled-input helpers: queue a whole interaction up
+/* Scheduled-input helpers: queue a whole interaction up
  * front, each event 30 pumps after the previous, so busy UI loops
  * observe presses, releases and drags in order.  The scripted
  * queue holds 256 events; the full-flow scenarios stay under it. */
@@ -755,7 +755,7 @@ static void check_screens_headless(void)
     check(dk_creator_confirm_keep(&st) && !st.quit,
           "screens: confirm_keep YES click -> keep");
 
-    /* Stage 2j: the remaining drive/message/disk/keep branches. */
+    /* The remaining drive/message/disk/keep branches. */
     sched_reset();
     st.quit = false;
     st.hard_disk = 1;
@@ -849,7 +849,7 @@ static void check_screens_headless(void)
     dk_creator_draw_shutdown(&st);
 }
 
-/* ---- Stage 2r: creator joystick + music ---- */
+/* ---- Creator joystick + music ---- */
 
 static void inject_mouse_button(int x, int y, int button, int pressed)
 {
@@ -915,7 +915,7 @@ static void check_joystick_music(const char *game_dir)
     check(st.dir_bits == 8, "joystick: deadzone edge inclusive");
 
     /* Pointer step + acceleration (132f:0328): 10 steps right
-     * move 9*1 + 2 = 11, 20 steps 33, 30 steps 73.  (Stage 2s:
+     * move 9*1 + 2 = 11, 20 steps 33, 30 steps 73.  (
      * the mapping pumps above already stepped the pointer, so
      * reset position and acceleration first.) */
     st.ptr_x = 100;
@@ -1009,7 +1009,7 @@ static void check_joystick_music(const char *game_dir)
     dk_creator_message_box(&st, "TEST", 2);
     check(!st.quit, "joystick: button1 dismisses message box");
 
-    /* Scheduled stick levels (Stage 2s): an axis press-hold-
+    /* Scheduled stick levels: an axis press-hold-
      * release moves the pointer on the held ticks only, and a
      * scheduled button release ends wait-for-release mid-flow
      * (the pick -> wait-release shape a level-only stick could
@@ -1108,7 +1108,7 @@ static void check_joystick_music(const char *game_dir)
     dk_creator_draw_shutdown(&st);
 }
 
-/* ---- Stage 2s: creator keyboard button keys ---- */
+/* ---- Creator keyboard button keys ---- */
 
 static void check_keyboard_buttons(void)
 {
@@ -1258,7 +1258,7 @@ static void check_keyboard_buttons(void)
 }
 
 
-/* ---- Stage 2t: creator diagonal + 0x40 key-table entries ---- */
+/* ---- Creator diagonal + 0x40 key-table entries ---- */
 static void check_diagonals_120c(void)
 {
     dk_creator_state_t st;
@@ -1332,7 +1332,7 @@ static void check_diagonals_120c(void)
     dk_creator_draw_shutdown(&st);
 }
 
-/* ---- Stage 2s: creator pointer-step timing ----
+/* ---- Creator pointer-step timing ----
  *
  * The original stepped the pointer from the 54.623 Hz timer
  * callback (PIT divisor 0x1555, every 4th tick: one step per
@@ -1653,7 +1653,7 @@ static void check_assets(const char *game_dir)
     dk_creator_draw_shutdown(&st);
 }
 
-/* ---- Stage 2j: full interactive flow, headless ---- */
+/* ---- Full interactive flow, headless ---- */
 
 static const int k_rolled_xy[5][2] = {
     { 104, 161 }, { 135, 161 }, { 162, 162 },
@@ -1909,10 +1909,10 @@ static void check_full_flow(const char *game_dir)
     drak_script_clear();
 }
 
-/* ---- Stage 2t: full stick-only creator party flow ----
+/* ---- Full stick-only creator party flow ----
  *
  * The whole party is driven with a calibrated scripted stick:
- * scheduled axis levels (Stage 2s drak_script_set_joystick_
+ * scheduled axis levels (drak_script_set_joystick_
  * delayed) step the pointer to each target rect, button 2
  * (mouse-left) picks sex/class, picks up each rolled value,
  * drags it (axes held with the button) onto its stat row and
@@ -1923,7 +1923,7 @@ static void check_full_flow(const char *game_dir)
  * or Y/N prompt is entered.  Calibration is stored through
  * the platform API exactly as the launcher's three-position
  * flow stores it (the launcher UI itself is not part of this
- * binary; its pump-scheduled-stick gap is a Stage 2s flag).
+ * binary; its pump-scheduled-stick gap is a flag).
  *
  * Scheduling model: one absolute pump timeline.  Each axis
  * segment holds a direction for n pumps; the pointer model
@@ -2280,7 +2280,7 @@ static void check_stick_flow(const char *game_dir)
     }
 }
 
-/* Stage 2k: 103c:0068 palette brightening, entry 0 included.
+/* 103c:0068 palette brightening, entry 0 included.
  * Disassembly: counter 0..0x2FF over all 768 raw bytes, unsigned
  * cmp 0x3B (jae = unchanged), else +5; install at DAC index 0.
  * Synthetic boundaries: 0 -> DAC 5 (RGB 20), 0x3A -> 0x3F (255),
@@ -2349,7 +2349,7 @@ static void check_palette(const char *game_dir)
     check(ok, "palette: every GAME.6AL channel DAC >= 5 after +5");
 }
 
-/* ---- Stage 2m branch coverage ---- */
+/* ---- Branch coverage ---- */
 
 static bool stage2m_write_file(const char *path, const void *data,
                                size_t len)

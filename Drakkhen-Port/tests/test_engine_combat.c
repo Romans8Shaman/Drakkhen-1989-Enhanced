@@ -19,7 +19,7 @@
  * jades counts).  Only functions with no real implementation yet
  * are stubbed here, as recording stubs: 1055:040b (returns its out
  * pointer), dk_eng_sound_event and 28f9:0009.  (22db:098c/113f/
- * 146d are real combat functions since Stage 2k, checked in
+ * 146d are real combat functions since, checked in
  * group AC.)  The shared main_stubs library provides no-op
  * definitions for the rest; a future real implementation replaces
  * a stub (the link fails with a duplicate definition if both
@@ -53,10 +53,10 @@ static int g_failures;
 static int g_checks;
 
 /* Helpers-owned 1c82:146c, the first combat-relevant tick in the
- * 13ad:1180 dispatcher (Stage 2u dispatch-sequence group AE). */
+ * 13ad:1180 dispatcher (dispatch-sequence group AE). */
 void dk_eng_regen_tick(dk_engine_state_t *st);
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -310,7 +310,7 @@ static void reset_state(dk_engine_state_t *st,
     dk_lcg_reset();
 }
 
-/* Stage 2n helpers: fabricate a resolvable behaviour frame list.
+/* Helpers: fabricate a resolvable behaviour frame list.
  * The DS:0x1810 table entry for `beh` is pointed at DGROUP scratch
  * 0x5426 (dialogue area, unused by these groups), whose entries are
  * far pointers {0x6000 + index*4, DGROUP} so the selected index is
@@ -978,7 +978,7 @@ int main(int argc, char **argv) {
          * the level drops from 5 to 1. */
         check(att->level == 1, "0d14: level-up runs on a hit");
     }
-    /* Stage 40: hidden spell slots 24..33 must read the hidden
+    /* Hidden spell slots 24..33 must read the hidden
      * record (dk_eng_spell_record), not spell_table[24..] past
      * the declared array; out-of-range reads dummy slot 0. */
     reset_state(st, dgroup);
@@ -1083,7 +1083,7 @@ int main(int argc, char **argv) {
         check(g_0009_calls == 1, "07eb: 129c loads the song chunk");
         check(g_040b_calls == 2 && g_040b_last_zone == 0,
               "07eb: 040b runs twice (zone 3 then 0)");
-        /* Stage 49: real lengths, not a fake 64 KiB.  The table
+        /* Real lengths, not a fake 64 KiB.  The table
          * is DGROUP at 0x5500, so data_len is the state bound
          * and out_len is the resolved destination bound. */
         check(g_040b_last_data_len ==
@@ -1373,7 +1373,7 @@ int main(int argc, char **argv) {
     }
 
     /* AC. Travel-monster alternate entries (22db:098c/113f/146d,
-     * Stage 2k).  unk_5994 points at monster record 0. */
+     *).  unk_5994 points at monster record 0. */
     reset_state(st, dgroup);
     {
         dk_char_record_t *rec = &st->monster_records[0];
@@ -1486,7 +1486,7 @@ int main(int argc, char **argv) {
               "146d: frame 2 kept when 598e == 0xFFFF");
     }
 
-    /* AD. Combat tick encounter (1c82:189e/16f2, Stage 2l): the
+    /* AD. Combat tick encounter (1c82:189e/16f2): the
      * deterministic target-link round both directions.  Setup
      * mirrors group H (stats 12/21, level 5 vs 1: hit chance 48),
      * but 16f2 rolls poison (162b) first: draw 1 random(80)=26
@@ -1623,7 +1623,7 @@ int main(int argc, char **argv) {
     }
 
 
-    /* ---- Stage 2m branch coverage ---- */
+    /* ---- Branch coverage ---- */
     /* Retarget helpers 0131/0209/026a/0322/03e9, all cases. */
     reset_state(st, dgroup);
     {
@@ -1767,7 +1767,7 @@ int main(int argc, char **argv) {
             st->npc_record_ptrs[0].segment = 0;
             check(dk_eng_FUN_191b_1056(st, rect, 0, 0) == 0,
                   "1056 no NPC table -> 0");
-            /* Stage 51: DGROUP table near the state end with a
+            /* DGROUP table near the state end with a
              * huge count must not walk past the allocation. */
             st->npc_record_ptrs[0].offset = 0x70EE;
             st->npc_record_ptrs[0].segment = DK_DGROUP_SEG;
@@ -1835,7 +1835,7 @@ int main(int argc, char **argv) {
         mv->tgt_x = 110; mv->tgt_y = 100;
         dk_eng_FUN_191b_04b2(st, mv);
         st->party_records[1].hp_cur = 0;
-        /* Stage 2u: the 02be gate is low-word 0x400, not the
+        /* The 02be gate is low-word 0x400, not the
          * high-word 0x0400 (0x04000000) 20a6 uses. */
         st->party_records[2].effect_flags |= 0x400u;
         st->party_records[3].effect_flags |= 0x00800000u;
@@ -2449,10 +2449,10 @@ int main(int argc, char **argv) {
               "078a out of range resets via 0771");
     }
 
-    /* ---- Stage 2n: combat/renderer narrow branches ---- */
+    /* ---- Combat/renderer narrow branches ---- */
 
     /* 20a6 frame-list selection via a fabricated resolvable list
-     * (combat_frame_list_entry was wholly uncovered in Stage 2m). */
+     * (combat_frame_list_entry was wholly uncovered in). */
     reset_state(st, dgroup);
     {
         dk_char_record_t *rec = &st->monster_records[0];
@@ -2853,14 +2853,14 @@ int main(int argc, char **argv) {
         check(dk_eng_spawn_monster(st, 0, 3, 5, 0, 0, 0) == -1,
               "1853 travel monster blocks spawn");
     }
-    /* Stage 30C: negative kind (corrupt-state sign-extended
+    /* Negative kind (corrupt-state sign-extended
      * spawn byte) is refused, not a NULL-entry strcpy crash. */
     reset_state(st, dgroup);
     check(dk_combat_kind_entry(st, -128) == NULL &&
               dk_eng_create_monster(st, -128, 3, 2, 0, 0, 0, 0) == 0 &&
               dk_eng_create_monster(st, -123, 3, 2, 0, 0, 0, 0) == 0,
           "13c0 negative kind refused (Stage 30C)");
-    /* Stage 41: slot/kind bounds, bounded name, id_table guard. */
+    /* Slot/kind bounds, bounded name, id_table guard. */
     reset_state(st, dgroup);
     check(dk_eng_create_monster(st, 0, 3, 2, 4, 0, 0, 0) == 0 &&
               dk_eng_create_monster(st, 0, 3, 2, -1, 0, 0, 0) == 0 &&
@@ -4000,7 +4000,7 @@ int main(int argc, char **argv) {
               "162b poison lands with NULL message table");
     }
 
-    /* AE. Dispatch-count sequence (Stage 2u): the combat slice
+    /* AE. Dispatch-count sequence: the combat slice
      * of one 13ad:1180 dispatch, in the original order --
      * 146c regen, 2280 monster tick A, 02be party tick, 2c0e
      * monster tick B, 189e combat tick -- repeated 6 times.

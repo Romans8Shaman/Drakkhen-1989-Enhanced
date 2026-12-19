@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 2435:00a2 -- adapter (Stage 2j): real implementation is scripts'
+/* 2435:00a2 -- adapter: real implementation is scripts'
  * dk_eng_refresh_markers; screens calls the FUN_ name. */
 void dk_eng_FUN_2435_00a2(dk_engine_state_t *st)
 {

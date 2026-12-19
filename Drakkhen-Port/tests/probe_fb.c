@@ -1,4 +1,4 @@
-/* probe_fb — Stage 2c renderer diagnostic (NOT a ctest test).
+/* probe_fb —  renderer diagnostic (NOT a ctest test).
  *
  * Loads the save through the resume path (fresh_state, same as the
  * playthrough test), runs N frames with NO injected input, and dumps
@@ -14,7 +14,7 @@
  *
  * Compile (from build/, after a normal build):
  *   gcc -std=c11 -Wall -Wextra -I../include -I../src/engine \
- *     -I../src/engine/main ../tests/probe_fb.c -o probe_fb \
+ *     -I../src/engine/main../tests/probe_fb.c -o probe_fb \
  *     -Wl,--start-group src/engine/main/libdrakkhen_engine_main.a \
  *     src/engine/helpers/libdrakkhen_engine_helpers.a \
  *     src/engine/combat/libdrakkhen_engine_combat.a \
@@ -27,7 +27,7 @@
  *     src/sound/libdrakkhen_sound.a libdrakkhen_core.a \
  *     libdrakkhen_engine_main_stubs.a -Wl,--end-group -lm
  *
- * Stage 2f probe fidelity: the Return flow (press_return=1)
+ * Probe fidelity: the Return flow (press_return=1)
  * now queues the "Load Adventure Ok" dialogue line before
  * running frames, replicating the state 13ad:0d84 created in
  * DOS before the load screenshot (the resume path bypasses
@@ -70,7 +70,7 @@ static unsigned dg16(const dk_engine_state_t *st, unsigned off)
     return v;
 }
 
-/* Stage 2h: dump the installed RGB palette (256 x RGB bytes)
+/* Dump the installed RGB palette (256 x RGB bytes)
  * next to the index frame as "<out>.pal", so the actual colours
  * can be compared with a DOSBox screenshot's palette -- the raw
  * index dump alone cannot see palette/fade errors. */
@@ -138,7 +138,7 @@ int main(int argc, char **argv)
     dk_engine_resume_init(st);
     dk_eng_FUN_1055_0f1e(st);
     dk_eng_FUN_13ad_1205(st, (int)st->save_globals.zone);
-    /* Stage 2m: mirror run_from_save's brightness restore.
+    /* Mirror run_from_save's brightness restore.
      * 1205's 0f5e overwrites DS:0x679E (zone_id, the palette
      * fade base) with the interior NPC-block value; the
      * original overworld load never calls 1205 and the save
@@ -272,7 +272,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    /* P0LOOP mode (Stage 2f, supplementary): the load state as
+    /* P0LOOP mode (supplementary): the load state as
      * the real 1055:0d1e interior loop presents it, for a fixed
      * number of iterations and with no input. The real loop
      * cannot be captured headless at the load state: it spins
@@ -299,7 +299,7 @@ int main(int argc, char **argv)
         st->unk_6cec = 0xFFFFu;
         dk_eng_dialogue_line_builder(st, "        Load Adventure Ok",
                                      2);
-        /* Stage 2g: restore unk_697e/unk_081a = 100, as the
+        /* Restore unk_697e/unk_081a = 100, as the
          * load driver 13ad:0d84's 1564:01ac(100) leaves them
          * before 0ff8 dispatches into 0d1e. This probe's
          * resume order (0f1e then 1205) leaves 697e = 97 from
@@ -381,7 +381,7 @@ int main(int argc, char **argv)
     if (strcmp(argv[4], "p0") == 0) {
         int n = argc >= 7 ? atoi(argv[6]) : 1;
         int k;
-        /* Stage 2e: the real DGROUP string 13ad:0d84 queues has
+        /* The real DGROUP string 13ad:0d84 queues has
          * EIGHT leading spaces (helpers.c fallback); the old
          * one-space string drew the line 21 px (7 spaces x 3)
          * left of DOSBox. Likewise unk_6cec (grid hover cell,
@@ -400,7 +400,7 @@ int main(int argc, char **argv)
          * interior loop (which waits for Return when 030A bit
          * 0x10 is set), so this is the clean load state.
          *
-         * Stage 2f note: the deployed party sprites 10f5 ->
+         * Note: the deployed party sprites 10f5 ->
          * 1564:0af3 draws into the draw buffer are NOT
          * presented here (no 22db:14e9), so this frame retains
          * the 578px sprite diff vs DOSBox. Adding 14e9 alone
@@ -529,7 +529,7 @@ int main(int argc, char **argv)
 
     if (press_return) {
         drak_event ev;
-        /* Stage 2f: replicate the dialogue state DOS had at the
+        /* Replicate the dialogue state DOS had at the
          * load screenshot. In the original, 13ad:0d84 queued
          * the "Load Adventure Ok" line (8 leading spaces,
          * colour 2 -- the exact dk_eng_dialogue_line_builder
@@ -551,7 +551,7 @@ int main(int argc, char **argv)
         st->unk_6cec = 0xFFFFu;
         dk_eng_dialogue_line_builder(st, "        Load Adventure Ok",
                                      2);
-        /* Stage 2g: same 01ac(100) state restore as p0loop
+        /* Same 01ac(100) state restore as p0loop
          * (0d84 leaves unk_697e/unk_081a = 100; this probe's
          * 0f1e-then-1205 order leaves 97). */
         dk_eng_FUN_1564_01ac(st, 100);
@@ -577,7 +577,7 @@ int main(int argc, char **argv)
             if (fb[i])
                 nz++;
         printf("frames=%d fb_nonzero=%d\n", frames, nz);
-        /* Regions reconstructed from STAGE2B2_REPORT.md §1.4 pixel
+        /* Regions reconstructed from the project notes §1.4 pixel
          * totals (sky and ground are given explicitly; the rest
          * factor exactly and tile the bottom strip):
          *   sky (64,3)-(319,40) = 9728

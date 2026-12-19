@@ -2,7 +2,7 @@
  *
  * The creator is the separate program in DRAKM.CC1 chunk 0 (the
  * 36,938-byte MZ at unpacked/DRAKM.00.bin) that builds the starting
- * party and writes PERSO.SAV.  This is Stage 2b part 1's first
+ * party and writes PERSO.SAV.  This is 's first
  * end-to-end milestone: a clean portable-C rewrite, flattened from
  * the 16-bit segmented model, verified to produce byte-identical
  * output to the original creator for the same inputs.

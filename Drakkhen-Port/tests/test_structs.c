@@ -280,7 +280,7 @@ int main(int argc, char **argv)
     check(dk_class_index_map[DK_CLASS_MASK_PRIEST] == DK_CLASS_PRIEST,
           "class map: mask 8 -> priest");
 
-    /* Stage 2o data-table audit: shipped-table ranges.  Catalog
+    /* Data-table audit: shipped-table ranges.  Catalog
      * prices are u16 with a zero high byte (1..220); loot armour
      * values index catalog records 0..38 and loot weapon values
      * the 8-record weapon subcatalog; id_to_nameindex masked

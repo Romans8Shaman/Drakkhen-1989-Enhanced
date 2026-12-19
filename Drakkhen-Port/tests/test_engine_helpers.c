@@ -52,7 +52,7 @@
 
 /* mkdir() takes a mode on POSIX; Windows has _mkdir (direct.h)
  * with no mode.  (Windows-build fix, 2026-11-28; MSVC name
- * fixed Stage 2u -- plain mkdir is only a MinGW/deprecated alias.) */
+ * fixed  -- plain mkdir is only a MinGW/deprecated alias.) */
 static int make_dir(const char *path)
 {
 #ifdef _WIN32
@@ -73,7 +73,7 @@ static int make_dir(const char *path)
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -401,7 +401,7 @@ static int render_text_scratch(uint8_t *scratch, uint8_t fill,
                                const char *text, int x, int y) {
     int w = dk_eng_FUN_2e33_0137(text);
     memset(scratch, fill, (size_t)320 * 200);
-    /* Stage 60: register the scratch length; unknown buffers
+    /* Register the scratch length; unknown buffers
      * fail closed instead of assuming 64 KiB.  Same-base
      * re-registration dedupes, so this consumes one slot. */
     dk_eng_renderer_register_blob(scratch, (size_t)320 * 200);
@@ -594,7 +594,7 @@ static void test_put_u16(void *base, size_t off, uint16_t v) {
 }
 
 
-/* Stage 39: recording-stub counters that no check asserts yet.
+/* Recording-stub counters that no check asserts yet.
  * Reading them here keeps Clang 23 -Wunused-but-set-global
  * quiet without deleting recorders a future check may
  * assert on.  No behaviour change. */
@@ -789,7 +789,7 @@ int main(int argc, char **argv) {
     check(dk_eng_FUN_1a4a_07e4(st, 5) == 0,
           "07e4 unresolvable pointer -> 0");
     check(dk_eng_FUN_1a4a_07e4(st, 40) == 0, "07e4 out of range -> 0");
-    /* Stage 51: a 2-byte NPC blob has no byte +4. */
+    /* A 2-byte NPC blob has no byte +4. */
     {
         uint8_t *tiny = (uint8_t *)calloc(1, 2);
         dk_farptr_t tfp = dk_eng_renderer_register_blob(tiny, 2);
@@ -1212,7 +1212,7 @@ int main(int argc, char **argv) {
         check(fp.offset == 0 && fp.segment == 0,
               "000b unk_4e > 3 -> {0,0}");
     }
-    /* Stage 2p: a corrupt party-save +0x4E byte (255) must not
+    /* A corrupt party-save +0x4E byte (255) must not
      * index past id_table_5990[4] here either. */
     rec->unk_4e = 255;
     {
@@ -1338,7 +1338,7 @@ int main(int argc, char **argv) {
     ((uint8_t *)st)[0x57FF] = 0;
     check(dk_eng_FUN_1f9d_0dc5(st, rec) == 0,
           "0dc5 table word zero -> 0");
-    /* Stage 2p: corrupt +0x4E = 255 reads the flat-DGROUP word at
+    /* Corrupt +0x4E = 255 reads the flat-DGROUP word at
      * 0x57FA + 510 = 0x59F8 (inside the state image), as the
      * original does -- no out-of-bounds access. */
     rec->unk_4e = 255;
@@ -1373,7 +1373,7 @@ int main(int argc, char **argv) {
     st->monster_records[2].unk_50 = 1;
     check(dk_eng_FUN_1f9d_122b(st, 7) == 1,
           "122b unk_50 != 0 counts as alive");
-    /* Stage 2p: even a (hypothetical) corrupt monster +0x4E must
+    /* Even a (hypothetical) corrupt monster +0x4E must
      * not index past id_table_5990[4] in 122b. */
     st->monster_records[2].unk_4e = 255;
     check(dk_eng_FUN_1f9d_122b(st, 7) == 0,
@@ -1931,7 +1931,7 @@ int main(int argc, char **argv) {
               "2d8c:0004 heap table (fresh zeroed buffer) -> 0");
         check(dk_eng_FUN_2d8c_0048(st, 0, table) == 0,
               "2d8c:0048 heap table -> 0");
-        /* Stage 49: a blob table offset past the registered
+        /* A blob table offset past the registered
          * 35000-byte heap end fails closed (was an unbounded
          * wild read), as does a corrupt entry inside it. */
         table = st->unk_599e;
@@ -1958,7 +1958,7 @@ int main(int argc, char **argv) {
         memset(buf, 0, sizeof(buf));
         check(dk_eng_FUN_298a_000c((uint8_t *)buf) == 0,
               "298a:000c all-zero input returns 0");
-        /* Stage 41: bounded form. */
+        /* Bounded form. */
         memset(buf, 0, sizeof(buf));
         check(dk_eng_FUN_298a_000c_bounded((uint8_t *)buf,
                                            sizeof(buf)) == 0,
@@ -2113,7 +2113,7 @@ int main(int argc, char **argv) {
             free(raw);
         }
         /* A 0.7xt file for the 0114 check: BE offset table
-         * {4, 11} then two entries (Stage 2m format). */
+         * {4, 11} then two entries (format). */
         test_join(path, sizeof(path), tmpdir, "0.7xt");
         {
             static const uint8_t xt[] = {
@@ -2144,7 +2144,7 @@ int main(int argc, char **argv) {
                   "0114 missing file -> 0");
         }
 
-        /* ---- Stage 2n: 0114 over every real .XT entry ----
+        /* ---- 0114 over every real.XT entry ----
          * Slots 0/1/2 are the live classes (1856 price/message
          * box, 0f25 spellbook, 1856 interior).  Parse each real
          * file independently here and require 0114 to return the
@@ -2281,7 +2281,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        /* Stage 2n: synthetic corrupt .XT classes in the temp
+        /* Synthetic corrupt.XT classes in the temp
          * dir (copies only; originals untouched). */
         reset_state(st, dgroup);
         {
@@ -2350,7 +2350,7 @@ int main(int argc, char **argv) {
         st->unk_057e[3] = 0xFF;
         dk_eng_FUN_13ad_092d(st);
         check(g_2951_count == 4, "092d refreshes 4 portraits");
-        /* Stage 2d: 092d passes filename-table entry 2's far
+        /* 092d passes filename-table entry 2's far
          * pointer (pers_vga), not the entry index. */
         check(g_2951_a == st->filename_table_1.entry[DK_FILE_PERS_VGA].offset &&
               g_2951_b == st->filename_table_1.entry[DK_FILE_PERS_VGA].segment,
@@ -2471,7 +2471,7 @@ int main(int argc, char **argv) {
                       "0f67 activ.sav blocks in order");
             }
             free(raw);
-            /* Stage 41: corrupt block count fails closed. */
+            /* Corrupt block count fails closed. */
             test_put_u16(st, 0x60B0u, 0xFFFF);
             rc = dk_eng_script_save_blocks(
                 st, tmpdir, (const uint8_t *)st + 0x6098, 6);
@@ -2502,7 +2502,7 @@ int main(int argc, char **argv) {
         memcpy(st->party_records[2].name, "CCCC", 4);
         memcpy(st->party_records[3].name, "DDDD", 4);
         st->party_records[0].unk_5d[1] = 5;
-        /* Stage 2q updated-state marshal markers (gold/HP/MP/XP,
+        /* Updated-state marshal markers (gold/HP/MP/XP,
          * item, magic item, live spell effect, counters): the
          * DOSBox round-trip proved the original preserves these
          * byte-for-byte; pin the port writer the same way. */
@@ -2529,7 +2529,7 @@ int main(int argc, char **argv) {
         check(raw && len == 360,
               "save_load calls script_save_active");
         free(raw);
-        /* Stage 2q: save_load also writes objet.sav (210 bytes,
+        /* Save_load also writes objet.sav (210 bytes,
          * the script-variable buffer contents) -- the trio the
          * original writes and reloads. */
         test_join(path, sizeof(path), tmpdir, "objet.sav");
@@ -2661,7 +2661,7 @@ int main(int argc, char **argv) {
                   "save_loader reloads 6 active blocks");
             free(file);
         }
-        /* Stage 9: 000c computes clamp(zone_id + best, 0, 0x11).
+        /* 000c computes clamp(zone_id + best, 0, 0x11).
          * The loader now sets zone_id = arc_table[clock_a + 1]
          * (decompile FUN_13ad_09c7, before the 000c call), and
          * clock_a is 0 here, so zone_id = arc_table[1] = 15 and
@@ -2732,7 +2732,7 @@ int main(int argc, char **argv) {
         check(dk_eng_save_loader(st, 1, tmpdir) == 0,
               "save_loader probe abort with unk_1b08 == 0 -> 0");
 
-        /* Stage 2h: corrupted / missing / truncated / oversized
+        /* Corrupted / missing / truncated / oversized
          * save files.  Expected behaviour is the original's, from
          * the decompile: save_loader (13ad:09c7) reads up to 2000
          * bytes and requires exactly 0x7CA returned, and reads the
@@ -2894,7 +2894,7 @@ int main(int argc, char **argv) {
               "0d84 failure plays no song");
     }
 
-    /* ---- 2f44:0037 formatter sink (Stage 2k) ----
+    /* ---- 2f44:0037 formatter sink ----
      * 2f15:000d passes dest DS:0x46F2 = the stdout FILE struct,
      * so the sink writes to stdout (exit banner/messages), it
      * does not discard.  Capture stdout to a file and verify. */
@@ -2937,7 +2937,7 @@ int main(int argc, char **argv) {
     }
 
 
-    /* ---- Stage 2m branch coverage ---- */
+    /* ---- Branch coverage ---- */
     /* 1548 remaining extension picks. */
     reset_state(st, dgroup);
     g_2b27_result = 0x80;
@@ -3124,7 +3124,7 @@ int main(int argc, char **argv) {
         check(st->heap_state_3 == 0x1234,
               "004b unresolvable head no-op");
     }
-    /* Stage 51: short node/head blobs are not written. */
+    /* Short node/head blobs are not written. */
     reset_state(st, dgroup);
     {
         uint8_t *tiny = (uint8_t *)calloc(1, 4);
@@ -3158,7 +3158,7 @@ int main(int argc, char **argv) {
               "2c5b rect overlap all sides");
     }
 
-    /* Stage 2o data-table audit: magictype_to_id has 6 entries;
+    /* Data-table audit: magictype_to_id has 6 entries;
      * build_magic_item must reject negative types as well as >= 6
      * (script reward types 6/7 already returned 0). */
     reset_state(st, dgroup);

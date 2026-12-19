@@ -1,6 +1,6 @@
 /* renderer_internal.h -- shared internals for the Drakkhen engine renderer.
  *
- * Stage 2b part 2. Private to port/src/engine/renderer/; nothing here is
+ *. Private to port/src/engine/renderer/; nothing here is
  * part of the public renderer API (see renderer.h). The renderer is split
  * into two translation units (renderer.c: primitives, buffers, text,
  * palette, presents, polygon fill, display lists, overlay, 2998 scene
@@ -81,12 +81,12 @@ static inline void dk_eng_farptr_to_bytes(uint8_t *p, dk_farptr_t fp)
  * overshoot, work time added on top), so every retrace-paced loop
  * (0ff8 top loop, 0d1e interior, 1448 zone entry, palette fades)
  * ran measurably slower than the original and drifted in phase.
- * Stage 2l: waits are aligned to a fixed deadline grid instead --
+ * Waits are aligned to a fixed deadline grid instead --
  * work shorter than one period is absorbed, sleep overshoot is
  * compensated by the next wait, and a stale or far-future deadline
  * (long pause, headless fast-forward, tick wrap) resyncs to now
  * rather than bursting or sleeping for a huge interval.
- * Stage 2r: work that overruns by up to one extra period ends at
+ * Work that overruns by up to one extra period ends at
  * the next grid boundary, as the original's 0x3DA poll did --
  * previously any overrun resynced to now + period, so 20 ms of
  * work cost a 34.3 ms period instead of the hardware's 28.5 ms
@@ -149,9 +149,9 @@ void dk_eng_overlay_post_present(dk_engine_state_t *st);
 
 /* dk_rend_view_t mirrors world.h's dk_view_struct_t byte for byte
  * (200 bytes; same field offsets, verified by the asserts below).
- * This header does not include ../world/world.h: the duplicate
+ * This header does not include../world/world.h: the duplicate
  * 1564/1e21 declarations across the two headers keep them apart,
- * so the mirror is retained deliberately (Stage 30C: world.h's
+ * so the mirror is retained deliberately (world.h's
  * signatures are no longer placeholders, but deleting the mirror
  * remains unverified and out of scope).  The mirror is safe only
  * because the layout is asserted here and in world.h; the two
@@ -224,7 +224,7 @@ void dk_eng_FUN_2998_0168(dk_engine_state_t *st, int idx);
 /* 2998:0062 / 0082 -- polygon fill of the current view buffers:
  * 0062 fills with the installed quad colour (the 0168 shade byte),
  * 0082 with the shape colour byte unk_e4[5] XOR the 00aa
- * shade byte (Stage 2f). Both read
+ * shade byte. Both read
  * the point count from save_globals (DAT_2645_0288). */
 void dk_eng_FUN_2998_0062(dk_engine_state_t *st);
 void dk_eng_FUN_2998_0082(dk_engine_state_t *st);

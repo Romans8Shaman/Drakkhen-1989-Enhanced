@@ -78,7 +78,7 @@ static void spk_update_step(dk_sound_engine_t *e) {
 dk_sound_engine_t *dk_sound_engine_create(int sample_rate) {
     if (sample_rate <= 0)
         sample_rate = 44100;
-    /* Stage 54: clamp to the range the OPL resampler can
+    /* Clamp to the range the OPL resampler can
      * represent.  Its rate ratio is (rate << 10) / 49716 in
      * 32 bits: below 49 Hz the ratio is 0 and the resample
      * loop never advances (render hung); at/above 2^22 the

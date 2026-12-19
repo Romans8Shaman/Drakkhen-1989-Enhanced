@@ -70,7 +70,7 @@ typedef struct DK_PACKED {
     u16 unk_f4;      /* +0x18 (02F4): unknown, observed 0xFFFF */
     u16 unk_f6;      /* +0x1A (02F6): signed arc counter word
                         (storage u16; live cycle 0..26, 101..110,
-                        201..240; Stage 2z) */
+                        201..240) */
     u16 unk_f8;      /* +0x1C (02F8): unknown, observed 1 */
     u16 clock_a;     /* +0x1E (02FA): clock */
     u16 clock_tick;  /* +0x20 (02FC): ~0.6 s tick clock */
@@ -99,13 +99,13 @@ DK_STATIC_ASSERT(offsetof(dk_save_globals_t, clock_tick) == 0x20, "globals tick"
  * X/512.  (DATAEXT.6IN is NOT world data: it is the copy-protection
  * code table -- 250 records of 5 XOR-obfuscated letters on a 25x25
  * grid, checksummed by 2a97:000c and matched by 2a97:0043; loaded
- * into unk_696e by 1e21:11ec.  Stage 2p.) */
+ * into unk_696e by 1e21:11ec..) */
 #define DK_TILE_UNITS   512
 #define DK_WORLD_TILES_X 32
 #define DK_ISLAND_X_MIN 0x800
 #define DK_ISLAND_X_MAX 0x3800
 
-/* New-game start position. Corrected in Stage 2b part 1 (was 6441 /
+/* New-game start position. Corrected in  (was 6441 /
  * 9971 / 60 from NOTES.md): the creator's save-globals template
  * (creator DS:0x4D8) and the engine's own initialized globals
  * (engine DS:02DC) both hold (5803, 10015), heading 194 — and the

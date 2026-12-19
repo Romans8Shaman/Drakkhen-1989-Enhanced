@@ -300,7 +300,7 @@ static size_t script_name_len(const dk_creator_script_char_t *sc)
 }
 
 /* A script must describe a party the interactive UI can actually
- * produce (Stage 2j): 055d forbids taking the same (sex, class)
+ * produce: 055d forbids taking the same (sex, class)
  * twice and rejects empty or duplicate names, and 12f7 accepts
  * only A-Z, 0-9, '-', '.' and space.  Before this check the
  * scripted path silently wrote saves no UI run could create. */
@@ -361,7 +361,7 @@ int dk_creator_build_party(const dk_creator_script_t *script,
          * spill into unk_07 -- ROMUALD (7 chars) puts its NUL at
          * +0x07.  Copy at most 11 bytes (10 chars + NUL), which
          * stays inside unk_07 (+0x07..+0x0B). */
-        /* Bounded length (Stage 2h): a script struct whose
+        /* Bounded length: a script struct whose
          * name[11] holds no NUL must not make strlen read past
          * the array. */
         name_len = script_name_len(sc);
@@ -449,7 +449,7 @@ int dk_creator_write_side_saves(const char *game_dir, const char *out_dir)
 
     if (!game_dir || !out_dir)
         return -1;
-    /* Stage 2o: load and validate BOTH templates (and both
+    /* Load and validate BOTH templates (and both
      * output paths) before writing either file, so a missing
      * or truncated activ.1sr does not leave a fresh OBJET.SAV
      * behind a reported failure. */
