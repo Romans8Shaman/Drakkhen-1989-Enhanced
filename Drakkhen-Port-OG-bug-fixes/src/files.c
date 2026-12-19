@@ -1,7 +1,7 @@
 /* files.c -- whole-file read/write for the platform interface.
  * Plain portable C, shared by the SDL2 and stub implementations.
  *
- * Stage 2o integration: this is the ONE place filename case is
+ * Integration: this is the ONE place filename case is
  * resolved.  Every loader used to duplicate an as-given -> UPPER
  * -> lower trial, which never found an arbitrary mixed-case
  * spelling (Game_Vga.7c1, Perso.Sav, Drk1) on a case-sensitive
@@ -14,7 +14,7 @@
  * are ambiguous and fail closed instead of opening a
  * possibly-wrong file.  The directory part is used as given.
  *
- * Stage 50: paths are UTF-8 everywhere.  On Windows every
+ * Paths are UTF-8 everywhere.  On Windows every
  * operation below converts to UTF-16 and uses the wide APIs
  * (the ANSI ones interpret the path in the system code page
  * and fail past MAX_PATH); absolute paths that need it get the
@@ -53,7 +53,7 @@
 #include <unistd.h>
 #endif
 
-/* Test-only allocation fault injection (Stage 2o): while armed,
+/* Test-only allocation fault injection: while armed,
  * drak_read_file's malloc fails as if it returned NULL, after
  * `skip` successful attempts, for `count` attempts. Production
  * code never arms it.  The case resolver allocates nothing, so
@@ -76,11 +76,11 @@ static void *files_malloc(size_t size) {
     return malloc(size);
 }
 
-/* ---- UTF-8 path wrappers (Stage 50) ---- */
+/* ---- UTF-8 path wrappers ---- */
 
 #ifdef _WIN32
 /* UTF-8 -> UTF-16 (malloc'd).  Invalid UTF-8 falls back to the
- * ANSI code page, preserving the pre-Stage-50 behaviour for a
+ * ANSI code page, preserving the earlier behaviour for a
  * legacy ANSI path instead of failing outright. */
 static wchar_t *utf8_to_wide(const char *s) {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1,
@@ -451,7 +451,7 @@ static resolve_status resolve_path(const char *path, char *out,
     if (!path || !out || out_size == 0)
         return RESOLVE_NONE;
     for (p = path; *p; p++) {
-        /* Stage 54: backslash is a separator only on Windows.
+        /* Backslash is a separator only on Windows.
          * On POSIX it is a legal filename character, and
          * treating it as one scanned a nonexistent directory
          * for a file literally named e.g. "A\B.SAV" -- reads
@@ -852,7 +852,7 @@ bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
     f = open_temp_beside(target, tmp_path, sizeof(tmp_path));
     if (!f) {
 #ifndef _WIN32
-        /* Stage 54: a writable save in a non-writable
+        /* A writable save in a non-writable
          * directory could be written by the old direct path
          * but the atomic temp file cannot be created there
          * (proven as an unprivileged user: EACCES, save left

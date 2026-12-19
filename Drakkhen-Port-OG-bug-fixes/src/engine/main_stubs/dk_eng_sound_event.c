@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 28f9:0178 -- adapter (Stage 2j): combat/spells call the song
+/* 28f9:0178 -- adapter: combat/spells call the song
  * player by this invented name (see spells.h: "the original calls
  * FUN_28f9_0178"); the real implementation is sound_game's
  * dk_sound_play_song.  Not dk_sound_event, which is the dormant

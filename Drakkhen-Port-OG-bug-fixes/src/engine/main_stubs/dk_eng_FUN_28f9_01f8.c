@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 28f9:01f8 -- adapter (Stage 2j): real implementation is
+/* 28f9:01f8 -- adapter: real implementation is
  * sound_game's dk_sound_load_bank_index (game directory as in
  * dk_eng_FUN_28f9_0108 above). */
 void dk_eng_FUN_28f9_01f8(dk_engine_state_t *st, int param)

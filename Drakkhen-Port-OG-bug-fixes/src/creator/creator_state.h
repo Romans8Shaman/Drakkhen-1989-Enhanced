@@ -105,7 +105,7 @@ typedef struct {
                                 W-position/Space/Insert keys;
                                 Home/PgUp/End/PgDn set the
                                 diagonal pairs 5/9/6/10
-                                (key table DS:11C1, Stage 2t) */
+                                (key table DS:11C1) */
     uint8_t key_state_120c;  /* DS:120C: the key table's 0x40-flag
                                 entries write direction bits here
                                 instead of DS:120A (scancode 0x11
@@ -118,7 +118,7 @@ typedef struct {
                                 buttons_a word in the shared
                                 input layout, dead state in both
                                 programs -- but the pump maintains
-                                it faithfully (Stage 2t) */
+                                it faithfully */
     int ptr_x, ptr_y;        /* DS:120E/1210: pointer position */
     uint8_t mouse_buttons;   /* DS:1212: button level word --
                                 1 = mouse-right / stick button 1 /
@@ -136,10 +136,10 @@ typedef struct {
     uint8_t kb_src;          /* keyboard button-key contribution
                                 (ISR key table DS:11C1: Q-position/
                                 Insert -> 2, W-position/Space/
-                                Delete -> 1; Stage 2s) */
+                                Delete -> 1) */
     int ptr_accel_shift;     /* DS:1216: pointer accel shift 0..2 */
     int ptr_accel_count;     /* DS:1218: steps at the current shift */
-    /* Pointer-step timer (Stage 2s): the original stepped the
+    /* Pointer-step timer: the original stepped the
      * pointer from the 54.623 Hz timer callback (132f:02c2 ->
      * 0328; PIT divisor DS:1A14 = 0x1555, callbacks every 4th
      * PIT tick, reload DS:1A16 = 3), asynchronously in every
@@ -274,7 +274,7 @@ bool dk_creator_pump_input(dk_creator_state_t *st);
  * (--script mode) is excluded here, so deterministic pump
  * schedules and the 54.623 Hz pointer-step accumulator (which
  * applies steps owed for the slept time at the next pump) are
- * unchanged (Stage 2t). */
+ * unchanged. */
 void dk_creator_input_wait_sleep(dk_creator_state_t *st);
 /* Advance the pointer-step timer by elapsed_ms of virtual time,
  * applying one 132f:0328 step per whole 18.307 ms period owed

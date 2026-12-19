@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 1564:00b8 -- adapter (Stage 2j): scripts' invented name for
+/* 1564:00b8 -- adapter: scripts' invented name for
  * world's slot lookup (canonical form (st, faction, idx, out1,
  * out2) per INTEGRATION.md).  Without this, the ambient spawn
  * tick and the event tick read out1/out2 = 0 in production and

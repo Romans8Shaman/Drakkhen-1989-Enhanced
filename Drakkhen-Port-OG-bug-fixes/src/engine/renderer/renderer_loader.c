@@ -1,5 +1,5 @@
 /* renderer_loader.c -- the 2c28:000f bare-.C0 pointer-table loader
- * (Stage 2c, 2026-11-28).
+ *.
  *
  * This file is its own translation unit on purpose: the renderer
  * test defines a test-local stub of dk_eng_FUN_2c28_000f, and a
@@ -35,7 +35,7 @@ static bool loader_join_path(char *out, size_t out_len,
     size_t dir_len, name_len, slash;
     if (!game_dir || !name)
         return false;
-    /* Stage 61: the name comes from a DGROUP far pointer
+    /* The name comes from a DGROUP far pointer
      * (corrupt state / crafted data can point it at any
      * string); game files are flat basenames, so a name
      * containing a separator or drive colon -- e.g.
@@ -148,7 +148,7 @@ uint8_t *dk_eng_FUN_2c28_000f(dk_engine_state_t *st, const char *game_dir,
              ((uint32_t)file[2] << 8) | (uint32_t)file[3];
     unpacked = ((uint32_t)file[4] << 24) | ((uint32_t)file[5] << 16) |
                ((uint32_t)file[6] << 8) | (uint32_t)file[7];
-    /* Stage 41: unpacked must hold at least the first 4-byte
+    /* Unpacked must hold at least the first 4-byte
      * offset-table entry; 1..3 made dk_eng_read_u16(decoded)
      * read past the decoded allocation. */
     if (packed == 0 || unpacked < 4 || unpacked > (1u << 20) ||

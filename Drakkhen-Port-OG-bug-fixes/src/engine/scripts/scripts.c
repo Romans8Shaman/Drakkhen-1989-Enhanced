@@ -1,4 +1,4 @@
-/* scripts.c -- the Drakkhen script system (Stage 2b part 2).
+/* scripts.c -- the Drakkhen script system ().
  *
  * Port of the script interpreter and its users (segments 2645, 2435,
  * 1f9d:07c9).  See scripts.h for the API and SCRIPT_FORMAT.md for the
@@ -66,7 +66,7 @@ void dk_eng_scripts_set_game_dir(const char *dir)
     s_scripts_game_dir = dir;
 }
 
-/* Corrupt-REG guard (Stage 2l headless, Stage 52 interactive;
+/* Corrupt-REG guard (headless, interactive;
  * see scripts.h).  The counters run always (two increments per
  * record) and the caps are always enforced: a corrupt script
  * must not hang or overflow the C stack in interactive play
@@ -137,7 +137,7 @@ const uint8_t *dk_eng_scripts_objet_data(size_t *out_len)
     return s_objet_buf;
 }
 
-/* Test-only allocation fault injection (Stage 2m): while the
+/* Test-only allocation fault injection: while the
  * countdown is positive, alloc_slack_buffer fails as if malloc had
  * returned NULL, decrementing it per attempt.  Production code
  * never sets it; it exists so the loader OOM paths (0c6f/0d09 and
@@ -880,7 +880,7 @@ void dk_eng_script_eval(dk_engine_state_t *st, int mode, int advance) {
         case 1: {
             /* Copy (count+1) words inside the script variable
              * array: vars[di..] = vars[si..], count =
-             * (recval>>27)&7.  The Stage 2a recovery wrote this as
+             * (recval>>27)&7.  The recovery wrote this as
              * a BYTE offset; the disassembly proves it is word
              * indexed (di*2/si*2). */
             int count = (int)((recval >> 27) & 7u);
@@ -1029,7 +1029,7 @@ static void script_run_loop(dk_engine_state_t *st, int idx, int hi) {
                 /* The original jumps back to the loop head WITHOUT
                  * advancing: an infinite loop on invalid data.
                  * The guard's record budget bounds it in every
-                 * run (Stage 2l headless, Stage 52 interactive). */
+                 * run (headless, interactive). */
                 continue;
             }
             switch (type) {
@@ -1068,7 +1068,7 @@ static void script_run_loop(dk_engine_state_t *st, int idx, int hi) {
                 uint16_t str_off;
                 uint16_t str_total;
                 const uint8_t *str;
-                /* Stage 52: copy the line out bounded by the
+                /* Copy the line out bounded by the
                  * buffer+slack end.  The dialogue builder reads
                  * up to 39 chars, so a corrupt string starting
                  * in the last slack bytes (nonzero there after
@@ -1301,7 +1301,7 @@ int dk_eng_script_load_vars(dk_engine_state_t *st, const char *game_dir) {
         /* The original reads at most 0xD2 bytes and requires
          * exactly 0xD2 returned (2645:0d09), so a truncated file
          * fails but an oversized one loads its first 210 bytes
-         * (Stage 2h; the port previously required exact size). */
+         * (the port previously required exact size). */
         free(file);
         return 0;
     }
@@ -1346,7 +1346,7 @@ void dk_eng_script_free_vars(dk_engine_state_t *st) {
 /* array.  `group` points at a 10-byte struct { u16 count; farptr     */
 /* indices; farptr values } inside DGROUP (see SCRIPT_FORMAT.md).     */
 /* ------------------------------------------------------------------ */
-/* Stage 41: ACTIV group bounds, fail-closed.  The six groups hold
+/* ACTIV group bounds, fail-closed.  The six groups hold
  * 180 words in total (42+38+36+30+16+18); a group header claiming
  * more, or index/value buffers that would run past DGROUP, is
  * corrupt state -- copy nothing rather than walk out of the
@@ -1417,7 +1417,7 @@ int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
     size_t pos = 0;
     size_t total = 0;
     int i;
-    /* Stage 41: fail-closed.  ACTIV has exactly 6 groups totalling
+    /* Fail-closed.  ACTIV has exactly 6 groups totalling
      * 360 bytes; validate every group header, value buffer and
      * the file length BEFORE copying anything, so a truncated
      * file or corrupt group table leaves the live script state
@@ -1556,7 +1556,7 @@ static uint8_t loot_armour_byte(const dk_engine_state_t *st, int idx) {
 }
 
 /* A catalog item with the original's unchecked indexing, copied
- * out by memcpy (Stage 2x).  `base_off` is the DGROUP offset of
+ * out by memcpy.  `base_off` is the DGROUP offset of
  * the catalog base (0x1F34 for the armour catalog, 0x201E for the
  * weapon catalog); `idx` is a byte value, so the 6 bytes always
  * land inside DGROUP -- but past the 47-entry catalog they are
@@ -1661,7 +1661,7 @@ int dk_eng_script_slot_alive(dk_engine_state_t *st, int slot) {
 /* ------------------------------------------------------------------ */
 void dk_eng_script_sync_in(dk_engine_state_t *st, int group_idx) {
     dk_farptr_t fp;
-    if (group_idx < 0 || group_idx > 5) return; /* Stage 41 */
+    if (group_idx < 0 || group_idx > 5) return; 
     fp =
         packed_farptr(st, DK_GROUP_TABLE_SUB + group_idx * 4);
     uint8_t *group = (uint8_t *)dk_eng_farptr(st, fp);
@@ -1670,7 +1670,7 @@ void dk_eng_script_sync_in(dk_engine_state_t *st, int group_idx) {
 
 void dk_eng_script_sync_out(dk_engine_state_t *st, int group_idx) {
     dk_farptr_t fp;
-    if (group_idx < 0 || group_idx > 5) return; /* Stage 41 */
+    if (group_idx < 0 || group_idx > 5) return; 
     fp =
         packed_farptr(st, DK_GROUP_TABLE_SUB + group_idx * 4);
     uint8_t *group = (uint8_t *)dk_eng_farptr(st, fp);
@@ -1903,7 +1903,7 @@ int dk_eng_script_reward_armour(dk_engine_state_t *st, unsigned param,
 
 /* The framebuffer pixel test is the real getpixel 2d39:000e
  * (frame_buffer_ptr + y*320+x with 16-bit wrap; the renderer's
- * draw target is the port's frame_buffer_ptr).  Stage 2k: this
+ * draw target is the port's frame_buffer_ptr).  This
  * replaced a local read of the platform framebuffer (the previous
  * presented frame), which diverged from the main stopgap copy of
  * this tick when the duplicate was removed. */
@@ -2037,7 +2037,7 @@ void dk_eng_script_action(dk_engine_state_t *st, int action) {
         cur = current_char(st);
         i = cur->unk_3f[2] & 0xF; /* selected magic slot (+0x41) */
         if (i >= 8)
-            break; /* Stage45 corrupt-save guard */
+            break; /* Corrupt-save guard */
         slot = &cur->magic_items[i];
         slot->variant =
             (uint8_t)dk_eng_script_extract(st, 0x5C, 0x30, 0);

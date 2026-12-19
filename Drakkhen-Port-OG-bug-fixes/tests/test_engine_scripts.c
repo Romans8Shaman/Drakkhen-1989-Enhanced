@@ -65,10 +65,10 @@
  *   real files: 0c6f chunk load + header + record walk, 0d09
  *     variable load, 0ec7 block load (total 0x168), 030f against
  *     the real zone-1 entry script, zones 4/5 chunk + entry
- *     scripts (Stage 2m)
+ *     scripts
  *   loader failures: truncated/corrupt/oversized staged files,
  *     NULL/bad arguments, and allocation-failure injection for
- *     0c6f/0d09/the test-buffer installer (Stage 2m)
+ *     0c6f/0d09/the test-buffer installer
  */
 
 #include "scripts.h"
@@ -105,7 +105,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -220,7 +220,7 @@ static void reset_stubs(void) {
     g_stub_key_poll = 0;
 }
 
-/* Test-local 2b27:01ef key/button poll (Stage 2m; the playthrough
+/* Test-local 2b27:01ef key/button poll (the playthrough
  * test uses the same pattern).  Shadows the main_stubs entry.
  * Defaults to 0, exactly like the stub; the 1054 case-11 drive
  * raises it to 0x80 so the spellbook screen's 1a4a:0214 key wait
@@ -1009,7 +1009,7 @@ static void test_eval(dk_engine_state_t *st) {
     dk_eng_script_eval(st, 1, 4);
     check(st->unk_6db8 == 1, "0535 mode2==5 sign-extends si (0 > -2048)");
 
-    /* Stage 2l coverage fill (gcov: these branches were never
+    /* Coverage fill (gcov: these branches were never
      * taken).  Types 1/2/3 are the mode3==1 copy with array2
      * operand resolution; prime array2 in the same program with
      * type-9 assigns, then run the copy record directly. */
@@ -1364,7 +1364,7 @@ static void test_dispatcher(dk_engine_state_t *st) {
     dk_eng_script_run(st, 5, 0);
     check(st->unk_6dac == 5, "dispatcher: run seeks to word 5 first");
 
-    /* Stage 2l: advance==0 defaults (gcov: never taken) for
+    /* Advance==0 defaults (gcov: never taken) for
      * type 2 (default 3) and type 4 (default 2). */
     {
         static const uint16_t prog_clear0[] = { 0x2000, 5, 0, 0x9000,
@@ -1382,7 +1382,7 @@ static void test_dispatcher(dk_engine_state_t *st) {
 }
 
 /* ------------------------------------------------------------------ */
-/* test_guard -- Stage 2l headless corrupt-REG guard.  Before the     */
+/* test_guard --  headless corrupt-REG guard.  Before the     */
 /* guard, the type>9 program hung forever and the self-recursive     */
 /* program segfaulted (scratch harness, timeout 124 / SIGSEGV);      */
 /* with it both abort deterministically through the abort fn.        */
@@ -1470,7 +1470,7 @@ static void test_guard(dk_engine_state_t *st) {
           "guard: valid run works after a returned abort");
     dk_eng_scripts_set_headless_guard(0, NULL, NULL);
 
-    /* Stage 52: interactive (no abort fn armed) corrupt runs
+    /* Interactive (no abort fn armed) corrupt runs
      * unwind instead of hanging / overflowing the C stack.
      * Pre-fix: type>9 and cond-advance-0 timed out, self-
      * recursion stack-overflowed (ASan). */
@@ -1496,7 +1496,7 @@ static void test_guard(dk_engine_state_t *st) {
     check(st->unk_6dac == 3,
           "guard: valid run works after interactive unwind");
 
-    /* Stage 52: dialogue string starting in the last slack byte
+    /* Dialogue string starting in the last slack byte
      * (nonzero after a stack push there) must not read past the
      * allocation; the bounded copy yields the 1-char line.
      * Pre-fix ASan heap-buffer-overflow in copy_bounded. */
@@ -1822,13 +1822,13 @@ static void test_actions(dk_engine_state_t *st, const char *game_dir) {
           "1054 case 10: damages the current character by 0x2A");
 
     /* Case 11: the 0f25 spellbook screen, called directly
-     * (Stage 2m; previously only the parameter extraction was
+     * (previously only the parameter extraction was
      * asserted, on the grounds that 0f25's closing 1a4a:0214 key
      * wait never returns headless).  The wait exits when the
      * 2b27:01ef hardware poll reports a key (bit 0x80), so the
      * test-local poll stub above is raised for this call only.
      * 0f25 loads entry `param` of the real 1.7XT through the
-     * screens game directory (Stage 2m integration recovered
+     * screens game directory (integration recovered
      * the 0114 BE-offset-table seek; param is the entry index).
      * Observable outcome: unk_676a is set to 1 on exit, and the
      * current character is untouched. */
@@ -2016,7 +2016,7 @@ static void test_1631(dk_engine_state_t *st) {
 /* RNG (both rolls are dead -- regression test for the fix in         */
 /* NOTES.md) and passes spell 0 to the builder.                       */
 /* ------------------------------------------------------------------ */
-/* The reward ctx word at ctx-4, accessed via memcpy (Stage 2v):
+/* The reward ctx word at ctx-4, accessed via memcpy:
  * ctx is a byte pointer into a byte buffer, so *(uint16_t *)(ctx-4)
  * is cast-align / strict-aliasing UB even though ctxbuf+4 happens
  * to be even. */
@@ -2244,7 +2244,7 @@ static void test_rewards(dk_engine_state_t *st) {
 static void test_event_tick(dk_engine_state_t *st) {
     static uint16_t vars[TEST_OBJET_WORDS];
     const dk_zone_rect_t *r0;
-    /* Stage 2k: the state-3 pixel test reads the draw target
+    /* The state-3 pixel test reads the draw target
      * (2d39:000e getpixel), not the platform framebuffer. */
     uint8_t *fb = dk_eng_renderer_target();
     uint32_t s;
@@ -2506,7 +2506,7 @@ static void test_building(dk_engine_state_t *st) {
     check(rec->hp_cur == 0,
           "07c9: faction mismatch calls 06f1");
 
-    /* Kinds 5..10 individually (Stage 2m: 6-9 were previously
+    /* Kinds 5..10 individually (6-9 were previously
      * covered only by sharing the 5-10 goto): each takes the
      * 06f1 fallback -- hp zeroed, +0x50 flag and +0x22 state
      * cleared, unk_598e set -- and none installs a building
@@ -2549,7 +2549,7 @@ static void test_building(dk_engine_state_t *st) {
     check(st->monster_anim_counter[3] == 0,
           "07c9 kind 1: per-monster table word at 0x57FA+6 zeroed");
 
-    /* Stage 2p: corrupt-save +0x4E = 255 (party records can reach
+    /* Corrupt-save +0x4E = 255 (party records can reach
      * 07c9 via apply_damage) zeroes the flat-DGROUP word at
      * 0x57FA + 510 = 0x59F8, inside the state image -- the same
      * address the original writes, no out-of-bounds access. */
@@ -2837,7 +2837,7 @@ static void test_groups(dk_engine_state_t *st) {
     check(prog_get(st, 54) == 0x1234,
           "0283: round trip -- sync-in reads the written value back");
 
-    /* Stage 41: ACTIV group/sync bounds fail closed. */
+    /* ACTIV group/sync bounds fail closed. */
     install(st, prog_ret, 1, vars);
     put_u16(g, 0, 0xFFFF);
     dk_eng_script_group_in(st, g);
@@ -3041,7 +3041,7 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
         check(sz == 0x168, "02d7: save_active calls save_blocks once");
     }
 
-    /* Zones 4 and 5 (Stage 2m): the last two 0-based zones,
+    /* Zones 4 and 5: the last two 0-based zones,
      * previously measured only in scratch.  Mirror 1205's script
      * sequence -- load chunk, load vars, sync the group in,
      * reset the entry counter, refresh+run -- and pin the chunk
@@ -3137,7 +3137,7 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
         }
     }
 
-    /* Loader failure paths (Stage 2m): staged corrupt/truncated/
+    /* Loader failure paths: staged corrupt/truncated/
      * oversized copies in a scratch directory (the game
      * directory is never modified), bad arguments, and
      * allocation-failure injection.  Every failure must return
@@ -3323,7 +3323,7 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
 /* main                                                                */
 /* ------------------------------------------------------------------ */
 
-/* Stage 39: recording-stub counters that no check asserts yet.
+/* Recording-stub counters that no check asserts yet.
  * Reading them here keeps Clang 23 -Wunused-but-set-global
  * quiet without deleting recorders a future check may
  * assert on.  No behaviour change. */

@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Invented accessor (Stage 2j): helpers' 2645:0db5 objet.sav
+/* Invented accessor: helpers' 2645:0db5 objet.sav
  * writer reaches scripts' s_objet_buf through this name.  It
  * previously returned NULL unconditionally, so the production
  * save path never wrote objet.sav.  Forward to scripts'

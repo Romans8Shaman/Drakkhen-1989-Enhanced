@@ -24,7 +24,7 @@
 
 /* 2c84:0065 -- Turbo C farfree(farptr): DOS AH=49h, returns
  * 0xFFFF on success, 0 on failure.  Only blobs allocated by
- * 2c84:0008 can be freed: Stage 51 enforces that with the
+ * 2c84:0008 can be freed: enforces that with the
  * registry ownership flag and an offset-0 requirement (the old
  * form freed any registered base, including static buffers,
  * and freed the whole allocation for an interior pointer). */

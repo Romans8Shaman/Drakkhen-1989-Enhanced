@@ -2,7 +2,7 @@
  * harness and tests.  See script_input.h for the design: a FIFO of
  * events tagged with the pump number they become deliverable at,
  * a held-key set, and a synthetic joystick level that can itself
- * be scheduled by pump count (Stage 2s).  Plain C11, no platform
+ * be scheduled by pump count.  Plain C11, no platform
  * types beyond drakkhen/platform.h.
  */
 
@@ -19,7 +19,7 @@ typedef struct {
     int deliver_pump;
 } dk_script_entry_t;
 
-/* One scheduled joystick level (Stage 2s), in scheduling order. */
+/* One scheduled joystick level, in scheduling order. */
 typedef struct {
     int due_pump;
     bool present;
@@ -61,7 +61,7 @@ static void apply_due_joystick(void)
 
 void drak_script_begin_pump(void)
 {
-    /* Stage 52: saturate instead of overflowing after INT_MAX
+    /* Saturate instead of overflowing after INT_MAX
      * pumps; due entries still apply below. */
     if (s_pump < INT_MAX)
         s_pump++;
@@ -82,7 +82,7 @@ bool drak_script_inject_delayed(const drak_event *ev, int pumps)
     dk_script_entry_t *slot;
     if (!ev || s_count >= DK_SCRIPT_QUEUE_LEN)
         return false;
-    /* Stage 52: mirror the joystick scheduler -- a delay that
+    /* Mirror the joystick scheduler -- a delay that
      * would overflow the pump counter is refused, not UB. */
     if (pumps > 0 && pumps > INT_MAX - s_pump)
         return false;

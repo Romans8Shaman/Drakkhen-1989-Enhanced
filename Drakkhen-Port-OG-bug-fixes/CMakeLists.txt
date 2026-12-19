@@ -40,7 +40,7 @@ option(DRAKKHEN_BUILD_TESTS "Build the BPE decoder test" ON)
 # then, do not drop -Werror tree-wide.  INTEGRATION-2 enabled it
 # 2026-11-28 after the dead recording-stub cleanup reached 0 warnings.
 if(MSVC)
-  # MSVC is still untested (Stage 2u portability audit); these
+  # MSVC is still untested (portability audit); these
   # options remove the known-by-inspection blockers without
   # changing code generation:
   #   /utf-8  sources are UTF-8 (em dashes in comments) with no
@@ -49,7 +49,7 @@ if(MSVC)
   #   /wd4244 /wd4267  narrowing conversions: the port truncates
   #           to u8/u16/i16 deliberately and pervasively (16-bit
   #           original); GCC -Wconversion inventories 42 distinct sites
-  #           (22 production; Stage 29 recount, Stage 30C),
+  #           (22 production; recount),
   #           all of that shape.  Revisit if an MSVC build shows
   #           a site that is not a deliberate truncation.
   #   /wd4456-/wd4459  shadowing: a handful of test-local
@@ -69,25 +69,25 @@ if(MSVC)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS
                           _CRT_NONSTDC_NO_WARNINGS)
 else()
-  # Stage 54: only GNU/Clang-family compilers understand these
+  # Only GNU/Clang-family compilers understand these
   # spellings; other non-MSVC compilers (Intel, PGI, TinyCC)
   # rejected the build outright.  They now build flag-free.
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Werror)
   endif()
   if(MINGW)
-    # Stage 50: %zu and friends (28 sites) need MinGW's ANSI
+    # %zu and friends (28 sites) need MinGW's ANSI
     # stdio; msvcrt printf does not support them and
     # -Werror=format rejects them at compile time.
     add_compile_definitions(__USE_MINGW_ANSI_STDIO=1)
   endif()
-  # Stage 2v cast-align audit: all 38 Stage 2u sites (plus the
+  # Cast-align audit: all 38 sites (plus the
   # hidden void*-source sites) were rewritten to memcpy accessors,
   # aligned locals, typed overlays or byte-pointer APIs.  A
   # syntax-only sweep of all 100 SDL-build translation units --
   # including vendored Nuked-OPL3 -- is clean under
   # -Wcast-align=strict, so keep it that way on GNU/MinGW.
-  # Stage 3: Clang 18 rejects -Wcast-align=strict (unknown warning
+  # Clang 18 rejects -Wcast-align=strict (unknown warning
   # option; Clang's flag is plain -Wcast-align with no =strict
   # spelling), so Clang gets -Wcast-align instead.
   # MSVC has no equivalent flag and stays on /W4 above.
@@ -97,7 +97,7 @@ else()
     else()
       add_compile_options(-Wcast-align)
     endif()
-    # Stage 2w aliasing audit: the tree is clean under
+    # Aliasing audit: the tree is clean under
     # -Wstrict-aliasing=1 (the only same-function incompatible
     # non-char overlap, effect-slot vs mover, became a union;
     # remaining packed overlays are documented/bounded in
@@ -114,7 +114,7 @@ endif()
 # ---- default data directories (the harness/test fall back to these) ----
 # Defaults assume the repo sits next to the game files:
 #   ../Drakkhen/game/   the user's original game files
-#   ../unpacked/        Stage 1 reference outputs
+#../unpacked/         reference outputs
 # Override with -DDRAKKHEN_GAME_DIR=... -DDRAKKHEN_UNPACKED_DIR=...
 set(DRAKKHEN_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Drakkhen/game"
     CACHE PATH "Directory holding the original Drakkhen game files")
@@ -123,7 +123,7 @@ set(DRAKKHEN_UNPACKED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../unpacked"
 
 # Reference save fixture: stored base64-encoded in the repo
 # (tests/data/PERSO.SAV.b64) so no binary save is committed
-# (Stage 39: unified on all branches; main previously shipped
+# (unified on all branches; main previously shipped
 # the .b64 without this decode step, so its structs/creator/
 # engine_main/engine_playthrough/headless_cli_load_save tests
 # failed on a fresh checkout, and enhanced/qol tracked the raw
@@ -156,13 +156,13 @@ if(DRAKKHEN_BUILD_TESTS)
   endif()
 endif()
 
-# Stage 54/56: default paths are embedded via a generated
-# header, not compile definitions.  Stage 54 escaped backslash
+# Default paths are embedded via a generated
+# header, not compile definitions.  Escaped backslash
 # and quote for -D string literals, but a semicolon in a path
 # (legal on POSIX and Windows, e.g. a game/build directory
 # named "a;b") still split the definition into two shell
 # words and broke the build with an unterminated-quote error
-# (proven Stage 56: -DDRAKKHEN_GAME_DIR='/tmp/a\;b/game').
+# (proven -DDRAKKHEN_GAME_DIR='/tmp/a\;b/game').
 # A header carries any path CMake itself can hold; backslash,
 # quote and newline are C-escaped here.
 foreach(_dk_var DRAKKHEN_GAME_DIR DRAKKHEN_UNPACKED_DIR
@@ -274,7 +274,7 @@ add_library(drakkhen_core STATIC
 target_include_directories(drakkhen_core
   PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
-# Stage 50: CommandLineToArgvW (UTF-8 argv) lives in shell32;
+# CommandLineToArgvW (UTF-8 argv) lives in shell32;
 # MinGW does not link it by default.
 if(WIN32)
   target_link_libraries(drakkhen_core PUBLIC shell32)
@@ -284,7 +284,7 @@ if(NOT DRAKKHEN_USE_STUB)
   if(TARGET SDL2::SDL2)
     target_link_libraries(drakkhen_core PUBLIC SDL2::SDL2)
   elseif(SDL2_LIBRARIES)
-    # Stage 54: older SDL2 config packages export variables
+    # Older SDL2 config packages export variables
     # only (no SDL2::SDL2 target); discovery reported SDL2
     # found but nothing was linked, failing the build.
     if(SDL2_INCLUDE_DIRS)
@@ -346,7 +346,7 @@ if(DRAKKHEN_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/src/engine")
   add_test(NAME engine_state
     COMMAND test_engine_state "${DRAKKHEN_UNPACKED_DIR}/DRAKM.01.bin")
-  # Platform input/window behaviour (Stage 2p): scripted input in
+  # Platform input/window behaviour: scripted input in
   # both builds; real SDL event injection (dummy drivers) in the
   # SDL2 build.
   add_executable(test_platform_input tests/test_platform_input.c)
@@ -358,13 +358,13 @@ if(DRAKKHEN_BUILD_TESTS)
   add_test(NAME platform_input COMMAND test_platform_input)
 endif()
 
-# ---- character creator (Stage 2b part 1) ----
+# ---- character creator () ----
 # Must come after drakkhen_core and enable_testing(): src/creator
 # defines the drakkhen_creator library, the creator executable, and
 # the test_creator CTest target.
 add_subdirectory(src/creator)
 
-# ---- sound (Stage 2b part 2) ----
+# ---- sound () ----
 # Defines the drakkhen_sound library (IFGM + PC-speaker sequencers,
 # sound engine, Nuked-OPL3 core) and the test_sound CTest target.
 # The link line is REQUIRED: the platform layer (platform_sdl2.c /
@@ -374,7 +374,7 @@ add_subdirectory(src/creator)
 add_subdirectory(src/sound)
 target_link_libraries(drakkhen_core PUBLIC drakkhen_sound)
 
-# ---- engine subsystems (Stage 2b part 2) ----
+# ---- engine subsystems () ----
 # Each defines drakkhen_engine_<subsystem> and a test_engine_<subsystem>
 # CTest target. Wired at integration (2026-11-28); the subsystem
 # CMakeLists link each test against all seven engine libraries so the
@@ -413,7 +413,7 @@ endforeach()
 # with the rest.  This archive IS linked into the production
 # executable as well as the subsystem tests; entries shadowed by a
 # real definition serve the tests, unshadowed entries are what
-# production runs (Stage 2j coverage audit).
+# production runs (coverage audit).
 add_library(drakkhen_engine_main_stubs STATIC
   src/engine/main_stubs/dk_eng_FUN_1055_00fe.c
   src/engine/main_stubs/dk_eng_FUN_1055_015c.c
@@ -478,6 +478,6 @@ target_include_directories(drakkhen_engine_main_stubs PRIVATE
 )
 target_link_libraries(drakkhen_engine_main_stubs PUBLIC drakkhen_core)
 
-# Stage 31: mechanics smart script (mathematical model + solver +
+# Mechanics smart script (mathematical model + solver +
 # differential probe against the real engine functions).
 add_subdirectory(tools/mechanics)

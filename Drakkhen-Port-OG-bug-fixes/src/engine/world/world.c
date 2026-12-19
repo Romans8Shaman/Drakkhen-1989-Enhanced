@@ -376,7 +376,7 @@ void dk_eng_set_shape_data_ex(uint8_t *base, size_t base_len,
     g_shape_base_len = base ? base_len : 0;
     g_shape_offsets_count = offsets ? offsets_count : 0;
 }
-/* Stage 49: the legacy dk_eng_set_shape_data(base, offsets)
+/* The legacy dk_eng_set_shape_data(base, offsets)
  * wrapper assumed a fake 64 KiB base / 32768 offsets; it is
  * gone -- every caller supplies the real lengths via _ex
  * (NULL, 0, NULL, 0 clears). */
@@ -669,7 +669,7 @@ unsigned int dk_eng_FUN_2d3d_01bc(int item, int frame, const uint8_t *blob,
 
     if (!blob || !out || out_len < 8 || frame < 0 || frame > 14)
         return 0;
-    /* Stage 49: cast before +1 (item == INT_MAX overflowed int)
+    /* Cast before +1 (item == INT_MAX overflowed int)
      * and compare the entry in 64 bits (entry near 2^32 wrapped
      * entry - 2 + 4 back inside the blob and the header read
      * segfaulted; the creator decoder already had both). */
@@ -728,7 +728,7 @@ unsigned int dk_eng_FUN_2d3d_01bc(int item, int frame, const uint8_t *blob,
     }
 
     out[7] = (uint8_t)rows_drawn;
-    /* Stage 2c fix (2026-11-28): the original returns the next out
+    /* Fix (2026-11-28): the original returns the next out
      * position as a far pointer in DX:AX (2d3d:01bc's caller 040b
      * advances its decode pointer by it). The port used to return
      * w & 0xF (the low nibble of the write offset) — the Ghidra
@@ -913,7 +913,7 @@ void dk_eng_FUN_29f7_02a4(dk_engine_state_t *st, const uint8_t *src,
     int i;
 
     count = src[1];
-    /* Stage 10 (G2): dst holds 32 points/flags, but count is a
+    /*  (G2): dst holds 32 points/flags, but count is a
      * byte from the shape data (0..255); a corrupt EXTE_VGA
      * file can carry a larger count and write past the 200-byte
      * view struct. Same 32-cap as the F3 siblings (01f0 etc.);
@@ -953,7 +953,7 @@ void dk_eng_FUN_29f7_032e(dk_engine_state_t *st, dk_view_struct_t *view)
 {
     dk_view_buffers_t b = dk_eng_view_buffers();
     int count = point_count(st);
-    /* Stage 9 (mirrors 01f0): corrupt save globals can set a
+    /*  (mirrors 01f0): corrupt save globals can set a
      * larger count; legit counts never exceed 32. */
     if (count > 32) count = 32;
     int kept = 0;
@@ -980,18 +980,18 @@ void dk_eng_FUN_29f7_032e(dk_engine_state_t *st, dk_view_struct_t *view)
  *   out.y = ((uint16)(scale * 10) >> 8) + 0x43
  * Sets point_count = clipped_count.  The original also appends a
  * copy of the first projected point after the last (the
- * closing-point movsw pair; restored in the Stage 8 verification
- * fix after Stage 8 wrongly deleted it as dead code -- the
+ * closing-point movsw pair; restored in the verification
+ * fix after wrongly deleted it as dead code -- the
  * engine_world tests check buf_a[count*2] == buf_a[0]).
  * (The original is a do-while/LOOP over the clipped count; with
  * count 0 it would run 65536 times.  The only caller, 0448,
- * guards count != 0; the port uses a counted loop -- see
+ * guards count!= 0; the port uses a counted loop -- see
  * NOTES.md.) */
 void dk_eng_FUN_29f7_03f5(dk_engine_state_t *st)
 {
     dk_view_buffers_t b = dk_eng_view_buffers();
     int count = clipped_count(st);
-    /* Stage 9 (mirrors 01f0): corrupt save globals can set a
+    /*  (mirrors 01f0): corrupt save globals can set a
      * larger count; legit counts never exceed 32. */
     if (count > 32) count = 32;
     /* The centre-x addend: the u16 at DS:0x02DA, inside
@@ -1013,10 +1013,10 @@ void dk_eng_FUN_29f7_03f5(dk_engine_state_t *st)
     }
     /* Append a copy of the first projected point after the last
      * (the original's movsw pair; same shape as 01f0 above).
-     * Stage 8 deleted this write as dead code, but it is
+     * Deleted this write as dead code, but it is
      * observable: the engine_world tests check buf_a[count*2]
      * == buf_a[0], and the closing edge is the original's
-     * behaviour.  Restored in the Stage 8 verification fix. */
+     * behaviour.  Restored in the verification fix. */
     if (count > 0) {
         b.buf_a[count * 2] = b.buf_a[0];
         b.buf_a[count * 2 + 1] = b.buf_a[1];
@@ -1034,7 +1034,7 @@ void dk_eng_FUN_29f7_03f5(dk_engine_state_t *st)
  * (Same 0-count note as 03f5; the callers do not guard it --
  * see NOTES.md.)
  *
- * Stage 2f fix: the dividend is the 32-bit (x << 8), NOT a
+ * Fix: the dividend is the 32-bit (x << 8), NOT a
  * 16-bit byte-swap of x.  Disassembly: cwd sign-extends x into
  * DX:AX, then dl = ah, ah = al, al = 0, which builds DX:AX =
  * x << 8 before idiv d.  The two agree only for -128 <= x <
@@ -1042,12 +1042,12 @@ void dk_eng_FUN_29f7_03f5(dk_engine_state_t *st)
  * points routinely exceed that, so the old form flipped the
  * sign/magnitude of projected x and smeared the 00aa/0168
  * ground polygons across the view.  See renderer NOTES
- * Stage 2f ground. */
+ * Ground. */
 void dk_eng_FUN_29f7_0580(dk_engine_state_t *st)
 {
     dk_view_buffers_t b = dk_eng_view_buffers();
     int count = clipped_count(st);
-    /* Stage 9 (mirrors 01f0): corrupt save globals can set a
+    /*  (mirrors 01f0): corrupt save globals can set a
      * larger count; legit counts never exceed 32. */
     if (count > 32) count = 32;
     /* The centre-x addend: the u16 at DS:0x02DA, inside
@@ -1071,9 +1071,9 @@ void dk_eng_FUN_29f7_0580(dk_engine_state_t *st)
     }
     /* Append a copy of the first projected point after the last
      * (the original's movsw pair; same shape as 03f5/01f0).
-     * Stage 8 deleted this write as dead code, but it is
+     * Deleted this write as dead code, but it is
      * observable: the engine_world tests check buf_a[count*2]
-     * == buf_a[0].  Restored in the Stage 8 verification fix. */
+     * == buf_a[0].  Restored in the verification fix. */
     if (count > 0) {
         b.buf_a[count * 2] = b.buf_a[0];
         b.buf_a[count * 2 + 1] = b.buf_a[1];
@@ -1095,7 +1095,7 @@ void dk_eng_FUN_29f7_05d5(dk_engine_state_t *st)
             continue;
         off = dk_load_u16(g_shape_offsets + 2*i);
         if (off >= g_shape_base_len)
-            continue; /* Stage45 corrupt EXTE guard */
+            continue; /* Corrupt EXTE guard */
         g_shape_base[off] = (uint8_t)(g_shape_base[off] + 1);
     }
 }
@@ -1121,7 +1121,7 @@ void dk_eng_FUN_29f7_05fc(dk_engine_state_t *st, int shape_id)
         shape = g_shape_base + off;
         count = shape[1];
         if (count > 63 || off + 2 + (size_t)count * 2 > g_shape_base_len)
-            return; /* Stage45: buf_a holds 63 points + closing copy */
+            return; /* Buf_a holds 63 points + closing copy */
     }
     st->save_globals.unk_e4[5] = shape[0];
     set_point_count(st, (uint16_t)count);
@@ -1142,7 +1142,7 @@ void dk_eng_FUN_29f7_06fb(dk_engine_state_t *st)
 {
     dk_view_buffers_t b = dk_eng_view_buffers();
     int count = point_count(st);
-    /* Stage 9 (mirrors 01f0): corrupt save globals can set a
+    /*  (mirrors 01f0): corrupt save globals can set a
      * larger count; legit counts never exceed 32. */
     if (count > 32) count = 32;
     int16_t x0, y0;
@@ -1363,7 +1363,7 @@ void dk_eng_FUN_1e21_001a(dk_engine_state_t *st, int count, int fade)
     dk_eng_FUN_2b66_015f(pal, 0, count);
     dk_copy_visible_page();
     for (i = 0; i < 0x40; i++) {
-        /* Stage 2q: passive pump so an F9 press during the
+        /* Passive pump so an F9 press during the
          * fade is seen (the original ISR updated the scancode
          * asynchronously); passive keeps headless pump
          * schedules unchanged. */
@@ -1388,7 +1388,7 @@ void dk_eng_FUN_1e21_00ca(dk_engine_state_t *st, int count, int fade)
     dk_eng_FUN_2998_0316(st->unk_54f2, pal, 0, count, fade, 0x40, 0x40);
     dk_eng_FUN_2b66_015f(pal, 0, count);
     for (i = 0; i < 0x40; i++) {
-        /* Stage 2q: passive pump so an F9 press during the
+        /* Passive pump so an F9 press during the
          * fade is seen (the original ISR updated the scancode
          * asynchronously); passive keeps headless pump
          * schedules unchanged. */
@@ -1476,7 +1476,7 @@ void dk_eng_FUN_1564_000c(dk_engine_state_t *st)
 /* 1564:0087 -- FUN_1564_0087.  Returns a pointer to the word
  * after the first zero u16 in the per-faction flag table for
  * `slot` (npc_record_ptrs[slot] + 6), or NULL when the entry
- * does not resolve.  Stage 2v: zone NPC tables live in the
+ * does not resolve.  Zone NPC tables live in the
  * registered NPC-chunk blob installed by 13ad:1205, not DGROUP,
  * so resolve through the blob registry (dk_eng_resolve_farptr,
  * as 1564:0f5e/0af3 already do for the same block).  The old
@@ -1484,7 +1484,7 @@ void dk_eng_FUN_1564_000c(dk_engine_state_t *st)
  * 00b8 always read (0, 0) and 00fc never wrote in a zone: the
  * 1564:085a spawn-rect marker (the interior bottom box) never
  * drew, and every other descriptor consumer saw zeroes.  The
- * terminator walk is bounded by the resolved length (Stage 51:
+ * terminator walk is bounded by the resolved length (
  * for every segment kind, VGA included -- the old form left a
  * VGA table's walk unbounded over the draw target). */
 static uint8_t *npc_desc_base(dk_engine_state_t *st, int slot,
@@ -1531,7 +1531,7 @@ void dk_eng_FUN_1564_00b8(dk_engine_state_t *st, int faction, int idx,
     size_t remaining = 0;
     const uint8_t *base = npc_desc_base(st, faction, &remaining);
 
-    /* Stage 51: an out-of-table idx reads as the NULL table. */
+    /* An out-of-table idx reads as the NULL table. */
     if (!base || idx < 0 || (size_t)idx * 2 + 2 > remaining) {
         *out1 = 0;
         *out2 = 0;
@@ -1551,7 +1551,7 @@ void dk_eng_FUN_1564_00fc(dk_engine_state_t *st, int faction, int idx,
     uint8_t *base = npc_desc_base(st, faction, &remaining);
 
     if (!base || idx < 0 || (size_t)idx * 2 + 2 > remaining)
-        return; /* Stage 51 */
+        return; 
     base[idx * 2] = b;
     if (v != (int)st->npc_record_count)
         base[idx * 2 + 1] = (uint8_t)v;
@@ -2425,7 +2425,7 @@ void dk_eng_FUN_22db_0d8a(dk_engine_state_t *st)
  * bare ret): presents the frame via 2b66:00e6.  This is the
  * 0d1e interior loop's only present, after 10f5 has drawn the
  * deployed sprites; it was a no-op main_stubs entry until
- * Stage 2e, which is why the party sprites never reached the
+ * Which is why the party sprites never reached the
  * display in real flow.  World owns segment 22db, so the real
  * definition lives here and shadows the stub archive entry. */
 void dk_eng_FUN_22db_14e9(dk_engine_state_t *st)
@@ -2694,7 +2694,7 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
         blob = dk_eng_renderer_register_blob(chunk1, chunk1_len);
     while (countdown > 0x100) {
         int sc;
-        /* Stage 2p: the original's keyboard ISR fed last_scancode
+        /* The original's keyboard ISR fed last_scancode
          * during the countdown (that is how the code word was
          * typed); the port must pump or no key ever arrives. */
         dk_input_pump(st);
@@ -2712,7 +2712,7 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
          * port's screen page), not the platform framebuffer:
          * the scaled display list below draws into the draw
          * buffer, so restoring any other buffer lets the
-         * large-scale frames accumulate (Stage 2d). */
+         * large-scale frames accumulate. */
         if (heap)
             dk_eng_FUN_2cec_0008_len(dk_eng_renderer_draw_buffer(),
                                      65536, heap, 64000);
@@ -2756,7 +2756,7 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
         }
     }
     /* Wait for input: unk_3544 (read once), a scancode, a
-     * direction bit, or button 2.  Stage 2p: pump inside the
+     * direction bit, or button 2.  Pump inside the
      * wait -- without it this loop could never observe input
      * (the ISR that updated these fields in the original does
      * not exist in the port), so letting the intro finish
@@ -2846,7 +2846,7 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
         dk_eng_FUN_2ca0_0190(0, 0x32, shift + y, st->frame_buffer_ptr,
                              blob2);
         dk_eng_FUN_2b66_00e6();
-        /* Stage 2q: passive pump (see main.h).  The scroll
+        /* Passive pump (see main.h).  The scroll
          * loops previously never pumped, so a key/click/stick
          * press during the ~86 presents was only seen at the
          * 0c21 wait -- and a press+release was lost entirely.
@@ -2871,7 +2871,7 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
             for (j = 0; j < 5; j++) {
                 int a, b;
 
-                dk_input_pump_passive(st); /* Stage 2q, above */
+                dk_input_pump_passive(st); /* Above */
                 (void)dk_lcg_rand();
                 if (st->pointer_state.last_scancode != 0 ||
                     st->pointer_state.dir_bits != 0 ||
@@ -2895,7 +2895,7 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
                     dk_eng_FUN_13ad_1137();
             }
         }
-        dk_input_pump_passive(st); /* Stage 2q, above */
+        dk_input_pump_passive(st); /* Above */
         if (heap)
             dk_eng_FUN_2cec_0008_len(dk_eng_renderer_draw_buffer(),
                                      65536, heap, 64000);

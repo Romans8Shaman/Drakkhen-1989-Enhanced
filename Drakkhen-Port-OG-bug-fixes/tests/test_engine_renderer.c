@@ -285,7 +285,7 @@ static dk_farptr_t make_sprite_blob(int mode, int width_blocks,
  * [0] = opcode, [4..5] = x offset, [6..7] = y offset). */
 static dk_farptr_t make_dl_blob(int color, int rx, int ry)
 {
-    /* Real 2d99 format (Stage 2d): farptr[3] at +0x0C points to
+    /* Real 2d99 format: farptr[3] at +0x0C points to
      * the opcode-3 sub-table at 0x40; sub-entry 0 at 0x48 is
      * [colour, count=2, points (0,0),(10,0)]; entry table farptr
      * at +0x18 -> 0x20, table[0] is the u16 offset 8 (entry at
@@ -531,7 +531,7 @@ static void test_blitter(void)
     CHECK(pix(18, 20) == 0, "blitter: opaque writes 0");
     CHECK(pix(10, 20) == 7, "blitter: opaque writes 7");
 
-    /* Stage 49: a cross-blob table entry near -2^31 (and one
+    /* A cross-blob table entry near -2^31 (and one
      * near 2^32) is rejected without forming a wild pointer or
      * drawing anything. */
     reset_all();
@@ -618,7 +618,7 @@ static void test_copies(void)
     dk_farptr_t src_fp, dst_fp;
     int i;
     reset_all();
-    /* Stage 60: lengthless copies fail closed on unknown
+    /* Lengthless copies fail closed on unknown
      * buffers, so register the real lengths first. */
     src_fp = dk_eng_renderer_register_blob(src, sizeof(src));
     dst_fp = dk_eng_renderer_register_blob(dst, sizeof(dst));
@@ -717,7 +717,7 @@ static void test_display_lists_and_polygons(void)
     CHECK(pix(30, 5) == 0, "polygon: above the triangle");
     CHECK(pix(30, 39) == 6, "polygon: near the tip");
 
-    /* Stage 2f fill edge rules, from the DOSBox load state:
+    /* Fill edge rules, from the DOSBox load state:
      * the 0168 quad's top-edge row is NOT filled, and a
      * triangle's bottom-edge row IS filled end to end. */
     reset_all();
@@ -736,7 +736,7 @@ static void test_display_lists_and_polygons(void)
               "polygon: triangle bottom-edge row filled");
     }
 
-    /* Stage 2w: stale edge-table rows fill (speech5 hover
+    /* Stale edge-table rows fill (speech5 hover
      * bar).  Prime table 0 with x=200 for y60..90 (reversed
      * rectangle: right edge lands in table 0), clear the
      * framebuffer only, then fill shape 8's projected polygon
@@ -760,7 +760,7 @@ static void test_display_lists_and_polygons(void)
               "(got %d %d)", pix(70, 72), pix(70, 75));
     }
 
-    /* Stage 2x: edge table B aliases the inactive clip point
+    /* Edge table B aliases the inactive clip point
      * buffer, and the fill span is unclipped.  Prime word 72
      * of point buffer 0 with x=30 (a one-clip rectangle: B is
      * buffer 0, its right edge lands in table B), then prime
@@ -796,7 +796,7 @@ static void test_display_lists_and_polygons(void)
               pix(40, 72), pix(200, 72));
     }
 
-    /* Stage 2f: 00aa/0082 fill colour is shape[0] XOR shade.
+    /* 00aa/0082 fill colour is shape[0] XOR shade.
      * Shape [5, 3, (25,25),(50,25),(50,50)], shade byte
      * DGROUP 0x382 = 6 (origin_y 0), neg_sin 16384 / cos 0,
      * party (200,0) vs origin (0,0), centre_x 192: projected
@@ -944,14 +944,14 @@ static void test_video_and_present(void)
         FB()[i] = (uint8_t)(i & 0xFF);
     dk_eng_FUN_2b66_00e6();
     CHECK(memcmp(VIS(), FB(), 64000) == 0, "00e6: copies draw to visible");
-    /* Stage 2e: the visible page is the screen in the original,
+    /* The visible page is the screen in the original,
      * so 00e6 must also present to the platform framebuffer. */
     CHECK(memcmp(drak_framebuffer(), FB(), 64000) == 0,
           "00e6: presents draw to framebuffer");
 
     /* Palette install: 6-bit DAC values scale by bit
-     * replication (Stage 2h, DOSBox DAC expansion), read back
-     * through the platform getter.  A start != 0 install reads
+     * replication (DOSBox DAC expansion), read back
+     * through the platform getter.  A start!= 0 install reads
      * sequentially from buf[0], not buf[start*3] (the 0007/015c
      * sky install at DAC 128). */
     reset_all();
@@ -1000,7 +1000,7 @@ static void test_video_and_present(void)
     dk_wait_retrace();
     CHECK(1, "overlay/retrace: no crash");
 
-    /* Retrace deadline grid (Stage 2l): mode 13h period, work
+    /* Retrace deadline grid: mode 13h period, work
      * absorbed, stale/far-future deadlines resync.  Pure
      * arithmetic -- no wall-clock assertion (sleep granularity
      * varies by host; the grid compensates overshoot). */
@@ -1204,7 +1204,7 @@ static void test_1564_sprites(void)
     /* Slots 6,7 have no 0x80 bit, so 085a skips them: nothing
      * drawn at their (zero) rect's x=0x40 line. */
     CHECK(pix(0x40, 0x80) == 0, "085a: 00b8 called for slots 5..7");
-    /* Stage 2v: with nonzero y-words (the real spawn rects, e.g.
+    /* With nonzero y-words (the real spawn rects, e.g.
      * rect 6 y0=124) the box still draws -- the original reads
      * x0/x1 as u16 words, it does not OR the y-words into the
      * high half. That misreading hid the interior bottom box. */
@@ -1392,7 +1392,7 @@ static void test_0f5e(const char *game_dir)
     g_st.ui_char_flag = 0;
     g_st.npc_record_ptrs[0] = blk_fp;
     g_st.unk_60e4 = 0xFF; /* force the chunk load attempt */
-    /* Stage 2n: presentation is backup-only -- the draw buffer
+    /* Presentation is backup-only -- the draw buffer
      * must not change (11dc:07ac presents the backup later). */
     memset(FB(), 0xEE, 64000);
     dk_eng_FUN_1564_0f5e(&g_st, game_dir);
@@ -1447,7 +1447,7 @@ static void test_0f5e(const char *game_dir)
     CHECK(dk_eng_read_u16(g_st.unk_59f8 + 2) == 0x7F,
           "0f5e: special sprite mode stored");
 
-    /* Stage 41: ui_char_flag >= 32 ignored. */
+    /* Ui_char_flag >= 32 ignored. */
     g_st.ui_char_flag = 32;
     g_st.zone_id = 9;
     g_st.unk_6d7a = 7;
@@ -1455,7 +1455,7 @@ static void test_0f5e(const char *game_dir)
     CHECK(g_st.zone_id == 9 && g_st.unk_6d7a == 0,
           "0f5e: ui_char_flag 32 ignored, no NPC block read");
 
-    /* Stage 41: truncated NPC blob (registered length 6). */
+    /* Truncated NPC blob (registered length 6). */
     blk = (uint8_t *)calloc(1, 64);
     dk_eng_write_u16(blk + 2, 0);
     dk_eng_write_u16(blk + 4, 0x0102);
@@ -1761,7 +1761,7 @@ static void test_1f9d_sprites(void)
     dk_eng_write_u16((uint8_t *)rec + 0x1E, 0);
     /* 020e's 01c0 scale is DGROUP 0x53E6, pre-pushed before the
      * 000b call and left on the stack as the 6th argument
-     * (Stage 2g, from disassembly).  Identity scale 256: the
+     * (from disassembly).  Identity scale 256: the
      * g_dl record offset (5,7) and points (0,0)-(10,0) map to
      * base (100+0x40, 50+3) = (164,53) plus (5,7)..(15,7), i.e.
      * the segment (169,60)..(179,60); the base stays untouched. */
@@ -1898,7 +1898,7 @@ static void test_particles(void)
 
 static int g_font_installed = 0;
 
-/* Stage 2e: the 614-byte font blob test_font registers
+/* The 614-byte font blob test_font registers
  * so 2e33:00df can install it; its mode argument is the text
  * colour (CS:0xAD immediate patch), so tests set colour through
  * 00df, not 0124 (which sets width adds). */
@@ -1925,9 +1925,9 @@ static void test_misc(void)
         CHECK(a.segment != 0 && a.segment == b.segment &&
                   dk_eng_renderer_blob_count() == before + 1,
               "blob registry: same base dedupes");
-        /* Stage 30C: re-registering the same base at a shorter
+        /* Re-registering the same base at a shorter
          * length takes that length exactly (no stale max), so
-         * a reused address cannot over-read (Stage 29 ABA). */
+         * a reused address cannot over-read (ABA). */
         b = dk_eng_renderer_register_blob(buf, 16);
         CHECK(b.segment == a.segment &&
                   dk_eng_renderer_blob_remaining(b) == 16 &&
@@ -2044,7 +2044,7 @@ static void test_scene(void)
     pattern = g_spr5;
 
     /* 039e: the guard (0312 == 1 and y >= unk_697e -- AX holds
-     * y, BP holds x; Stage 2g disassembly), then the blit.
+     * y, BP holds x; disassembly), then the blit.
      * Row <= 14 reads the 040b blob for zone `flag` from
      * the out table (view-block +0x750); row > 14 reads the 4fd6
      * chunk (st->unk_4fd6) with mode = flag. */
@@ -2100,9 +2100,9 @@ static void test_scene(void)
     g_st.unk_4fd4 = g_dl.segment;
     dk_eng_FUN_2d2d_00c2(3);
     dk_eng_FUN_29f7_0531(&g_st);
-    /* Scaled interpreter (Stage 2d): scale = (80-0x43)*8 = 104;
+    /* Scaled interpreter: scale = (80-0x43)*8 = 104;
      * record offset (5,7), points (0,0)-(10,0) map to
-     * base + ((5*104)>>8, (7*104)>>8) = (102,82) ..
+     * base + ((5*104)>>8, (7*104)>>8) = (102,82)..
      * ((15*104)>>8, 2) = (106,82). */
     CHECK(pix(104, 82) == 3, "0531: display list plotted the point");
     reset_all();
@@ -2248,7 +2248,7 @@ static void test_font(const char *game_dir)
           "font: 0137 width is glyph width + 1");
     CHECK(dk_eng_FUN_2e33_0137("HELLO") > 10,
           "font: 0137 width of HELLO is sane");
-    /* Stage 2e: register a copy of the 614 font bytes so 00df
+    /* Register a copy of the 614 font bytes so 00df
      * installs it; the 00df mode is the text colour (CS:0xAD). */
     {
         uint8_t *buf = (uint8_t *)malloc(DK_FONT_SIZE);
@@ -2439,7 +2439,7 @@ static void test_117e_11ec(const char *game_dir)
 }
 
 /* ------------------------------------------------------------------ */
-/* Stage 2n: combat/renderer narrow branches                          */
+/* Combat/renderer narrow branches                          */
 /* ------------------------------------------------------------------ */
 
 static void test_stage2n_branches(const char *game_dir)
@@ -2835,7 +2835,7 @@ static void test_stage2n_branches(const char *game_dir)
 /* ------------------------------------------------------------------ */
 
 
-/* Stage 39: recording-stub counters that no check asserts yet.
+/* Recording-stub counters that no check asserts yet.
  * Reading them here keeps Clang 23 -Wunused-but-set-global
  * quiet without deleting recorders a future check may
  * assert on.  No behaviour change. */
@@ -2861,7 +2861,7 @@ static void dk_test_touch_unasserted_recorders(void)
 }
 
 
-/* Stage 51: length-bounded resolve/target/blob ownership. */
+/* Length-bounded resolve/target/blob ownership. */
 static void test_stage51_bounds(void)
 {
     uint8_t *small;
@@ -2961,7 +2961,7 @@ static void test_stage51_bounds(void)
     release_owned_blobs();
 }
 
-/* Stage 54: oversized clip rect / extreme coordinates. */
+/* Oversized clip rect / extreme coordinates. */
 static void test_stage54_bounds(void)
 {
     static const uint8_t pal[3] = { 63, 0, 0 };
@@ -2998,7 +2998,7 @@ static void test_stage54_bounds(void)
     reset_all();
 }
 
-/* Stage 60: blob ABA generation + unknown host buffers fail closed. */
+/* Blob ABA generation + unknown host buffers fail closed. */
 static void test_stage60_blob_generation(void)
 {
     static uint8_t buf_a[64];
@@ -3056,7 +3056,7 @@ static void test_stage60_blob_generation(void)
           "60: draw buffer target length still 65536");
 }
 
-/* Stage 61: extreme counts/coordinates in the row copy,
+/* Extreme counts/coordinates in the row copy,
  * add-rect, sparkle and lightning effects must return
  * promptly (pre-fix: multi-second hangs / signed overflow),
  * (Loader-name traversal is covered in the playthrough

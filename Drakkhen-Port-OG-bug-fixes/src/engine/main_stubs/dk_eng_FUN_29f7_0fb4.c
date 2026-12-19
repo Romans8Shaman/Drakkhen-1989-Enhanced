@@ -21,10 +21,10 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 29f7:0fb4 -- faithful observable no-op (Stage 2j audit): the
+/* 29f7:0fb4 -- faithful observable no-op (audit): the
  * fkey handler far-calls runtime 29f7:0044, a lone lret, so AL
  * stays 'A' (0x41); returning 0 instead fails the caller's
- * ;<=>?@ switch exactly as 0x41 does, leaving the output pair
+ *;<=>?@ switch exactly as 0x41 does, leaving the output pair
  * untouched either way. */
 int dk_eng_FUN_29f7_0fb4(dk_engine_state_t *st, int arg)
 {

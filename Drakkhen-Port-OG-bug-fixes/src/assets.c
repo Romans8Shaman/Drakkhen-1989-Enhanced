@@ -78,7 +78,7 @@ bool dk_xt_load(const char *path, dk_xt_t *out) {
     /* Every entry with a 5-byte header must contain a NUL in its
      * line area: dk_xt_entry hands out a C string into the file
      * image, so an unterminated (corrupt/truncated) entry would
-     * read past the allocation in strlen (Stage 2i fuzz).  The
+     * read past the allocation in strlen (fuzz).  The
      * shipped files' lines are all NUL-separated. */
     for (int i = 0; i < count; i++) {
         size_t start = read_be16(data + (size_t)i * 2);
@@ -112,7 +112,7 @@ static bool xt_entry_range(const dk_xt_t *xt, int index,
                            size_t *start, size_t *end) {
     if (!xt || !xt->data || index < 0 || index >= xt->entry_count)
         return false;
-    /* Stage 61: a corrupt/hand-built struct whose entry_count
+    /* A corrupt/hand-built struct whose entry_count
      * overstates the offset table must not read past the image
      * (dk_xt_load guarantees count*2 <= len; the accessor now
      * re-checks instead of trusting the struct). */
@@ -138,7 +138,7 @@ const char *dk_xt_entry(const dk_xt_t *xt, int index) {
      * header byte +1 gives the line count. */
     if (start + 5 > end)
         return NULL;
-    /* Stage 61: the handed-out C string must be NUL-terminated
+    /* The handed-out C string must be NUL-terminated
      * inside this entry even if the image was mutated after
      * dk_xt_load validated it. */
     if (!memchr(xt->data + start + 5, '\0', end - start - 5))
@@ -251,7 +251,7 @@ static uint16_t font_table_entry(const dk_font_t *font, int c) {
     size_t off = (size_t)font->table_end +
                  2u * (size_t)(c - (int)font->first);
     const uint8_t *p;
-    /* Stage 61: a corrupt/hand-built font (table_end/len past
+    /* A corrupt/hand-built font (table_end/len past
      * the fixed data array) must not read outside it; parsed
      * fonts always satisfy off + 2 <= len <= DK_FONT_SIZE. */
     if (off + 2u > (size_t)font->len || off + 2u > DK_FONT_SIZE)
@@ -283,6 +283,6 @@ bool dk_font_glyph_bit(const dk_font_t *font, int c, int row, int col) {
                  (size_t)col;
     size_t byte = DK_FONT_BITMAP_OFF + bit / 8u;
     if (byte >= font->len || byte >= DK_FONT_SIZE)
-        return false; /* Stage 61: cap a corrupt len at the array */
+        return false; /* Cap a corrupt len at the array */
     return (font->data[byte] >> (7u - (bit % 8u)) & 1u) != 0;
 }

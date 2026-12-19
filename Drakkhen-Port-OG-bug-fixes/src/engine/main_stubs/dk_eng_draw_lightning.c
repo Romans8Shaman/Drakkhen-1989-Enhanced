@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 1e21:0256 -- adapter (Stage 2j): scripts' invented name for the
+/* 1e21:0256 -- adapter: scripts' invented name for the
  * renderer's lightning-bolt line; `unused` is the original's flag
  * argument (every scripts call site passes 0, as main's stopgap
  * event tick does). */

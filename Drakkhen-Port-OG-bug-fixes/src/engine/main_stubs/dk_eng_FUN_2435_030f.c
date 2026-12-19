@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 2435:030f -- adapter (Stage 2j): real implementation is scripts'
+/* 2435:030f -- adapter: real implementation is scripts'
  * dk_eng_script_refresh_and_run; renderer_game calls the FUN_ name
  * (main already calls the renamed form). */
 void dk_eng_FUN_2435_030f(dk_engine_state_t *st, int v)
