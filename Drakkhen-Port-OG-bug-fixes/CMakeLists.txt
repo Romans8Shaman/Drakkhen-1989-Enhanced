@@ -478,6 +478,3 @@ target_include_directories(drakkhen_engine_main_stubs PRIVATE
 )
 target_link_libraries(drakkhen_engine_main_stubs PUBLIC drakkhen_core)
 
-# Mechanics smart script (mathematical model + solver +
-# differential probe against the real engine functions).
-add_subdirectory(tools/mechanics)
