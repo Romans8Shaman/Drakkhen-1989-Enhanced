@@ -8,22 +8,22 @@
  * 1 = mouse-right / stick button 1 / W-position, Space or
  * Delete key, 2 = mouse-left / stick button 2 / Q-position or
  * Insert key, 3 = both (mouse table DS:1130, stick handler
- * 132f:02c2, ISR key table DS:11C1 -- Stage 2s) -- every
+ * 132f:02c2, ISR key table DS:11C1 --) -- every
  * consumer tests == 2 for confirm/click/drag and waits for
- * == 0 for release.  (Stage 2r correction:
+ * == 0 for release.  (correction:
  * the port previously degraded a left click 2 -> 1 after one
  * iteration; the original holds 2 while the button is down.)
  * Stick axes and the arrow keys set direction bits in DAT 120A
  * (1 up, 2 down, 4 left, 8 right; stick button 1 and the
  * W-position/Space/Insert keys also set 0x80 -- Delete and
  * Q-position do not; Home/PgUp/End/PgDn set the diagonal pairs
- * 5/9/6/10 -- Stage 2t) and the timer handler 132f:0328 steps
+ * 5/9/6/10 --) and the timer handler 132f:0328 steps
  * the pointer from
  * them with acceleration, clamped to x 0..310, y 0..190.  The
  * stick is read only while a launcher calibration is stored
  * (DS:18A6 gate in 02c2/0223; calibration is shared with the
  * engine, session-only -- see platform.h).  Pointer stepping is
- * timer-driven, not loop-driven (Stage 2s): the original
+ * timer-driven, not loop-driven: the original
  * registered 02c2 as a timer callback (132f:0130 via
  * 144a:01e1) on the PIT programmed to divisor 0x1555
  * (DS:1A14; 144a:0023 writes ports 0x43/0x40), and the INT 8
@@ -111,12 +111,12 @@ static uint8_t key_to_scancode(int key)
         return 0x4B;
     case DRAK_KEY_RIGHT:
         return 0x4D;
-    /* Diagonal keys (key table DS:11C1, Stage 2t): Home/PgUp/
+    /* Diagonal keys (key table DS:11C1): Home/PgUp/
      * End/PgDn are scancodes 0x47/0x49/0x4F/0x51 -- the same
      * Set-1 codes the numpad corner keys (7/9/1/3) produced in
      * the original, whose ISR could not tell them apart.  The
      * port's platform layer maps the physical numpad corners to
-     * digit codes instead (Stage 2p, for name entry), so only
+     * digit codes instead (for name entry), so only
      * the navigation cluster reaches these scancodes here; see
      * README.  Mapping them also gives last_scancode the
      * original value, so they dismiss any-key waits as Insert/
@@ -300,7 +300,7 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
     drak_joystick_state_t joy;
     uint32_t joy_dir = 0;
 
-    /* Advance the scripted-input pump counter (Stage 2h), as the
+    /* Advance the scripted-input pump counter, as the
      * engine's dk_input_pump does: without this, delayed synthetic
      * events could never become due in the creator, so its screens
      * could not be driven headless in sequence.  No effect on real
@@ -397,7 +397,7 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
      * keys (ISR key table DS:11C1: 48/50/4B/4D -> 1/2/4/8), the
      * diagonal keys (47/49/4F/51 -> 5/9/6/10, i.e. up+left,
      * up+right, down+left, down+right -- the 0328 dx/dy tables
-     * already carry those entries, Stage 2t) and the button
+     * already carry those entries) and the button
      * keys' 0x80 flag bit (W-position/Space/Insert set it;
      * Q-position and Delete do not), derived from held state
      * each pump so a release cannot latch.  As with the arrows,
@@ -461,9 +461,9 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
 
 void dk_creator_input_wait_sleep(dk_creator_state_t *st)
 {
-    /* Bare-wait pacing (Stage 2t): the original busy-polled ISR
+    /* Bare-wait pacing: the original busy-polled ISR
      * state; the port's pump-only waits spun a whole core.  One
-     * 1 ms sleep per wait iteration (the engine's Stage 2r
+     * 1 ms sleep per wait iteration (the engine's 
      * pattern) costs at most 1 ms of exit latency and changes
      * no game state: pointer steps owed for the slept time are
      * applied by the next pump's 54.623 Hz accumulator, so the
@@ -493,7 +493,7 @@ void dk_creator_wait_release(dk_creator_state_t *st)
 /* 103c:0116 -- the per-iteration tick: draw the party portraits,
  * run the view-char check, present, handle the music toggle.
  * The pump applies the pointer steps the 54.623 Hz timer owes
- * (Stage 2s; the original's callback did so asynchronously);
+ * (the original's callback did so asynchronously);
  * the port also ticks the sound sequencer here. */
 void dk_creator_ui_tick(dk_creator_state_t *st)
 {
@@ -981,11 +981,11 @@ void dk_creator_screen_create(dk_creator_state_t *st)
             }
             /* Copy into the record: up to 11 chars + NUL fills
              * name[7] + unk_07[5] exactly.  memcpy through the
-             * record base, not strcpy(rec->name, ...): the spill
+             * record base, not strcpy(rec->name,...): the spill
              * past name[7] is intended, and _FORTIFY_SOURCE
              * aborts a strcpy whose destination object is the
              * 7-byte field for any name of 7+ characters
-             * (Stage 2j full-flow test). */
+             * (full-flow test). */
             memcpy((char *)rec, name_buf, strlen(name_buf) + 1);
             st->phase_name = 0;
             st->name_done = 1;

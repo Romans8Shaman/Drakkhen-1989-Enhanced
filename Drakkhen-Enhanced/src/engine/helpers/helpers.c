@@ -1,4 +1,4 @@
-/* helpers.c — Drakkhen engine helpers subsystem (Stage 2b part 2).
+/* helpers.c — Drakkhen engine helpers subsystem ().
  *
  * Record/item/level-up/save-load helpers, string/stat/table utilities.
  * Ported from the original 16-bit DOS engine (DRAKM.01.bin, Turbo C 2.0
@@ -20,7 +20,7 @@
 
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_settings.h"
-#include "drakkhen/qol_wiring.h" /* Stage 48 pending events */
+#include "drakkhen/qol_wiring.h" /* Pending events */
 #include "drakkhen/rng.h"
 
 #include <stdio.h>
@@ -147,7 +147,7 @@ static const char *dk_filename(dk_engine_state_t *st, int idx)
 
 /* Monster heap buffer for FUN_1f9d_1126 / the 2d8c table accessors.
  * The original farmallocs 35000 bytes at 1126 and the heap is real
- * memory from then on.  Stage 2n: the port registers the buffer as a
+ * memory from then on.  The port registers the buffer as a
  * renderer blob in 1126 itself and stores the blob segment in the
  * heap slots, so building-interior/overlay loads into unk_5988 work
  * before any monster-chunk load (previously segment-0 slots only
@@ -173,7 +173,7 @@ static dk_farptr_t s_monster_blob;
  * b0 = target[0], b1 = target[1] with target = base + entry.
  * DGROUP tables resolve through dk_eng_farptr_c; segment-0 tables
  * are the 1126 malloc buffer; heap sprite tables resolve through
- * the renderer's blob registry (generation-tagged segments (Stage 60)).  Returns 1
+ * the renderer's blob registry (generation-tagged segments).  Returns 1
  * and fills b0/b1 on success.  (Divergence: the original wraps
  * offsets past the segment end; the port bounds-checks where a
  * length is known and returns 0 instead.) */
@@ -208,7 +208,7 @@ static int dk_table_entry(dk_engine_state_t *st, dk_farptr_t table, int idx,
          * blob start (the pointer table itself) and the target
          * is a wild pointer once the entries are relocated
          * farptrs. */
-        /* Stage 49: the registered length IS known -- use it.
+        /* The registered length IS known -- use it.
          * The old form left table_len = 0 (unknown) for blob
          * tables and read the entry/target unbounded, so a
          * table offset past the blob end (or a corrupt entry)
@@ -232,7 +232,7 @@ static int dk_table_entry(dk_engine_state_t *st, dk_farptr_t table, int idx,
 }
 
 /* Heap sprite tables live in blobs registered with the renderer
- * (generation-tagged segment, Stage 60).  Declared here rather than including
+ * (generation-tagged segment).  Declared here rather than including
  * renderer.h (the two headers declare several symbols with
  * different signatures). */
 static const uint8_t *dk_blob_base(dk_farptr_t fp)
@@ -331,7 +331,7 @@ int dk_eng_drk_file_open(dk_engine_state_t *st, const char *game_dir)
     st->file_callback_ptr.segment = 0;
     for (i = 0; i < 8; i++) {
         const char *nm = dk_eng_dgroup_ptr_c(st, 0x05E2u + (size_t)i * 5u);
-        char fallback[16]; /* Stage 30C: see creator_main.c */
+        char fallback[16]; /* See creator_main.c */
         size_t len = 0;
         uint8_t *data;
         if (!nm || nm[0] == '\0') {
@@ -342,7 +342,7 @@ int dk_eng_drk_file_open(dk_engine_state_t *st, const char *game_dir)
         if (data && len == 0) {
             /* An empty drk file carries no config byte; keep
              * scanning instead of selecting the non-VGA table
-             * on a corrupt first file (Stage 2o). */
+             * on a corrupt first file. */
             free(data);
             data = NULL;
         }
@@ -401,7 +401,7 @@ int dk_eng_save_load(dk_engine_state_t *st, const char *game_dir)
 
     memset(&sv, 0, sizeof(sv));
     /* byte0 = last_scancode (0749 marshal source, decompile
-     * confirmed Stage 2r); byte1 = 0x10 | zone_sub.  In the
+     * confirmed); byte1 = 0x10 | zone_sub.  In the
      * normal menu flow 0749's 06a7/04f8 drive dialogue has
      * already waited for the Y and F2 releases, so this is 0,
      * as in the original DOS saves; mode -1 (no dialogue)
@@ -423,7 +423,7 @@ int dk_eng_save_load(dk_engine_state_t *st, const char *game_dir)
     if (!written) return 0;
     (void)dk_eng_FUN_2645_0db5(st, game_dir);
     (void)dk_eng_script_save_active(st, game_dir);
-    /* Stage 48 (QoL): note the original save so main.c can
+    /*  (QoL): note the original save so main.c can
      * rotate an autosave at the next top-level frame when
      * autosave_enabled is set (default off: no effect). */
     qol_wiring_note_original_save();
@@ -434,7 +434,7 @@ int dk_eng_save_load(dk_engine_state_t *st, const char *game_dir)
  * DS:0x6098, then for each member whose class/effect byte changed,
  * call the portrait loader (2951:01f6) with filename entry 2, the
  * class byte and the dest farptr from portrait_dest_ptr[i].
- * Stage 2d (2026-12-05): the 01f6 arguments are now the original's
+ *  (2026-12-05): the 01f6 arguments are now the original's
  * (disassembly 13ad:092d: les bx,[0x60d8] = filename_table_ptr;
  * push es:[bx+0xA], es:[bx+8] = entry 2's far pointer, then the
  * class byte as the chunk index, then portrait_dest_ptr[i]).
@@ -512,7 +512,7 @@ int dk_eng_save_loader(dk_engine_state_t *st, int flag,
     (void)get_u16(raw, DK_PERSO_CHECKSUM_OFF);
     dk_save_decode(raw);
     /* Copy into a declared struct object before field access
-     * (Stage 2w): no packed-struct overlay on the malloc'd file
+     *: no packed-struct overlay on the malloc'd file
      * image.  Same bytes, same reads. */
     memcpy(&sv, raw, sizeof(sv));
     byte1 = sv.zone_flags;
@@ -561,7 +561,7 @@ int dk_eng_save_loader(dk_engine_state_t *st, int flag,
             rec->unk_3e = 0;
         }
         dk_eng_FUN_191b_066d(st);
-        /* Stage 9: the decompile (DRAKM_engine.c:3917, FUN_13ad_09c7)
+        /* The decompile (DRAKM_engine.c:3917, FUN_13ad_09c7)
          * derives zone_id = arc_table[clock_a + 1] here, the same
          * expression as 0ebe/015c/dk_engine_load_save_file.  The
          * original stores a word (value < 256, so unk_679f = 0);
@@ -584,7 +584,7 @@ int dk_eng_save_loader(dk_engine_state_t *st, int flag,
         dk_eng_FUN_1f9d_10e1(st);
         dk_eng_FUN_170e_0006(st, (int)st->current_char_index);
         free(raw);
-        /* Stage 48 (QoL): in-game load hook.  main.c polls at
+        /*  (QoL): in-game load hook.  main.c polls at
          * the next top-level frame and switches fog sidecar,
          * resets pause/auto-pause baseline and the message
          * log, and re-baselines the autosave zone trigger --
@@ -758,9 +758,9 @@ char *dk_eng_FUN_1a4a_00d1(dk_engine_state_t *st, int slot)
     return (char *)st->unk_59e8;
 }
 
-/* 1a4a:0114 FUN_1a4a_0114 — load entry `entry` of the .7xt
+/* 1a4a:0114 FUN_1a4a_0114 — load entry `entry` of the.7xt
  * dialogue file for `slot` (filename from 00d1) into `out` (up to
- * 800 bytes).  Returns 1 on success, else 0.  Stage 2m disassembly
+ * 800 bytes).  Returns 1 on success, else 0.  Disassembly
  * (file offset 0xCFB4): the file starts with a big-endian u16
  * offset table (2bf3:0248 reads u16s byte-swapped via 020f); the
  * first offset is the table size in bytes; 0114 reads the table,
@@ -770,7 +770,7 @@ char *dk_eng_FUN_1a4a_00d1(dk_engine_state_t *st, int slot)
  * both.  Defensive divergence: out-of-table entry / out-of-file
  * offset returns 0 and `out` is zero-filled first (the original
  * would seek/read garbage); valid files are byte-identical.
- * Stage 2n: slot is a filename digit (live callers pass 0/1/2);
+ * Slot is a filename digit (live callers pass 0/1/2);
  * a slot outside 0..9 would wrap 00d1's first byte to a non-digit
  * (255 -> '/'), so it returns 0 instead of opening a mangled
  * name.  A NULL `out` likewise returns 0. */
@@ -802,11 +802,11 @@ int dk_eng_FUN_1a4a_0114(dk_engine_state_t *st, const char *game_dir,
         return 0;
     }
     offset = ((unsigned int)data[entry * 2] << 8) | data[entry * 2 + 1];
-    /* Stage 2o: an entry offset pointing into the offset table
+    /* An entry offset pointing into the offset table
      * itself is corrupt (all 144 shipped entries start at or
      * after table_bytes); the old form returned table bytes as
      * dialogue.  Odd table sizes and short final entries stay
-     * accepted, as Stage 2n pinned. */
+     * accepted, as pinned. */
     if ((size_t)offset < (size_t)table_bytes ||
         (size_t)offset >= len) {
         free(data);
@@ -942,7 +942,7 @@ unsigned int dk_eng_FUN_1a4a_07e4(dk_engine_state_t *st, int faction)
     if (faction < 0 || faction >= 32) return 0;
     p = dk_eng_resolve_farptr_c_len(st, st->npc_record_ptrs[faction],
                                     &room);
-    if (!p || room < 5) return 0; /* Stage 51 */
+    if (!p || room < 5) return 0; 
     return (unsigned int)p[4];
 }
 
@@ -1042,7 +1042,7 @@ void dk_eng_FUN_1ad6_0199(dk_engine_state_t *st, dk_farptr_t buf, int a,
     (void)b;
     dk_eng_FUN_2ca0_016a(0, 0x13F);
     dk_eng_FUN_2ca0_017d(3, 0x83);
-    /* Stage 10: the original swaps frame_buffer_ptr to the passed
+    /* The original swaps frame_buffer_ptr to the passed
      * buffer for the whole function (disassembly 1ad6:0199: the
      * entry saves frame_buffer_ptr at [bp-4]/[bp-2] and stores the
      * passed farptr into DS:0x3DF6/0x3DF8; the epilogue at 1b1fb
@@ -1071,7 +1071,7 @@ void dk_eng_FUN_1ad6_0199(dk_engine_state_t *st, dk_farptr_t buf, int a,
         /* Panel-position table at DS:0x1DF4: 8-byte rect entries
          * (x0, y0, x1, y1); px = x0, py = y1 (decompile: the table
          * pointer advances 4 ints per member, px = entry[0],
-         * py = entry[3]).  Stage 2d fix: the port used 16-byte
+         * py = entry[3]).  Fix: the port used 16-byte
          * entries with py at +12, putting members 1-3 in the
          * wrong quadrants / off-panel. */
         int px = (int)get_u16(st, 0x1DF4u + (size_t)i * 8u);
@@ -1196,7 +1196,7 @@ void dk_eng_FUN_1b20_0117(dk_engine_state_t *st, dk_char_record_t *rec)
     st->unk_6752 =
         (uint16_t)dk_eng_FUN_1b20_000a(st, rec->items, 8);
     rec->held_weapon_slot = (uint8_t)st->unk_54ee;
-    /* Stage 41 (enhanced/qol original-game fix): unk_3f[2] is
+    /*  (enhanced/qol original-game fix): unk_3f[2] is
      * the selected/worn magic slot in its low 3 bits plus flag
      * bits (0x80 worn).  Tracking the whole byte through the
      * sort never matched a slot index, so a worn item's slot
@@ -1209,7 +1209,7 @@ void dk_eng_FUN_1b20_0117(dk_engine_state_t *st, dk_char_record_t *rec)
         rec->unk_3f[2] = (uint8_t)((rec->unk_3f[2] & ~7u) |
                                    ((uint8_t)st->unk_54ee & 7u));
     } else {
-        /* Stage47: no marker present; do not invent slot 7. */
+        /* No marker present; do not invent slot 7. */
         st->unk_6ce6 =
             (uint16_t)dk_eng_FUN_1b20_000a(st, rec->magic_items, 8);
     }
@@ -1470,8 +1470,8 @@ void dk_eng_FUN_1b20_0f1e(dk_engine_state_t *st, dk_char_record_t *rec,
  * class_index_map maps masks to the 4 classes, xp_thresholds
  * has 4 entries.) */
 
-/* QoL branch (Stage 33) XP awards -- see QOL_IMPROVEMENTS.md.
- * Living = party record with hp_cur != 0. */
+/* QoL branch XP awards -- see QOL_IMPROVEMENTS.md.
+ * Living = party record with hp_cur!= 0. */
 static int qol_living_count(dk_engine_state_t *st, int *max_level)
 {
     int i, n = 0, mx = 0;
@@ -1535,7 +1535,7 @@ void dk_qol_award_combat_xp(dk_engine_state_t *st,
         else if (attacker->hp_cur == 0 &&
                  damage_share + remainder != 0) {
             /* Dead attacker: damage share to first living
-             * member.  Stage 40: test share+remainder, not
+             * member.  Test share+remainder, not
              * share alone -- xp=1 (share 0, remainder 1) used
              * to award nothing at all. */
             award += damage_share + remainder;
@@ -1597,7 +1597,7 @@ void dk_eng_level_up(dk_engine_state_t *st, dk_char_record_t *rec)
     if (ci >= 9) ci = 8;
     cls = st->class_index_map[ci];
     if (cls >= 4) cls = 3;
-    /* QoL: thresholds x0.60 all classes (Stage 33). */
+    /* QoL: thresholds x0.60 all classes. */
     threshold = (uint32_t)st->xp_thresholds[cls] * 3u / 5u;
     level = 1;
     while (threshold <= rec->experience && level < 24) {
@@ -1834,7 +1834,7 @@ dk_farptr_t dk_eng_FUN_1f9d_000b(dk_engine_state_t *st,
  * is inserted after the head (head->next = node, old_next->prev
  * = node, node->next = old_next, node->prev = head). Returns
  * nothing (the original leaves no meaningful value in AX/DX).
- * Stage 2c (2026-11-28): this replaces the main_stubs entry that
+ *  (2026-11-28): this replaces the main_stubs entry that
  * returned {0,0} for a record. The five 1f9d call sites that used
  * it as a sprite lookup actually call 1f9d:000b (near calls
  * Ghidra mis-attributed to 2f99:004b); 004b itself has no live
@@ -1856,7 +1856,7 @@ void dk_eng_FUN_2f99_004b(dk_engine_state_t *st, dk_farptr_t node)
         size_t node_len = 0;
         node_p = dk_eng_resolve_farptr_len(st, node, &node_len);
         if (!node_p || node_len < 16)
-            return; /* Stage 51: link fields at +8..+0xF */
+            return; /* Link fields at +8..+0xF */
     }
     head.offset = st->heap_state_3;
     head.segment = st->heap_state_4;
@@ -2021,7 +2021,7 @@ void dk_eng_FUN_1f9d_0e92(dk_engine_state_t *st, dk_char_record_t *rec)
 
 /* 1f9d:1126 FUN_1f9d_1126 — reset the monster pool: zero
  * monster_records, call 1201, malloc 35000 bytes and register it
- * as a blob (Stage 2n); unk_599e/unk_5988 = {0, heap_seg},
+ * as a blob; unk_599e/unk_5988 = {0, heap_seg},
  * unk_59a2/heap_buffer_ptr = {0x445C, heap_seg}, unk_598e = 0xFFFF.
  * heap_seg is 0 only if the allocation/registration failed. */
 void dk_eng_FUN_1f9d_1126(dk_engine_state_t *st)
@@ -2336,11 +2336,11 @@ int dk_eng_script_activ_image(dk_engine_state_t *st,
     size_t total = 0;
     int i;
 
-    /* Stage 41: fail-closed ACTIV bounds (mirror of load_blocks):
+    /* Fail-closed ACTIV bounds (mirror of load_blocks):
      * at most 6 groups, 360 bytes total, every block header and
      * data buffer inside DGROUP.  On any violation nothing is
      * produced, so a corrupt group table cannot truncate or
-     * over-read into activ.sav.  Stage 48: split out of
+     * over-read into activ.sav.  Split out of
      * dk_eng_script_save_blocks so the QoL save-slot marshal
      * can build the ACTIV image in memory; the file writer
      * below is byte-identical to before. */
@@ -2452,7 +2452,7 @@ int dk_eng_FUN_298a_000c(uint8_t *p)
 }
 
 
-/* Stage 41: bounded 298a:000c (see helpers.h).  Offset form of
+/* Bounded 298a:000c (see helpers.h).  Offset form of
  * the literal transcription above; each load/store is checked
  * against len before it happens. */
 static int bounded_load(const uint8_t *p, size_t len, size_t off,
@@ -2563,7 +2563,7 @@ void dk_eng_FUN_298a_0098(uint8_t *p, int count)
 }
 
 /* 298a:00b4 FUN_298a_00b4 — bubble sort of (x, y) int16 pairs by x,
- * swapping both words of the pair.  Byte-pointer form (Stage 2v):
+ * swapping both words of the pair.  Byte-pointer form:
  * the pairs live in DGROUP scratch, so word access goes through the
  * memcpy accessors. */
 void dk_eng_FUN_298a_00b4(uint8_t *points, int count)

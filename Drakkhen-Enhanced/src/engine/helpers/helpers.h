@@ -1,4 +1,4 @@
-/* helpers.h -- Drakkhen engine helpers subsystem (Stage 2b part 2).
+/* helpers.h -- Drakkhen engine helpers subsystem ().
  *
  * 91 functions (logs/engine_subsystems.csv, subsystem == helpers):
  * record/item/level-up/save-load helpers, string/stat/table utilities.
@@ -19,7 +19,7 @@
  * - This header does NOT include spells.h / screens.h / world.h /
  *   scripts.h: those headers declare several of the same symbols
  *   with conflicting signatures (blitter 2ca0:0190, dialogue_line_
- *   builder, 2cf6:0004, 2b66:00e6, ...).  The cross-subsystem
+ *   builder, 2cf6:0004, 2b66:00e6,...).  The cross-subsystem
  *   functions helpers needs are declared as extern prototypes
  *   below, using the form helpers adopts; every conflict is
  *   recorded in NOTES.md for the coordinator.
@@ -146,9 +146,9 @@ int dk_eng_FUN_1a4a_001c(dk_engine_state_t *st);
  * and return the buffer. */
 char *dk_eng_FUN_1a4a_00d1(dk_engine_state_t *st, int slot);
 
-/* 1a4a:0114 FUN_1a4a_0114 -- load entry `entry` of the .7xt
+/* 1a4a:0114 FUN_1a4a_0114 -- load entry `entry` of the.7xt
  * dialogue file for `slot` into `out` (up to 800 bytes); the file
- * starts with a big-endian u16 offset table.  Stage 2m disassembly
+ * starts with a big-endian u16 offset table.  Disassembly
  * recovered the seek; see helpers.c. */
 int dk_eng_FUN_1a4a_0114(dk_engine_state_t *st, const char *game_dir,
                          int slot, uint8_t *out, int entry);
@@ -353,7 +353,7 @@ void dk_eng_FUN_1b20_0f1e(dk_engine_state_t *st, dk_char_record_t *rec,
  * and grow max HP by HP/16 (clamped 0xFA). */
 void dk_eng_level_up(dk_engine_state_t *st, dk_char_record_t *rec);
 
-/* QoL branch (Stage 33): shared XP awards. Combat: 50% to the
+/* QoL branch: shared XP awards. Combat: 50% to the
  * attacker (damage share) + 50% split equally among living party;
  * scripted: 50% to every living member, solo full value. Both add
  * +50% catch-up for a recipient >2 levels below the living party
@@ -471,7 +471,7 @@ int dk_eng_FUN_1f9d_0dc5(dk_engine_state_t *st, dk_char_record_t *rec);
 void dk_eng_FUN_1f9d_0e92(dk_engine_state_t *st, dk_char_record_t *rec);
 
 /* 1f9d:1126 FUN_1f9d_1126 -- zero monster_records, call 1201,
- * malloc 35000 bytes (the monster heap; Stage 2n registers it as a
+ * malloc 35000 bytes (the monster heap; registers it as a
  * renderer blob immediately, as the original heap is real memory
  * from 1126 on), set unk_59a2 / heap_buffer_ptr to {0x445C, heap_seg},
  * unk_5988 to {0, heap_seg}, unk_598e = 0xFFFF.  A re-call
@@ -584,7 +584,7 @@ int dk_eng_FUN_2645_0db5(dk_engine_state_t *st, const char *game_dir);
 int dk_eng_script_save_blocks(dk_engine_state_t *st, const char *game_dir,
                               const uint8_t *table, int count);
 
-/* Stage 48 (QoL): in-memory form of the ACTIV image above
+/*  (QoL): in-memory form of the ACTIV image above
  * (same bounds); len_out receives the byte count (360 for a
  * complete save).  Used by the save-slot marshal in main.c. */
 int dk_eng_script_activ_image(dk_engine_state_t *st,
@@ -602,7 +602,7 @@ int dk_eng_script_activ_image(dk_engine_state_t *st,
  * (its only caller ignores the return) -- see NOTES.md. */
 int dk_eng_FUN_298a_000c(uint8_t *p);
 
-/* Stage 41: length-bounded form of 298a:000c for the NPC-table
+/* Length-bounded form of 298a:000c for the NPC-table
  * loader.  Same transform, but every word access is checked
  * against `len`; returns -1 (buffer partly transformed, caller
  * must discard it) instead of walking past the chunk on a
@@ -703,7 +703,7 @@ const uint8_t *dk_eng_resolve_farptr_c(const dk_engine_state_t *st,
 void dk_eng_FUN_2f99_004b(dk_engine_state_t *st, dk_farptr_t node);
 uint8_t *dk_eng_renderer_target(void);
 void dk_eng_renderer_set_target(uint8_t *buf);
-/* Stage 51 length-bounded forms (renderer.c). */
+/* Length-bounded forms (renderer.c). */
 uint8_t *dk_eng_resolve_farptr_len(dk_engine_state_t *st,
                                    dk_farptr_t fp, size_t *out_len);
 const uint8_t *dk_eng_resolve_farptr_c_len(const dk_engine_state_t *st,

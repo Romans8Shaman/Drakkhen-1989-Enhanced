@@ -1,4 +1,4 @@
-/* scripts.h -- the Drakkhen script system (Stage 2b part 2, scripts
+/* scripts.h -- the Drakkhen script system (scripts
  * workstream).
  *
  * What this is, in plain terms: the game runs small programs ("scripts")
@@ -165,11 +165,11 @@ uint32_t dk_eng_script_resolve32(dk_engine_state_t *st, int lo, int hi);
  * type nibble > 9 loops forever without advancing in the original,
  * and type 5/6/7 recursion is uncapped there -- both only on
  * corrupt REG data (valid chunks never do either).  The guard
- * below bounds both in every run (Stage 52; previously headless
+ * below bounds both in every run (previously headless
  * only, so interactive corrupt data hung / crashed). */
 void dk_eng_script_run(dk_engine_state_t *st, int idx, int hi);
 
-/* Corrupt-REG guard (Stage 2l headless, Stage 52 interactive).
+/* Corrupt-REG guard (headless, interactive).
  * Always enforced: one top-level dk_eng_script_run (nested type
  * 5/6/7 calls share the budget) may execute at most 1,048,576
  * records and nest at most 256 deep -- orders of magnitude past
@@ -400,7 +400,7 @@ void dk_eng_scripts_install_test_buffers(const uint8_t *reg, size_t reg_len,
                                          size_t objet_len);
 void dk_eng_scripts_release_test_buffers(void);
 
-/* Test-only allocation fault injection (Stage 2m): the next
+/* Test-only allocation fault injection: the next
  * `count` slack-buffer allocations (the 0c6f/0d09 loaders and the
  * test-buffer installer above) fail as if malloc returned NULL.
  * Production code never calls this; it makes the loader OOM paths

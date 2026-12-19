@@ -22,7 +22,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* --- 28f9:0009 monster-chunk load (Stage 2k, real) --- */
+/* --- 28f9:0009 monster-chunk load (real) --- */
 
 /* The monster heap: helpers 1f9d:1126 mallocs 35000 bytes but
  * stores segment-0 fake far pointers (unk_599e/unk_5988 at +0,
@@ -86,7 +86,7 @@ void dk_eng_FUN_28f9_0009(dk_engine_state_t *st, int kind,
         table = dk_eng_resolve_farptr_c_len(
             st, st->filename_table_ptr, &room);
         if (table == NULL || room < 7 * 4)
-            return; /* Stage 51: entry 6 must lie in the table */
+            return; /* Entry 6 must lie in the table */
     }
     memcpy(&name_fp, table + 6 * 4, sizeof(name_fp));
     dst.offset = out_off;

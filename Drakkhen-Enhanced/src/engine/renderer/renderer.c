@@ -1,6 +1,6 @@
 /* renderer.c -- the Drakkhen engine renderer: primitives, buffers,
  * text, palette, presents, polygon fill, display lists, overlay,
- * and the 2998 scene support (Stage 2b part 2).
+ * and the 2998 scene support ().
  *
  * The 40 CSV game functions live in renderer_game.c; this file holds
  * everything they (and the other subsystems) draw through. Every
@@ -24,7 +24,7 @@
  * sprite blobs and buffers. The port resolves them with
  * dk_eng_resolve_farptr(): DGROUP segment -> the state struct,
  * VGA segment (0xA000) -> the current draw target, registry
- * segments (0xC000..0xFFFF, generation-tagged; Stage 60) -> a
+ * segments (0xC000..0xFFFF, generation-tagged) -> a
  * registered heap blob. Anything
  * else resolves to NULL and the draw becomes a no-op.
  */
@@ -46,7 +46,7 @@
  * the struct is packed, so memcpy is used, not a cast).  The
  * 2998 scene code reads its tables from DGROUP (its CS-relative
  * addresses alias DGROUP: segment 2998 offset O is DGROUP offset
- * O - 0x63C0, the same linear address).  Stage 2c: the scene
+ * O - 0x63C0, the same linear address).  The scene
  * functions below used to read module statics that nothing ever
  * installed; they now read the DGROUP image through these. */
 static uint8_t dg_u8(const dk_engine_state_t *st, uint16_t off)
@@ -72,12 +72,12 @@ static uint16_t dg_u16(const dk_engine_state_t *st, uint16_t off)
 
 /* The two buffers (64 KB each; only the first 64000 bytes are
  * displayed). The original's third (spare) buffer had no port
- * reader or writer; Stage 2r removed it with its dead accessor. */
+ * reader or writer; removed it with its dead accessor. */
 static uint8_t g_buf_draw[DK_ENG_BUFFER_SIZE];
 static uint8_t g_buf_visible[DK_ENG_BUFFER_SIZE];
 
 /* The current draw target (the port's _frame_buffer_ptr) and
- * its usable length (Stage 51): primitives clip to the length,
+ * its usable length: primitives clip to the length,
  * so a target swapped to a short resolved buffer cannot be
  * plotted/copied past its end. */
 static uint8_t *g_target = g_buf_draw;
@@ -90,7 +90,7 @@ static size_t g_target_len = DK_ENG_BUFFER_SIZE;
 static const uint8_t *g_blob_base[DK_BLOB_SLOTS];
 static size_t g_blob_len[DK_BLOB_SLOTS];
 static bool g_blob_owned[DK_BLOB_SLOTS];
-/* Stage 60 (blob ABA): each registration of a new base gets a
+/*  (blob ABA): each registration of a new base gets a
  * fresh segment value from a monotone counter over
  * 0xC000..0xFFFF, never the bare slot number.  A far pointer
  * left over from an unregistered blob therefore names a segment
@@ -131,7 +131,7 @@ static uint16_t alloc_blob_segment(void)
 /* Usable length of a host buffer this module can bound: the
  * draw/visible buffers, the current target, or the tightest
  * registered blob containing the pointer.  0 = unknown host
- * buffer; Stage 60: unknown means unusable, not an assumed
+ * buffer; unknown means unusable, not an assumed
  * 64 KiB -- lengthless primitives fail closed on it, and
  * callers with a real buffer pass its length explicitly (the
  * _len forms) or register it as a blob first. */
@@ -169,7 +169,7 @@ static int g_clip_y1 = DRAK_VIDEO_H - 1;
 static int g_pixel_color = 0;
 
 /* The installed text colour and the two 2e33:0124 width adds.
- * Stage 2e (disassembly): 2e33:001a plots with
+ *  (disassembly): 2e33:001a plots with
  * `movb $0x12, %es:(%di)` at CS:0xAA, whose immediate byte is
  * CS:0xAD -- exactly where 2e33:00df stores its mode argument.
  * The mode IS the text colour (self-modifying code); the file
@@ -193,9 +193,9 @@ static int g_font_mode = 0;
  * flag, 0258 = DS:0x2E8 ground shade (unk_e4[4]), 0259 =
  * DS:0x2E9 shape colour byte (unk_e4[5], written per shape by
  * 29f7:05fc). Bound/present/ground-shade are read from the
- * state (Stage 2e integration removed their never-installed
+ * state (integration removed their never-installed
  * setter statics). The shape colour byte is applied in 0082
- * (Stage 2f, with the 0580 projection fix). */
+ * (with the 0580 projection fix). */
 
 /* The two shade bytes the 2998 scene code computes from the quad
  * table and stores in segment 2998's data (uRam00020063,
@@ -205,7 +205,7 @@ static int g_font_mode = 0;
 static int g_shade_0063 = 0;
 static int g_shade_0089 = 0;
 
-/* Stage 39: the 2ac6 sprite-blob setters (DAT_2ac6_0142/0156)
+/* The 2ac6 sprite-blob setters (DAT_2ac6_0142/0156)
  * and the 2d99:01c0 display-list scale setter used to store
  * their arguments in file statics that nothing ever read (the
  * draw paths resolve blobs through DGROUP far pointers / the
@@ -219,7 +219,7 @@ static int g_shade_0089 = 0;
  * from the state (shade byte at DGROUP 0x382+idx, geometry words
  * at DGROUP 0x386+idx*16; see dk_eng_FUN_2998_0168) -- the module
  * copy and its setters were never installed or read and were
- * removed in Stage 2r. */
+ * removed in. */
 #define DK_VIEW_QUADS 16
 
 /* The overlay state (2ac6). */
@@ -229,7 +229,7 @@ static uint8_t g_overlay_save[16 * 16]; /* saved background pixels */
 static int g_overlay_save_w = 0;
 static int g_overlay_save_h = 0;
 static uint8_t *g_overlay_save_dst = NULL;
-static size_t g_overlay_save_dst_len = 0; /* Stage 51 */
+static size_t g_overlay_save_dst_len = 0; 
 static int g_overlay_ptr_x = -1; /* last drawn pointer position */
 static int g_overlay_ptr_y = -1;
 
@@ -276,7 +276,7 @@ void dk_eng_renderer_set_target(uint8_t *buf)
     }
     len = known_buffer_len(buf);
     g_target = buf;
-    /* Stage 60: an unknown host buffer gets length 0 (every
+    /* An unknown host buffer gets length 0 (every
      * primitive clips to nothing) instead of the historical
      * 64 KiB assumption, which overran any smaller buffer. */
     g_target_len = len;
@@ -316,10 +316,10 @@ static dk_farptr_t register_blob_owned_flag(const uint8_t *base,
      * on every zone/resume load, e.g. 0979's decode buffer):
      * return the existing slot instead of leaking a new one
      * per call and exhausting the blob registry on repeated
-     * zone loads (Stage 2d robustness). */
+     * zone loads (robustness). */
     for (i = 0; i < DK_BLOB_SLOTS; i++) {
         if (g_blob_base[i] == base) {
-            /* Stage 30C (Stage 29 risk): take the length
+            /*  (risk): take the length
              * exactly as re-declared, never the max.  Keeping
              * the max left a stale length when a freed
              * buffer's address was reused by a smaller
@@ -328,7 +328,7 @@ static dk_farptr_t register_blob_owned_flag(const uint8_t *base,
              * re-register static buffers at a fixed length,
              * so exact assignment preserves semantics. */
             g_blob_len[i] = len;
-            /* Stage 51: ownership follows the latest
+            /* Ownership follows the latest
              * registration exactly, like the length. */
             g_blob_owned[i] = owned;
             fp.offset = 0;
@@ -375,7 +375,7 @@ bool dk_eng_renderer_blob_owned(dk_farptr_t fp)
 
 void dk_eng_renderer_unregister_blob(dk_farptr_t fp)
 {
-    /* Stage 60: match the full generation-tagged segment, so
+    /* Match the full generation-tagged segment, so
      * unregistering through a stale far pointer cannot evict
      * the unrelated blob that reused the slot. */
     int slot = blob_slot_for_segment(fp.segment);
@@ -407,7 +407,7 @@ void dk_eng_renderer_set_game_dir(const char *dir)
     if (strlen(dir) < sizeof(g_renderer_game_dir))
         strcpy(g_renderer_game_dir, dir);
     else
-        g_renderer_game_dir[0] = '\0'; /* Stage 50: fail closed */
+        g_renderer_game_dir[0] = '\0'; /* Fail closed */
 }
 
 const char *dk_eng_renderer_game_dir(void)
@@ -529,7 +529,7 @@ const char *dk_eng_resolve_cstr_c(const dk_engine_state_t *st,
     const uint8_t *p;
     size_t len = 0;
     if (fp.segment == 0xA000u) {
-        /* Stage 51/54: bound by the actual target length, not
+        /* Bound by the actual target length, not
          * the historical 64 KiB framebuffer assumption. */
         if ((size_t)fp.offset >= g_target_len)
             return NULL;
@@ -560,12 +560,12 @@ const char *dk_eng_resolve_cstr_c(const dk_engine_state_t *st,
 
 void dk_eng_renderer_set_view_blob(dk_farptr_t blob)
 {
-    (void)blob; /* no consumer; see the Stage 39 note above */
+    (void)blob; /* no consumer; see the note above */
 }
 
 void dk_eng_renderer_set_pattern_blob(dk_farptr_t blob)
 {
-    (void)blob; /* no consumer; see the Stage 39 note above */
+    (void)blob; /* no consumer; see the note above */
 }
 
 const uint8_t *dk_eng_renderer_registered_blob(dk_farptr_t fp)
@@ -592,7 +592,7 @@ int dk_eng_rand_n(int n)
 {
     if (n < 1)
         return 0;
-    return (int)(dk_lcg_rand() % (uint32_t)n); /* Stage43: n=65536 was modulo 0 */
+    return (int)(dk_lcg_rand() % (uint32_t)n); /* N=65536 was modulo 0 */
 }
 
 /* ------------------------------------------------------------------ */
@@ -623,7 +623,7 @@ void dk_eng_FUN_2d2d_00c2(int color)
     g_pixel_color = color;
 }
 
-/* Stage 51: plot at a framebuffer offset only inside the
+/* Plot at a framebuffer offset only inside the
  * target's usable length. */
 static void target_plot_off(size_t off, int color)
 {
@@ -667,7 +667,7 @@ void dk_eng_FUN_2d2d_0053(int x, int y, uint8_t *dst)
     {
         size_t off = (size_t)y * DRAK_VIDEO_W + (size_t)x;
         size_t len = known_buffer_len(dst);
-        if (off < len) /* Stage 60: unknown (len 0) fails closed */
+        if (off < len) /* Unknown (len 0) fails closed */
             dst[off] = (uint8_t)g_pixel_color;
     }
 }
@@ -685,7 +685,7 @@ int dk_eng_FUN_2d39_000e(int x, int y)
 
 /* Cohen-Sutherland outcode for the clip rectangle (outcodes 1 =
  * left, 2 = right, 4 = top, 8 = bottom). */
-/* Stage 54: clamp a clip interpolation result to int range
+/* Clamp a clip interpolation result to int range
  * (extreme endpoints/clip overflowed the subtractions and
  * the narrowing cast). */
 static int line_clamp_i64(int64_t v)
@@ -773,13 +773,13 @@ void dk_eng_FUN_2cf6_0004(int x1, int y1, int x2, int y2, int color)
     if (x2 < 0 || x1 >= DRAK_VIDEO_W ||
         (y1 < 0 && y2 < 0) ||
         (y1 >= DRAK_VIDEO_H && y2 >= DRAK_VIDEO_H))
-        return; /* Stage 54: no on-screen point; also keeps
+        return; /* No on-screen point; also keeps
                  * the walk bounded for extreme endpoints */
     dx = line_clamp_i64((int64_t)x2 - x1);
     dy = line_clamp_i64((int64_t)y2 - y1);
     if (dx == 0 && dy == 0)
         return;
-    /* Stage 54: the clip rectangle can be larger than the
+    /* The clip rectangle can be larger than the
      * screen (dk_eng_renderer_set_clip takes any ints), and
      * the Bresenham walk below used to step the raw pointer
      * past the 64 KB target (ASan write fault for a line to
@@ -802,7 +802,7 @@ void dk_eng_FUN_2cf6_0004(int x1, int y1, int x2, int y2, int color)
         if (dy < dx) {
             err = dx >> 1;
             n = dx;
-            /* Stage 54: fast-forward a start far left of the
+            /* Fast-forward a start far left of the
              * screen (cx=INT_MIN walked 2^31 steps).  Exact:
              * err/cy advance as the per-step loop would. */
             if (cx < -1) {
@@ -837,7 +837,7 @@ void dk_eng_FUN_2cf6_0004(int x1, int y1, int x2, int y2, int color)
         } else {
             err = dy >> 1;
             n = dy;
-            /* Stage 54: fast-forward a start far above/below
+            /* Fast-forward a start far above/below
              * the screen, exact as above. */
             if ((ydir > 0 && cy < -1) ||
                 (ydir < 0 && cy > DRAK_VIDEO_H)) {
@@ -964,7 +964,7 @@ void dk_eng_FUN_2cec_0008_len(uint8_t *dst, size_t dst_len,
     size_t n = DRAK_VIDEO_SIZE;
     if (!dst || !src)
         return;
-    /* Stage 60: a 0 length is an empty/unknown buffer, not an
+    /* A 0 length is an empty/unknown buffer, not an
      * assumed full frame; clip to it exactly. */
     if (dst_len < n)
         n = dst_len;
@@ -975,8 +975,8 @@ void dk_eng_FUN_2cec_0008_len(uint8_t *dst, size_t dst_len,
 
 void dk_eng_FUN_2cec_0008(uint8_t *dst, const uint8_t *src)
 {
-    /* Stage 51: clip to either side's known length (a short
-     * resolved blob on either side).  Stage 60: an unknown
+    /* Clip to either side's known length (a short
+     * resolved blob on either side).  An unknown
      * host buffer has known length 0 and copies nothing; pass
      * a real length via the _len form instead. */
     dk_eng_FUN_2cec_0008_len(dst, known_buffer_len(dst), src,
@@ -993,7 +993,7 @@ void dk_eng_FUN_2cec_0020_len(const uint8_t *src, size_t src_len,
     int64_t i, i0, i1;
     if (!src || !dst || row_count <= 0)
         return;
-    /* Stage 61: intersect with the screen rows first -- the
+    /* Intersect with the screen rows first -- the
      * old loop iterated every requested row even when both
      * sides were already off-screen, so a corrupt row_count
      * near INT_MAX hung the frame.  Rows outside the
@@ -1017,10 +1017,10 @@ void dk_eng_FUN_2cec_0020_len(const uint8_t *src, size_t src_len,
             continue;
         so = (size_t)sr * DRAK_VIDEO_W;
         doff = (size_t)dr * DRAK_VIDEO_W;
-        /* Stage 51: a row that starts past a known end copies
+        /* A row that starts past a known end copies
          * nothing; a row straddling it copies the in-bounds
          * prefix. */
-        { /* Stage 60: 0 length clips to nothing */
+        { /* 0 length clips to nothing */
             if (so >= src_len)
                 continue;
             if (src_len - so < n)
@@ -1085,7 +1085,7 @@ void dk_eng_FUN_2cf1_0002_len(const uint8_t *src, size_t src_len,
         so = (size_t)sy * DRAK_VIDEO_W + (size_t)(src_x + x0);
         doff = (size_t)dy * DRAK_VIDEO_W + (size_t)(dst_x + x0);
         n = (size_t)(x1 - x0);
-        { /* Stage 60: 0 length clips to nothing */
+        { /* 0 length clips to nothing */
             if (so >= src_len)
                 continue;
             if (src_len - so < n)
@@ -1162,7 +1162,7 @@ static bool sprite_blob_init(dk_sprite_blob_t *blob,
  * registry is the set of live sprite allocations (see
  * dk_eng_renderer_register_blob); the comparison is done on
  * uintptr_t offsets so a wild pointer can never wrap the test.
- * Stage 10 F6: this is the bound for the cross-blob header —
+ *  F6: this is the bound for the cross-blob header —
  * the legitimate target is always a registered blob (the 4fd6
  * chunk for 04dd blobs, the monster heap for combat 07eb
  * blobs), while a wild offset from corrupt data lands in no
@@ -1178,7 +1178,7 @@ static const uint8_t *registered_blob_end(const uint8_t *p)
         if (!base || (uintptr_t)p < (uintptr_t)base)
             continue;
         off = (uintptr_t)p - (uintptr_t)base;
-        /* Stage 49: when registrations overlap (a sub-blob
+        /* When registrations overlap (a sub-blob
          * inside a larger blob), the tightest containing end
          * bounds the decode, not whichever slot comes first. */
         if (off <= len && len - off >= 4 &&
@@ -1237,7 +1237,7 @@ static const uint8_t *sprite_header(const dk_sprite_blob_t *blob,
          * signed heap distance.  Reject the header unless it
          * lands inside a registered blob — see
          * registered_blob_end. */
-        /* Stage 49: form the candidate on uintptr_t -- adding
+        /* Form the candidate on uintptr_t -- adding
          * a corrupt (int32_t)e near -2^31 to the base pointer
          * directly is pointer-overflow UB before the registry
          * check can reject it. */
@@ -1340,7 +1340,7 @@ static void sprite_blit_row(uint8_t *dst, size_t dst_len, int dst_x,
         if (dx < 0 || dx >= DRAK_VIDEO_W)
             continue;
         off = (size_t)y * DRAK_VIDEO_W + (size_t)dx;
-        /* Stage 51: the destination's remaining length bounds
+        /* The destination's remaining length bounds
          * the blit (a short blob destination no longer takes
          * a full-screen sprite past its end). */
         if (off >= dst_len)
@@ -1394,7 +1394,7 @@ static void blit_sprite_to(int id, int x, int bottom_y, uint8_t *dst,
     p = hdr + 4;
 
     /* Bottom-anchored: the top row is bottom_y - height + 1.
-     * Stage 54: int64 clip arithmetic -- extreme x/bottom_y
+     * Int64 clip arithmetic -- extreme x/bottom_y
      * overflowed the int subtractions below (UBSan).  The
      * visible result is clamped back to the clip rectangle,
      * which the row blitter further bounds to the screen. */
@@ -1514,7 +1514,7 @@ void dk_eng_FUN_2ca0_0190(int mode, int x, int y, dk_farptr_t dst,
  * count, byte 3 its row stride, and the glyph-table base is
  * font + swap(bytes 6-7) - 2*byte0.  Callers pass the QUETE/resi
  * font (DGROUP 0x59D8) and the resi rune font (DGROUP 0x6762,
- * spell/phial names); Stage 2g generalised the parser after the
+ * spell/phial names); generalised the parser after the
  * rune header was rejected and spell names drew in Latin. */
 void dk_eng_FUN_2e33_00df(dk_engine_state_t *st, dk_farptr_t font_fp,
                           int mode)
@@ -1525,10 +1525,10 @@ void dk_eng_FUN_2e33_00df(dk_engine_state_t *st, dk_farptr_t font_fp,
     if (!st)
         return;
     if (font_fp.segment == 0xA000u)
-        return; /* Stage 51: VGA is not a font (was: room 0) */
+        return; /* VGA is not a font (was: room 0) */
     hdr = dk_eng_resolve_farptr_c_len(st, font_fp, &remaining);
     if (!hdr || remaining == 0)
-        return; /* Stage43: unknown length must not assume full font */
+        return; /* Unknown length must not assume full font */
     if (!dk_font_from_raw(hdr, remaining, &font))
         return;
     g_font = font;
@@ -1538,7 +1538,7 @@ void dk_eng_FUN_2e33_00df(dk_engine_state_t *st, dk_farptr_t font_fp,
      * g_text_color above): installing a font mode sets the text
      * colour. Without this the dialogue "Load Adventure Ok"
      * (073f code 2) drew in the initial colour 18, not DOSBox's
-     * 2 (Stage 2e fresh capture). */
+     * 2 (fresh capture). */
     g_text_color = mode & 0xFF;
 }
 
@@ -1580,7 +1580,7 @@ void dk_eng_FUN_2e33_001a_dst_len(int x, int y, uint8_t *dst,
     size_t i;
     if (!dst || !text || !g_font_installed)
         return;
-    /* Stage 54: glyphs only advance right/down from (x, y);
+    /* Glyphs only advance right/down from (x, y);
      * wholly off-screen text drew nothing but could overflow
      * cx for extreme x / very long strings. */
     if (x >= DRAK_VIDEO_W || y >= DRAK_VIDEO_H ||
@@ -1611,7 +1611,7 @@ void dk_eng_FUN_2e33_001a_dst_len(int x, int y, uint8_t *dst,
                     continue;
                 off = (size_t)yy * DRAK_VIDEO_W + (size_t)xx;
                 if (dk_font_glyph_bit(&g_font, ch, row, col) &&
-                    off < dst_len) /* Stage 60: unknown dst fails closed */
+                    off < dst_len) /* Unknown dst fails closed */
                     dst[off] = (uint8_t)g_text_color;
             }
         }
@@ -1647,7 +1647,7 @@ int dk_eng_FUN_2e33_0137_len(const char *text, size_t text_len)
         w += (gw == 0 ? g_text_width_zero_add : gw) +
              g_text_width_add;
         if (w > 100000)
-            return w; /* Stage 54: cap, no int overflow */
+            return w; /* Cap, no int overflow */
     }
     return w;
 }
@@ -1699,7 +1699,7 @@ bool dk_eng_renderer_install_font(const uint8_t *decoded, size_t len)
  *     record offsets. The current (x, y) for the dispatched
  *     primitives lives in the module state below (the original's
  *     _LAB_1f9d_063a/063a_2). */
-/* Dispatch one display-list record (Stage 2d, from disassembly
+/* Dispatch one display-list record (from disassembly
  * of 2d99:01c0/02b8 and the opcode handlers at CS:0x36d/0x39a/
  * 0x474/0x54f; jump table CS:0x1C):
  *   entry = table + u16[table + idx*2]   (table = farptr at blob+0x18)
@@ -1761,7 +1761,7 @@ static void display_list_draw(dk_engine_state_t *st, int idx, int x,
         return;
     table = dl_resolve_in_blob(st, base, blob_len,
                                dk_eng_farptr_from_bytes(base + 0x18));
-    /* Stage 49: all bounds on uintptr_t offsets -- forming
+    /* All bounds on uintptr_t offsets -- forming
      * entry/rec/sub pointers past the blob end (u16 offsets up
      * to 65535) before checking them is pointer UB, and
      * comparing pointers from different allocations is too. */
@@ -1899,7 +1899,7 @@ void dk_eng_FUN_2d99_02b8(dk_engine_state_t *st, int idx, int x, int y,
 /* Polygon fill (2df2:000e) and its clip helpers                      */
 /* ------------------------------------------------------------------ */
 
-/* Stage 2f: faithful reimplementation from disassembly.  Each
+/* Faithful reimplementation from disassembly.  Each
  * clip helper runs only when the ORIGINAL bounding box crosses
  * its clip value, and the fill aborts when a clip leaves
  * <= 2 points.  The x-clip crossing interpolation (023e/02ba)
@@ -1924,15 +1924,15 @@ void dk_eng_FUN_2d99_02b8(dk_engine_state_t *st, int idx, int x, int y,
  * fill differed on exactly these edge rows/columns (233 px
  * at the load state after the 0580 fix).
  *
- * Stage 2x: exact buffer aliasing.  The original's storage is
+ * Exact buffer aliasing.  The original's storage is
  * three adjacent 200-word DGROUP arrays (disassembly +
  * DGROUP image: the four pointer words at 0x41A4..0x41AA hold
  * 0x41AC/0x433C/0x44CC/0x44CC initially and all three arrays
  * are zero in the file image):
- *   0x41AC  point buffer 0 (input points always land here)
- *   0x433C  point buffer 1
- *   0x44CC  edge table A (the port's former table 0)
- *   0x465C  counters (465C/465E/4660/4662/4664)
+ *   0x41AC point buffer 0 (input points always land here)
+ *   0x433C point buffer 1
+ *   0x44CC edge table A (the port's former table 0)
+ *   0x465C counters (465C/465E/4660/4662/4664)
  * The clip helpers ping-pong the point buffers (pointers at
  * 0x41A4 current / 0x41A6 other, swapped by each helper), so
  * after k clips the current points are in buffer k&1.  The
@@ -1943,7 +1943,7 @@ void dk_eng_FUN_2d99_02b8(dk_engine_state_t *st, int idx, int x, int y,
  * (the port's former table 1) aliases the inactive clip
  * buffer word for word, indexed by row y.  Rows a table did
  * not write this call are filled from whatever word is
- * there: for A, a previous fill's edge x (Stage 2w speech5
+ * there: for A, a previous fill's edge x (speech5
  * hover bar); for B, leftover point coordinates (word y is
  * point y/2's x for even y, point (y-1)/2's y for odd y, of
  * the last clip's input list), a previous fill's B edge x,
@@ -1953,7 +1953,7 @@ void dk_eng_FUN_2d99_02b8(dk_engine_state_t *st, int idx, int x, int y,
  * + lo with 16-bit offset wrap (row count in DH, so the row
  * count is (ymax-ymin+1) & 0xFF, 0 meaning 256; the byte
  * count is likewise 16-bit), so a stale endpoint outside the
- * clip rect draws outside it (Stage 2x DOS check at
+ * clip rect draws outside it (DOS check at
  * (9500,5000) heading 16: colour 4 fills x0..63 on row 72
  * and x64..113..116 on rows 74..78, where the port's
  * separate tables + clipped hline drew only x64).
@@ -2075,7 +2075,7 @@ static int poly_clip_y(int in_base, int count, int out_base,
     return o;
 }
 
-/* Stage 51: the target length is tracked for every swap
+/* The target length is tracked for every swap
  * (g_target_len), including DGROUP interiors resolved through
  * dk_eng_resolve_farptr_len, so the fill below always bounds
  * by it instead of falling back to an unbounded hline. */
@@ -2086,7 +2086,7 @@ static int poly_clip_y(int in_base, int count, int out_base,
  * 0 at the 0062/0082 call sites); the `*puVar2 = 0x1234` in
  * the fill loop is the colour word CONCAT11(param_5, param_5),
  * not a literal.  See the section header for the exact
- * buffer-aliasing model (Stage 2x) and retained guards. */
+ * buffer-aliasing model and retained guards. */
 void dk_eng_FUN_2df2_000e(dk_engine_state_t *st, int x0, int y0,
                           const int16_t *points, int count, int color)
 {
@@ -2292,7 +2292,7 @@ void dk_eng_FUN_2b66_015f(const uint8_t *buf, int start, int count)
     if (start < 0)
         start = 0;
     if (start > 255)
-        return; /* Stage 54: start+count overflowed for
+        return; /* Start+count overflowed for
                  * extreme start before this check */
     if (count > 256 - start)
         count = 256 - start;
@@ -2341,7 +2341,7 @@ void dk_eng_FUN_2b66_00d6(void)
  * the copy is reproduced.  Takes no arguments (the disassembly
  * reads no [bp+6]).
  *
- * Stage 2e: in the original the visible page IS the VGA screen
+ * In the original the visible page IS the VGA screen
  * (visible_page_ptr = A000:0000), so this copy is a present.
  * The port keeps g_buf_visible as the saved visible page (the
  * copy_visible_page / overlay restore source) and must ALSO
@@ -2641,7 +2641,7 @@ char *dk_eng_FUN_2998_000e(dk_engine_state_t *st)
  * then 64 rows constant. Flag set: at +0x3C0, 64 rows of 160
  * words then 64 rows constant. Word values: start -0x7F80 (=
  * 0x8080), +0x101 per row for 64 rows (pixel = 0x80+row), then a
- * constant word CONCAT11(ground, ground) for 64 rows.  Stage 2c:
+ * constant word CONCAT11(ground, ground) for 64 rows.:
  * the flag is DGROUP 0x2D8 bit 0 and the ground shade is DGROUP
  * 0x2E8 (save_globals.unk_e4[4], set by 1055:05ad — 6 at the
  * start position), read from the state, not from module statics
@@ -2668,7 +2668,7 @@ void dk_eng_FUN_2998_0458(dk_engine_state_t *st, uint8_t *buf)
             size_t off = (size_t)base + (size_t)row * DRAK_VIDEO_W;
             size_t n = (size_t)width;
             uint8_t v = row < 64 ? (uint8_t)(0x80 + row) : shade;
-            /* Stage 60: unknown buffer (len 0) fills nothing. */
+            /* Unknown buffer (len 0) fills nothing. */
             if (off >= len)
                 continue;
             if (len - off < n)
@@ -2688,7 +2688,7 @@ void dk_eng_FUN_2998_04df(dk_engine_state_t *st, int x0, int y0,
     int64_t xa = x0, xb = x1, ya = y0, yb = y1;
     int64_t yy, xx;
     (void)st;
-    /* Stage 61: intersect with the screen first -- the old
+    /* Intersect with the screen first -- the old
      * loops walked the whole (possibly INT_MIN..INT_MAX)
      * rectangle skipping off-screen pixels, hanging the
      * frame.  Off-screen pixels were never written, so the
@@ -2795,7 +2795,7 @@ void dk_eng_FUN_2998_0568(dk_engine_state_t *st)
         off = (heading >> 3) - 2;
         if (off < 0)
             off += 32;
-        /* Stage 51: the walk is off*32 + 3*8 + 168 bytes from
+        /* The walk is off*32 + 3*8 + 168 bytes from
          * the resolved base, for every segment kind (blob,
          * DGROUP, VGA) -- the old form only checked a minimum
          * 64 bytes and only for blobs, so a short blob or a
@@ -2860,15 +2860,15 @@ void dk_eng_FUN_2998_0062(dk_engine_state_t *st)
  * (29f7 delta -0x5DD0 -> 0x2E9), so the original fill colour
  * is the per-shape colour byte XOR the shade byte.
  *
- * Stage 2e integration proved the formula but reverted its
+ * Integration proved the formula but reverted its
  * application: upstream geometry was wrong and the shade-only
  * fill (6 at load) camouflaged that against the DOS field
  * colour 6 (ground diff 6,712 -> 12,356 px, and 11dc:1825
  * read colour 4 at (164,124)/(200,124), re-entering 0d1e).
- * Stage 2f found the upstream error -- 29f7:0580 projected
+ * Found the upstream error -- 29f7:0580 projected
  * with a 16-bit byte-swap of x instead of the original 32-bit
  * (x << 8) -- and landed the XOR together with that fix. See
- * renderer NOTES Stage 2f ground. */
+ * renderer NOTES ground. */
 void dk_eng_FUN_2998_0082(dk_engine_state_t *st)
 {
     dk_rend_view_buffers_t views = dk_eng_view_buffers();
@@ -2908,7 +2908,7 @@ void dk_eng_FUN_2998_00aa(dk_engine_state_t *st, dk_rend_view_t *view)
     if (view->unk_a0 == 0 && view->unk_a2 == 0 &&
         view->point_count == 0)
         return;
-    /* Stage 2c: +0xA0/+0xA2 is a FAR pointer into the exte shape
+    /* +0xA0/+0xA2 is a FAR pointer into the exte shape
      * buffer, not an offset into the view block (the old code
      * returned early when the offset was >= 0x1F4, which it almost
      * always is). Resolve it through the blob registry. */
@@ -2922,7 +2922,7 @@ void dk_eng_FUN_2998_00aa(dk_engine_state_t *st, dk_rend_view_t *view)
         count = list[0];
         if (count == 0)
             return;
-        /* Stage43/51: shape ids at list[6..6+count) must lie
+        /* Shape ids at list[6..6+count) must lie
          * inside the resolved length for every segment kind
          * (the old form let a DGROUP list near the state end
          * read past it). */
@@ -2958,7 +2958,7 @@ void dk_eng_FUN_2998_00aa(dk_engine_state_t *st, dk_rend_view_t *view)
  * clipped points (|x| <= 3000 when y < 0x8C -- with the
  * original's asymmetric quirk: the low side only triggers below
  * -3500 but clamps to -3000), projects, and fills via 0062.
- * Stage 2c: the shade is colors[idx] from the 4-byte color array
+ * The shade is colors[idx] from the 4-byte color array
  * at DGROUP 0x382 (03 07 06 02), and the geometry is the 8 words
  * at DGROUP 0x386 + idx*16 — both read from the state, not from
  * the module statics nothing ever installed. */

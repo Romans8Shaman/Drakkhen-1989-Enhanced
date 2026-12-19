@@ -1,5 +1,5 @@
 /* renderer_file_loader.c -- 2c92:0006, the raw file loader
- * (Stage 2d integration, 2026-12-05).
+ * (integration, 2026-12-05).
  *
  * Own translation unit for the same reason as
  * renderer_chunk_loader.c: the renderer test defines a
@@ -46,7 +46,7 @@ static bool file_join_path(char *out, size_t out_len,
     size_t dir_len, name_len, slash;
     if (!game_dir || !name)
         return false;
-    /* Stage 61: the name comes from a DGROUP far pointer
+    /* The name comes from a DGROUP far pointer
      * (corrupt state / crafted data can point it at any
      * string); game files are flat basenames, so a name
      * containing a separator or drive colon -- e.g.

@@ -1,5 +1,5 @@
-# Stage 31 mechanics smart script: differential probe + CTest.
-# Stage 39: the differential binary path now uses
+# Mechanics smart script: differential probe + CTest.
+# The differential binary path now uses
 # DRAKKHEN_UNPACKED_DIR; the old tmp-scratch relative path did
 # not exist in the repo layout, so the differential silently
 # skipped in every repo CTest run.
@@ -36,7 +36,7 @@ if(DRAKKHEN_BUILD_TESTS)
         "$<TARGET_FILE:dk_mech_probe>"
         "${DRAKKHEN_UNPACKED_DIR}/DRAKM.01.bin")
   else()
-    # Stage 62: failing placeholder, never a silent skip
+    # Failing placeholder, never a silent skip
     # (see src/creator/CMakeLists.txt cli_parsers).
     message(WARNING
       "Python3 not found: mechanics_script test cannot run")

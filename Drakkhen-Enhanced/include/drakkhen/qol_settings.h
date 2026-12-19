@@ -49,10 +49,10 @@ typedef struct {
     int master_volume; /* 0..100, default 100 */
     bool mute;
     qol_controls_t controls;
-    /* QoL 9-16.  Every default reproduces Stage 34 exactly:
+    /* QoL 9-16.  Every default reproduces exactly:
      * graphics integer/square/nearest/100%, sound game volumes
      * with no mono/limiter/captions, movement run/strafe off,
-     * difficulty all 100% (night 2/day, the Stage 33 value),
+     * difficulty all 100% (night 2/day, the value),
      * accessibility all off at text scale 1. */
     qol_graphics_settings_t graphics;
     qol_sound_settings_t sound;

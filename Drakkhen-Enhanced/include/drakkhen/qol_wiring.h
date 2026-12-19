@@ -1,4 +1,4 @@
-/* qol_wiring.h -- Stage 48: wiring for the QoL surfaces that
+/* qol_wiring.h -- wiring for the QoL surfaces that
  * were libraries only (save slots/quicksave/autosave, item
  * compare, enemy hover, message-log capture, in-game load
  * hook).  Pure helpers + two pending-event flags live here so
@@ -108,7 +108,7 @@ void qol_wiring_note_original_save(void);
 bool qol_wiring_take_original_save(void);
 void qol_wiring_reset_pending(void); /* tests / startup */
 
-/* Modal-panel button isolation (Stage 53): while a panel is
+/* Modal-panel button isolation: while a panel is
  * open, record the held button level in *suppressed and
  * return 0; after it closes, mask those bits until each is
  * released, so a click/stick press that began (or was held)

@@ -1,5 +1,5 @@
 /* launcher_calibration.c -- joystick calibration
- * (FUN_0000_1654/167a, Stage 2q; extracted Stage 2t).
+ * (FUN_0000_1654/167a,; extracted).
  *
  * The original prompts for upper-left, centre, then lower-right
  * ("Please hold stick at position shown. Push action button
@@ -12,7 +12,7 @@
  * no persistence.  A failed/cancelled calibration clears any
  * previous one, as 1654 cleared its flag first.
  *
- * Scripted input (Stage 2t): each wait-loop iteration advances
+ * Scripted input: each wait-loop iteration advances
  * the scripted pump counter once (drak_script_begin_pump)
  * before draining events and polling the stick, exactly as the
  * engine/creator pumps do, so a stick level scheduled with
@@ -106,7 +106,7 @@ void dk_launcher_run_joystick_calibration(void)
         return;
     }
     /* Advance one scripted pump so a stick scheduled present
-     * at pumps=1 passes this presence check (Stage 2t); a real
+     * at pumps=1 passes this presence check; a real
      * stick is unaffected. */
     drak_script_begin_pump();
     if (!drak_joystick_poll(&joy)) {

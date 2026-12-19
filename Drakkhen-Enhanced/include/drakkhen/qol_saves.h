@@ -30,7 +30,7 @@
  * they renamed into place, OBJET and ACTIV first and PERSO LAST.
  * PERSO is the commit marker: a crash before its rename leaves
  * the previous PERSO (the previous save's party/zone) in place,
- * never a half-written file.  Stage 50: the replace is atomic
+ * never a half-written file.  The replace is atomic
  * on Windows too (MoveFileExW via drak_replace_utf8; the old
  * remove-then-rename window is gone) and paths are UTF-8 /
  * long-path safe.  The tmp payloads are not fsync'ed here, so
@@ -61,7 +61,7 @@ extern "C" {
 #define DK_QOL_MANUAL_SLOTS 8
 #define DK_QOL_AUTO_SLOTS 3
 #define DK_QOL_TOTAL_SLOTS (DK_QOL_MANUAL_SLOTS + 1 + DK_QOL_AUTO_SLOTS)
-#define DK_QOL_PATH_MAX DRAK_PATH_MAX /* Stage 50 */
+#define DK_QOL_PATH_MAX DRAK_PATH_MAX 
 #define DK_QOL_LABEL_MAX 64
 
 typedef enum {
@@ -110,9 +110,9 @@ typedef struct {
     bool has_meta_file;   /* META.TXT was present and parsed */
     dk_qol_slot_t slot;
     time_t timestamp;     /* META.TXT time, else PERSO mtime, else 0 */
-    uint64_t sequence;    /* META.TXT write sequence (Stage 53):
+    uint64_t sequence;    /* META.TXT write sequence:
                              breaks same-second autosave ties;
-                             0 when absent (pre-Stage-53 META) */
+                             0 when absent (earlier META) */
     char label[DK_QOL_LABEL_MAX];
     /* Parsed from the decoded PERSO image; valid when exists. */
     int zone;             /* globals.zone, engine zone 0..3 */
@@ -130,7 +130,7 @@ dk_qol_save_result_t dk_qol_saves_slot_dir(const char *base_dir,
                                            dk_qol_slot_t slot,
                                            char *buf, size_t buf_len);
 
-/* Fog sidecar path for a slot (Stage 53): "<slot dir>/
+/* Fog sidecar path for a slot: "<slot dir>/
  * PERSO.SAV.qol-map.bin", the same name the load path uses
  * next to the stock PERSO.SAV, so each slot carries its own
  * visited-fog instead of sharing the stock save's.  The
@@ -178,13 +178,13 @@ int dk_qol_saves_list(const char *base_dir,
  * an empty slot first (lowest index), else the oldest timestamp
  * (ties: lowest index).  Pure helper over caller-supplied state,
  * plus the filesystem version and a write-through convenience.
- * Stage 41: a corrupt autosave (unreadable/wrong-size PERSO or
+ * A corrupt autosave (unreadable/wrong-size PERSO or
  * incomplete trio) counts as empty and is replaced first.
  */
 int dk_qol_autosave_pick(const bool exists[DK_QOL_AUTO_SLOTS],
                          const time_t timestamps[DK_QOL_AUTO_SLOTS]);
 /* As above, with META write sequences breaking timestamp
- * ties (Stage 53): among equal timestamps the lowest
+ * ties: among equal timestamps the lowest
  * sequence is oldest.  Without this, autosaves written in
  * the same second collapsed onto autosave 1 forever, since
  * the overwritten slot's timestamp never became strictly

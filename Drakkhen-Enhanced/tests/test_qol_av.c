@@ -61,7 +61,7 @@ int main(void)
     check(qol_flash_clamp_channel(&g, false, 0, 255) == 32 &&
               qol_flash_clamp_channel(&g, false, 255, 0) == 223,
           "flash clamp limits both directions");
-    /* Stage 41 convergence: pending until target reached. */
+    /* Convergence: pending until target reached. */
     {
         int v = 0, steps = 0;
         check(qol_flash_clamp_pending(&g, false, 0, 255),

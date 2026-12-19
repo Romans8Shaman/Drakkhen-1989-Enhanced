@@ -147,7 +147,7 @@ int dk_qol_spell_duration_ticks(const dk_qol_spell_info_t *info,
     if (caster_level < 1)
         caster_level = 1;
     ticks = (long)info->duration_ticks * (long)caster_level;
-    if (ticks > 0xFFF) /* enhanced/QoL saturation, Stage 32 */
+    if (ticks > 0xFFF) /* enhanced/QoL saturation,  */
         ticks = 0xFFF;
     return (int)ticks;
 }
@@ -455,7 +455,7 @@ int dk_qol_format_item_compare(char *buf, size_t cap,
     if (cand.category != worn_info.category &&
         (cand.category == DK_QOL_ITEM_WEAPON ||
          cand.category == DK_QOL_ITEM_ARMOUR)) {
-        /* Stage 53: shield and weapons share equip group 6
+        /* Shield and weapons share equip group 6
          * (the hand slot), so the worn comparable can be the
          * other category.  A delta against its zero
          * weapon/armour value was misleading ("armour +6"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 31 regression test: model self-test + simulation assertions
+"""Regression test: model self-test + simulation assertions
 + differential assertions vs the port (when probe and unpacked
 binary are available).  Usage: test_mechanics.py [probe] [bin]"""
 import os
@@ -37,7 +37,7 @@ def main():
          "clock_phase": 0, "heading": 92})
     assert action == "TELEPOR_OUT", action
     print("campaign policy: low-HP zone13 -> TELEPOR_OUT PASS")
-    # Stage 56 validation regressions.
+    # Validation regressions.
     for bad in (lambda: dk.level_for_xp(-1, 10000),
                 lambda: dk.level_for_xp(4, 0),
                 lambda: dk.simulate_battles(-1),
@@ -56,7 +56,7 @@ def main():
     else:
         raise AssertionError("solve --kind 999 accepted")
     print("stage56 validation: invalid inputs rejected PASS")
-    # Stage 56: probe/bin paths supplied (CMake always
+    # Probe/bin paths supplied (CMake always
     # supplies both) but missing used to print "skipped" and
     # PASS, so a fresh checkout without the unpacked binary
     # reported a green mechanics_script with the differential
@@ -90,7 +90,7 @@ def main():
         print("table extraction: embedded constants match DGROUP")
     else:
         print("differential: skipped (probe/bin not available)")
-    # Stage 55: an over-long probe request line yields exactly
+    # An over-long probe request line yields exactly
     # one error result; its tail is not a second request.
     if len(sys.argv) >= 2 and os.path.exists(sys.argv[1]):
         with tempfile.TemporaryDirectory() as td:

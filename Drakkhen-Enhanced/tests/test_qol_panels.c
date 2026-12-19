@@ -74,9 +74,9 @@ int main(void)
         check(nonzero > 1000, "spell grid draws");
     }
 
-    /* Stage 53: spell detail at text scale 2 draws at
+    /* Spell detail at text scale 2 draws at
      * scale 1 (no clipped tail): detail rows y=148..152
-     * and, since Stage 57, a wrapped row y=156..160;
+     * and, since, a wrapped row y=156..160;
      * nothing in y=162..165 above the hints at y=166. */
     memset(fb, 0, sizeof(fb));
     qol_spell_grid_draw(&grid, &caster, "MALIKA", fb,
@@ -95,7 +95,7 @@ int main(void)
               "stage53 spell detail scale2 not clipped");
     }
 
-    /* Stage 57: a long detail (SHIELD) wraps onto the
+    /* A long detail (SHIELD) wraps onto the
      * second detail row instead of truncating its tail. */
     grid.cursor = 8;
     memset(fb, 0, sizeof(fb));
@@ -174,7 +174,7 @@ int main(void)
             check(nonzero > 500, "inventory panel draws");
         }
     }
-    /* Stage 40: D then R then U must not revert the repair
+    /* D then R then U must not revert the repair
      * (undo invalidated by repair of the snapshot member). */
     {
         dk_char_record_t party[DK_PARTY_SIZE];
@@ -210,7 +210,7 @@ int main(void)
         check(strstr(panel.message, "Nothing to undo") != NULL,
               "stage40 undo after repair invalidated");
     }
-    /* Stage 41: member validation, grid overflow, panel close
+    /* Member validation, grid overflow, panel close
      * invalidates undo, corrupt panel indices are repaired. */
     qol_spell_grid_init(&grid, 99, 3);
     check(grid.member == 0, "stage41 spell grid member validated");

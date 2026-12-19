@@ -65,7 +65,7 @@ int main(void)
           "undo exact items");
     check(!qol_inventory_undo_drop(&party[0], 0, &snap),
           "undo consumed");
-    /* Stage 40: a second drop with nothing to drop must not
+    /* A second drop with nothing to drop must not
      * overwrite the first drop's undo snapshot. */
     n = qol_inventory_drop_all_unequipped(&party[0], 0, &snap);
     check(n == 3, "stage40 re-drop drops 3");
@@ -110,7 +110,7 @@ int main(void)
         check(qol_inventory_place_overflow(party, 0, &loot, true) == -1,
               "overflow all full fails");
     }
-    /* Stage 41: undo refuses when current state differs from
+    /* Undo refuses when current state differs from
      * the exact post-drop snapshot (intervening change), and
      * the stale snapshot is consumed. */
     {
@@ -135,7 +135,7 @@ int main(void)
                   rec.items[1].id == 0x25,
               "stage41 undo unchanged state works");
     }
-    /* Stage 62: bulk sort must not invent a magic marker.
+    /* Bulk sort must not invent a magic marker.
      * unk_3f[2] == 0 (none selected) with worn magic items
      * that re-sort used to come back as the sorted position
      * of slot 0 (here 1).  A present marker still tracks. */

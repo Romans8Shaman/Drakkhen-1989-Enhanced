@@ -49,8 +49,8 @@ static void sort_items(dk_item_t items[DK_ITEM_SLOTS],
 static void sort_record(dk_char_record_t *rec)
 {
     sort_items(rec->items, &rec->held_weapon_slot);
-    /* Stage 62: unk_3f[2] == 0 means no magic marker is
-     * selected (the Stage 47 engine-sort guard).  Tracking
+    /* Unk_3f[2] == 0 means no magic marker is
+     * selected (the engine-sort guard).  Tracking
      * slot 0 unconditionally and writing its sorted position
      * back invented a marker (e.g. 0 -> 1) on every bulk
      * drop/transfer/overflow sort.  Only track/write back
@@ -95,7 +95,7 @@ int qol_inventory_drop_all_unequipped(dk_char_record_t *rec,
     int i, dropped = 0;
     qol_inventory_snapshot_t before;
     if (!rec || member < 0 || member >= DK_PARTY_SIZE) return -1;
-    /* Stage 40: only commit the snapshot when something was
+    /* Only commit the snapshot when something was
      * actually dropped.  A second D press (0 dropped) used to
      * overwrite the first drop's snapshot, losing its undo. */
     memset(&before, 0, sizeof(before));

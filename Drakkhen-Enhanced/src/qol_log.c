@@ -94,7 +94,7 @@ static int log_push_inner(dk_qol_log_t *log, const char *msg,
 
     if (log == NULL || msg == NULL || msg[0] == '\0')
         return 0;
-    /* Stage 44: whitespace-only messages add nothing
+    /* Whitespace-only messages add nothing
      * (dialogue panel-clear floods). */
     {
         const char *q = msg;
@@ -104,7 +104,7 @@ static int log_push_inner(dk_qol_log_t *log, const char *msg,
             return 0;
     }
     if (check_duplicate) {
-        /* Stage 53: exact-duplicate-of-newest, compared in
+        /* Exact-duplicate-of-newest, compared in
          * stored (trimmed/wrapped) form.  The old filter
          * compared the whole trimmed message against the
          * single newest line, so a repeated message that
@@ -137,7 +137,7 @@ static int log_push_inner(dk_qol_log_t *log, const char *msg,
         const char *nl = strchr(p, '\n');
         size_t len = nl ? (size_t)(nl - p) : strlen(p);
 
-        /* Stage 48: trim dialogue padding per segment; a
+        /* Trim dialogue padding per segment; a
          * segment that is all padding adds no line. */
         while (len > 0 && (*p == ' ' || *p == '\t' || *p == '\r')) {
             p++;

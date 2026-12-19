@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 1f9d:25f2 -- adapter (Stage 2j): real implementation is combat's
+/* 1f9d:25f2 -- adapter: real implementation is combat's
  * dk_eng_set_faction; spells calls the FUN_ name. */
 void dk_eng_FUN_1f9d_25f2(dk_engine_state_t *st, dk_char_record_t *rec,
                           uint8_t faction)

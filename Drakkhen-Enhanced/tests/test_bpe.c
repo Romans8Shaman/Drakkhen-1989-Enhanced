@@ -1,8 +1,8 @@
-/* test_bpe.c -- verify the C BPE decoder against Stage 1 reference outputs.
+/* test_bpe.c -- verify the C BPE decoder against reference outputs.
  *
  * Decodes the game's containers with the C decoder and compares the
  * results byte-for-byte against the reference files produced by the
- * Python decoder in Stage 1 (the unpacked/ .bin files).
+ * Python decoder in  (the unpacked/.bin files).
  *
  * Usage: test_bpe [game_dir] [unpacked_dir]
  * Defaults come from the build (DRAKKHEN_DEFAULT_GAME_DIR /
@@ -18,7 +18,7 @@
  */
 
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L /* symlink/link (Stage 50 tests) */
+#define _POSIX_C_SOURCE 200809L /* symlink/link (tests) */
 #endif
 #include "drakkhen/bpe.h"
 #include "drakkhen/platform.h"
@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Stage 56: build-time default paths come from the generated
+/* Build-time default paths come from the generated
  * drakkhen_paths.h (see root CMakeLists.txt); the fallback
  * below keeps manual compiles working. */
 #if defined(__has_include)
@@ -114,7 +114,7 @@ static void check_bare_chunk(const char *game_dir, const char *file,
     free(got);
 }
 
-/* Stage 2i fuzz regression: a crafted expansion bomb (40 doubling
+/* Fuzz regression: a crafted expansion bomb (40 doubling
  * pairs -> 2^40 output from 125 packed bytes) and corrupt headers
  * claiming huge sizes must fail cleanly, not attempt the
  * allocation.  Before the fix the bomb aborted under ASan
@@ -168,14 +168,14 @@ static void check_bomb(void) {
     }
 }
 
-/* ---- Stage 2o: allocation-failure (OOM) paths ----
+/* ---- Allocation-failure (OOM) paths ----
  *
  * Every allocation point in bpe.c (raw-block realloc, pair-block
  * realloc, whole-file malloc, zero-length malloc) and files.c
  * (drak_read_file malloc, which is also the palette/.XT loaders'
  * only allocation; the font loader allocates through bpe.c) is
  * failed in turn via the test hooks: for each operation, arm
- * "skip k allocations, fail the next" for k = 0, 1, 2, ... until
+ * "skip k allocations, fail the next" for k = 0, 1, 2,... until
  * the operation succeeds. Every armed run must fail cleanly
  * (NULL/false, out-params and caller structs untouched) and an
  * immediate unarmed retry must succeed byte-identically -- the
@@ -189,7 +189,7 @@ static void check_bomb(void) {
 
 static int g_alloc_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -359,7 +359,7 @@ static void check_alloc_streams(void) {
 }
 
 static void check_alloc_zero_and_null(void) {
-    /* Zero-length success is non-NULL (Stage 2o fix) and its one
+    /* Zero-length success is non-NULL (fix) and its one
      * allocation can fail. */
     static const uint8_t raw_empty[4] = {0, 0, 0, 0};
     static const uint8_t pair_empty[7] = {1, 0, 0, 0, 'X', 'A', 'B'};
@@ -911,7 +911,7 @@ static void check_alloc_assets(const char *game_dir) {
 
     /* Font: allocations are bpe.c's (file malloc + decode
      * reallocs); sweep every one. Failure leaves *out untouched
-     * (Stage 2o fix: header fields were committed before
+     * (fix: header fields were committed before
      * validation finished). */
     snprintf(path, sizeof(path), "%s/SPOC_VGA.6C0", game_dir);
     {
@@ -977,13 +977,13 @@ static void check_alloc_assets(const char *game_dir) {
     }
 }
 
-/* Stage 2o integration: central case-insensitive basename
+/* Integration: central case-insensitive basename
  * resolution (files.c) and bare-chunk trailing-byte rejection.
  * Preference: exact, then UPPER, then lower, then a unique
  * mixed-case spelling; ambiguous mixed spellings fail closed.
  * Skipped on Windows, whose filesystem cannot hold the
  * case-variant files this test creates side by side.  The
- * helpers themselves are portable (Stage 50 UTF-8 fopen). */
+ * helpers themselves are portable (UTF-8 fopen). */
 #ifndef _WIN32 /* only the case test uses it */
 static bool write_exact(const char *path, const void *data, size_t len) {
     FILE *f = drak_fopen_utf8(path, "wb");
@@ -1041,7 +1041,7 @@ static void check_case_resolution(const char *game_dir) {
     /* Default macOS APFS is case-insensitive like Windows: the
      * case-variant files below cannot coexist there.  Probe at
      * runtime (a case-sensitive APFS volume still runs the test)
-     * and skip cleanly instead of failing.  Stage 2u. */
+     * and skip cleanly instead of failing.. */
     if (write_exact("/tmp/DkCaseProbe.Txt", "x", 1)) {
         FILE *probe = fopen("/tmp/DKCASEPROBE.TXT", "rb");
         if (probe) {
@@ -1203,7 +1203,7 @@ static void check_case_resolution(const char *game_dir) {
 }
 
 
-/* ---- Stage 50: atomic replace, UTF-8 and long paths ---- */
+/* ---- Atomic replace, UTF-8 and long paths ---- */
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>

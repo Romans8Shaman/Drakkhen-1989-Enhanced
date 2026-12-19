@@ -1,7 +1,7 @@
 /* qol_rules.h -- QoL items 14-16 pure rules: movement,
  * difficulty scaling, and accessibility state.
  *
- * Defaults reproduce the Stage 34 qol build exactly.  The
+ * Defaults reproduce the qol build exactly.  The
  * engine integration points call these helpers only after the
  * original value/RNG draw has been produced, so changing a
  * percentage does not change RNG order or count.  Percentage
@@ -75,7 +75,7 @@ bool qol_encounter_roll_succeeds(int roll, int percent);
  * any RNG draw the original made. */
 int qol_regen_countdown(int original_countdown, int percent);
 
-/* Stage 41 night count on load: clock 1..3 is dawn/day before
+/* Night count on load: clock 1..3 is dawn/day before
  * the night trigger (clock 4/5), so the coming night gets the
  * full configured count even when the save predates QoL (saved
  * gate 1) or the setting changed.  During/after night the

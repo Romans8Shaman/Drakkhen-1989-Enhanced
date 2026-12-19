@@ -13,7 +13,7 @@
  *   machine, and the floppy branch (1da9 + "not write-protected")
  *   is skipped.  The port is always a hard-disk install (030A=1)
  *   with a drive count (21B0) of 2, so the screen shows F1/F2/F3.
- * - Music (Stage 2r): the original creator plays the intro
+ * - Music: the original creator plays the intro
  *   file's chunk 3 (AdLib) / chunk 1 (speaker) bank during
  *   party creation, F9 toggles mute, and it stops before the
  *   save flow.  The port does the same through the platform
@@ -44,7 +44,7 @@ void dk_creator_sound_event(int id)
     (void)id;
 }
 
-/* 20f3 music load/start (Stage 2r).  The original detects IFGM
+/* 20f3 music load/start.  The original detects IFGM
  * (1f58): present -> 'MA' and intro chunk 3, absent -> 'MB' and
  * intro chunk 1 (INTRO chunk 3 is the MUSIC chunk 9 ADLM bank,
  * chunk 1 the MUSIC chunk 1 speaker bank).  The port always has
@@ -118,14 +118,14 @@ bool dk_creator_find_config(dk_creator_state_t *st, uint8_t *byte_out)
 
     st->hard_disk = 1;
     for (i = 1; i <= 8; i++) {
-        char name[16]; /* Stage 30C: sized for any int so GCC -O1 -Wformat-truncation stays silent; i is 1..8 */
+        char name[16]; /* Sized for any int so GCC -O1 -Wformat-truncation stays silent; i is 1..8 */
         size_t len = 0;
         uint8_t *data;
         snprintf(name, sizeof(name), "drk%d", i);
         data = dk_creator_read_game_file(st, name, &len);
         if (data && len == 0) {
             /* Empty config file: no card byte; keep scanning
-             * (Stage 2o) instead of selecting the EGA table. */
+             * instead of selecting the EGA table. */
             free(data);
             data = NULL;
         }
@@ -148,7 +148,7 @@ bool dk_creator_check_disks(dk_creator_state_t *st)
 {
     int i;
     for (i = 1; i <= 8; i++) {
-        char name[16]; /* Stage 30C: sized for any int so GCC -O1 -Wformat-truncation stays silent; i is 1..8 */
+        char name[16]; /* Sized for any int so GCC -O1 -Wformat-truncation stays silent; i is 1..8 */
         char path[DRAK_PATH_MAX];
         size_t len = 0;
         uint8_t *data;
@@ -313,7 +313,7 @@ static bool load_spoc(dk_creator_state_t *st, const char *name)
 }
 
 /* 103c:0068 -- load the palette, brightening raw 6-bit values
- * below 0x3B by +5, then install it.  Stage 2k disassembly check
+ * below 0x3B by +5, then install it.  Disassembly check
  * (file offset 0xE28 in unpacked/DRAKM.00.bin): the counter runs
  * 0..0x2FF over all 768 bytes with no skip, so entry 0 IS
  * brightened (GAME.6AL entry 0 raw (0,0,0) -> DAC (5,5,5) -> RGB
@@ -322,7 +322,7 @@ static bool load_spoc(dk_creator_state_t *st, const char *name)
  * is left unchanged.  The install (13e9:0165) writes DAC index 0
  * first (`out 0x3C8, 0`, count 0x100).  Raw bytes are read here
  * rather than recovered from scaled RGB so the > 63 case stays
- * exact (no shipped .AL byte exceeds 63). */
+ * exact (no shipped.AL byte exceeds 63). */
 bool dk_creator_load_palette(dk_creator_state_t *st, const char *name)
 {
     size_t len = 0;
@@ -428,7 +428,7 @@ int dk_creator_run_interactive(const char *game_dir,
     int result = -1;
 
     memset(&st, 0, sizeof(st));
-    /* Stage 50: over-long dirs fail instead of truncating to a
+    /* Over-long dirs fail instead of truncating to a
      * different directory. */
     if ((game_dir && strlen(game_dir) >= sizeof(st.game_dir)) ||
         (out_dir && strlen(out_dir) >= sizeof(st.out_dir)))
@@ -438,7 +438,7 @@ int dk_creator_run_interactive(const char *game_dir,
     strcpy(st.out_dir, out_dir ? out_dir : ".");
     st.scripted = false;
 
-    /* Preflight (Stage 2t): config, SPOC/font and palette are
+    /* Preflight: config, SPOC/font and palette are
      * verified before the window opens, with named errors.
      * Previously the platform initialised first and a missing
      * config drew the disk-error box before font/palette load
@@ -544,7 +544,7 @@ int dk_creator_run_scripted(const char *game_dir, const char *out_dir,
     memset(&st, 0, sizeof(st));
     if (strlen(game_dir) >= sizeof(st.game_dir) ||
         (out_dir && strlen(out_dir) >= sizeof(st.out_dir)))
-        return -1; /* Stage 50: fail closed, never truncate */
+        return -1; /* Fail closed, never truncate */
     strcpy(st.game_dir, game_dir);
     strcpy(st.out_dir, out_dir ? out_dir : ".");
     st.scripted = true;
@@ -557,8 +557,8 @@ int dk_creator_run_scripted(const char *game_dir, const char *out_dir,
         return -1;
 
     /* Side saves first, then PERSO.SAV -- the original 1283:0154
-     * order (Stage 2h).  The scripted path previously wrote
-     * PERSO.SAV first, so a missing/truncated .1sr template left
+     * order.  The scripted path previously wrote
+     * PERSO.SAV first, so a missing/truncated.1sr template left
      * a fresh PERSO.SAV behind despite reporting failure. */
     if (dk_creator_write_side_saves(st.game_dir, st.out_dir) != 0)
         return -1;

@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* 170e:06d6 -- adapter (Stage 2j): scripts' invented name for
+/* 170e:06d6 -- adapter: scripts' invented name for
  * spells' effect-duration clear. */
 void dk_eng_clear_effects(dk_engine_state_t *st, dk_char_record_t *rec)
 {

@@ -8,7 +8,7 @@
 #include "drakkhen/qol_map.h"
 #include "drakkhen/qol_help.h"
 #include "drakkhen/qol_settings.h"
-#include "drakkhen/qol_wiring.h" /* Stage 48 item compare */
+#include "drakkhen/qol_wiring.h" /* Item compare */
 
 static int clamp_text_scale(int text_scale)
 {
@@ -190,7 +190,7 @@ void qol_spell_grid_draw(const qol_spell_grid_t *grid,
         detail, sizeof(detail),
         grid->cursor < 1 || grid->cursor > DK_QOL_SPELL_COUNT
             ? 1 : grid->cursor, caster);
-    /* Stage 57 visual pass: the detail string routinely
+    /* Visual pass: the detail string routinely
      * exceeds the 72 chars that fit at scale 1 (14 + 72*4),
      * so the old detail[72] truncation cut the cost/reason
      * tail off-screen.  Wrap at a word boundary onto a
@@ -430,7 +430,7 @@ bool qol_inventory_panel_handle_key(qol_inventory_panel_t *panel,
             &party[panel->member], &cost,
             qol_settings_current()->help.breakage_percent);
         if (n > 0 && panel->snapshot.member == panel->member)
-            panel->snapshot.valid = false; /* Stage 40: undo
+            panel->snapshot.valid = false; /* Undo
                 after repair would restore pre-repair items
                 without refunding the jades. */
         (void)snprintf(panel->message, sizeof(panel->message),
@@ -444,7 +444,7 @@ bool qol_inventory_panel_handle_key(qol_inventory_panel_t *panel,
             &party[panel->member], &party[panel->target]);
         if (n > 0 && (panel->snapshot.member == panel->member ||
                       panel->snapshot.member == panel->target))
-            panel->snapshot.valid = false; /* Stage 40: undo
+            panel->snapshot.valid = false; /* Undo
                 after a transfer involving the snapshot member
                 would overwrite/dupe transferred items. */
         (void)snprintf(panel->message, sizeof(panel->message),
@@ -480,7 +480,7 @@ void qol_inventory_panel_draw(const qol_inventory_panel_t *panel,
     for (i = 0; i < DK_PARTY_SIZE; i++) {
         const dk_char_record_t *rec = &party[i];
         if (text_scale > 1) {
-            /* Stage 57: full line is ~38 chars = 304px at
+            /* Full line is ~38 chars = 304px at
              * scale 2 and clipped the free/target tail. */
             (void)snprintf(line, sizeof(line),
                            "%s%.6s HP%d/%d UNEQ%d FREE%d%s",
@@ -513,11 +513,11 @@ void qol_inventory_panel_draw(const qol_inventory_panel_t *panel,
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 8,
                    "LEFT/RIGHT MEMBER, TAB TARGET", palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 18,
-                   "D DROP, U UNDO, T TRANSFER, R REPAIR" /* Stage43 hint */,
+                   "D DROP, U UNDO, T TRANSFER, R REPAIR" /* Hint */,
                    palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 34, message,
                    palette->text, text_scale);
-    /* Stage 48: item compare vs worn, for the selected
+    /* Item compare vs worn, for the selected
      * member's unequipped weapon/armour (display only). */
     {
         char lines[3][64];

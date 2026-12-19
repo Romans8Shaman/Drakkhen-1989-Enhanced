@@ -467,7 +467,7 @@ static uint8_t ifgm_seq_read8(dk_ifgm_voice_t *v) {
 static void ifgm_process_events(dk_ifgm_t *d, dk_ifgm_voice_t *v) {
     for (;;) {
         uint8_t code;
-        /* Stage 54: a sequence that runs off the end of its bank
+        /* A sequence that runs off the end of its bank
          * without a wait/end event used to loop here forever:
          * the bounded read returns code 0 (end, no wait bit)
          * without advancing.  Treat bank end as the end event

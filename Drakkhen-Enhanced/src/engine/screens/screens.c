@@ -1,4 +1,4 @@
-/* screens.c -- the Drakkhen engine screens subsystem (Stage 2b part 2).
+/* screens.c -- the Drakkhen engine screens subsystem ().
  *
  * Port of the 109 screens functions (logs/engine_subsystems.csv):
  * inventory / character / dialogue / shop / temple UI, the F-key
@@ -15,11 +15,11 @@
  * renames).  Ghidra's named globals map as follows (established by
  * the sibling subsystems and by the DGROUP layout):
  *   heading_byte  -> st->save_globals.heading
- *   party_x/y     -> st->save_globals.x / .y
+ *   party_x/y     -> st->save_globals.x /.y
  *   clock_1       -> st->save_globals.clock_a (scripts' 055b uses the
  *                    same field for the same 4/5 test)
- *   pointer_x/y   -> st->pointer_state.ptr_x / .ptr_y
- *   button_1/2    -> st->pointer_state.buttons_a / .buttons_b
+ *   pointer_x/y   -> st->pointer_state.ptr_x /.ptr_y
+ *   button_1/2    -> st->pointer_state.buttons_a /.buttons_b
  *                    (UNVERIFIED which is which; see NOTES.md)
  *   last_scancode -> st->pointer_state.last_scancode
  *   zone_id/sub   -> st->zone_id / st->zone_sub
@@ -44,7 +44,7 @@
  */
 
 #include "../world/world.h" /* dk_view_buffers_t (world-owned) */
-#include "../main/main.h" /* dk_engine_quit_requested / frame_cap (Stage 8: 0ebe/shop loops; the run state itself lives in drakkhen_core now, so subsystem tests link it -- see engine_run.h) */
+#include "../main/main.h" /* dk_engine_quit_requested / frame_cap (0ebe/shop loops; the run state itself lives in drakkhen_core now, so subsystem tests link it -- see engine_run.h) */
 #include "renderer/renderer.h" /* dk_eng_renderer_target, registered_blob */
 
 #include "screens.h"
@@ -55,7 +55,7 @@
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/qol_help.h"
-#include "drakkhen/qol_log.h" /* Stage 48 log capture */
+#include "drakkhen/qol_log.h" /* Log capture */
 #include "drakkhen/rng.h"
 #include "drakkhen/text.h"
 
@@ -156,7 +156,7 @@ static const uint8_t *dk_scr_resolve_farptr(dk_engine_state_t *st,
     return (const uint8_t *)st + fp.offset;
 }
 
-/* Mutable DGROUP variant (Stage 2w): same checks, but the result
+/* Mutable DGROUP variant: same checks, but the result
  * keeps the mutability of the state object instead of casting
  * const away at the call site.  DGROUP only, no blob fallback. */
 static uint8_t *dk_scr_resolve_farptr_mut(dk_engine_state_t *st,
@@ -190,7 +190,7 @@ static uint8_t *dk_scr_resolve_buf_len(dk_engine_state_t *st,
     }
     base = dk_eng_renderer_registered_blob(fp);
     if (base != NULL) {
-        /* Stage 49: offset must lie inside the registered blob. */
+        /* Offset must lie inside the registered blob. */
         remaining = dk_eng_renderer_blob_remaining(fp);
         if (remaining == 0)
             return NULL;
@@ -205,7 +205,7 @@ static uint8_t *dk_scr_resolve_buf_len(dk_engine_state_t *st,
     }
 }
 
-/* Stage 51: text into the frame buffer with both extents known
+/* Text into the frame buffer with both extents known
  * (a DGROUP/short-blob frame buffer clips instead of writing
  * past its end). */
 static void dk_scr_text_fb(dk_engine_state_t *st, int x, int y,
@@ -219,7 +219,7 @@ static void dk_scr_text_fb(dk_engine_state_t *st, int x, int y,
                                      strlen(str));
 }
 
-/* Stage 2g: when the original swaps frame_buffer_ptr to the 6766
+/* When the original swaps frame_buffer_ptr to the 6766
  * backup buffer, every draw primitive follows it.  In the port,
  * blits honour the farptr but text/fills use the renderer target,
  * so swap the target too (the 0bc5 pattern).  Without this the
@@ -247,7 +247,7 @@ static const char *dk_scr_farptr_str(dk_engine_state_t *st, dk_farptr_t fp)
     size_t room, i;
     if (p == NULL)
         return "";
-    /* Stage 51: no NUL inside the state allocation -> "". */
+    /* No NUL inside the state allocation -> "". */
     room = sizeof(dk_engine_state_t) - fp.offset;
     for (i = 0; i < room; i++)
         if (p[i] == '\0')
@@ -309,7 +309,7 @@ static char *dk_scr_dialogue_line(dk_engine_state_t *st, int i)
     return (char *)st + 0x5426 + i * 0x28;
 }
 
-/* Bounded text composition (Stage 2n).  The dialogue lines and the
+/* Bounded text composition.  The dialogue lines and the
  * 03c7 / display-item compose buffers are all 40 bytes; the real
  * messages fit exactly (name 6 + space + longest message 32 = 39
  * + NUL), so truncating at the buffer end is byte-identical for
@@ -368,7 +368,7 @@ static dk_char_record_t *dk_scr_credit_rec(dk_engine_state_t *st)
  * maintains current_char_index/current_char_ptr while
  * main_loop_flag (0x6D72) stays 0.  A valid main_loop_flag is the
  * character-screen member selection and takes precedence there;
- * otherwise resolve current_char_ptr.  Stage 2z: resolving only
+ * otherwise resolve current_char_ptr.  Resolving only
  * through main_loop_flag made grid cell 5 / 1d31 magic-point
  * interaction dead in normal interior play. */
 static dk_char_record_t *dk_scr_current_char(dk_engine_state_t *st)
@@ -431,7 +431,7 @@ static void dk_scr_rec_set_u16(dk_char_record_t *rec, size_t off, uint16_t v)
 
 /* Signed word at a raw record offset.  The original is 16-bit code:
  * Ghidra's `int` is a word, so *(int *)(rec+0x20) is cmpw/incw/decw/
- * addw/movw on +0x20..+0x21 only (Stage 2y disassembly check).  The
+ * addw/movw on +0x20..+0x21 only (disassembly check).  The
  * neighbouring bytes are live fields (+0x22 state, +0x23 priority),
  * so this must never widen to the i32 accessor above. */
 static int16_t dk_scr_rec_i16(const dk_char_record_t *rec, size_t off)
@@ -447,7 +447,7 @@ static void dk_scr_rec_set_i16(dk_char_record_t *rec, size_t off, int16_t v)
 /* Hit-test a DGROUP rect table (1564:01f7) through an aligned local
  * copy: the tables are packed DGROUP overlays, so casting their
  * address to int16_t * would be a cast-align/aliasing hazard even
- * though every table offset is even (Stage 2v).  Largest table is
+ * though every table offset is even.  Largest table is
  * main_zone_table, 9 rects. */
 static int dk_scr_hit_rects(int x, int y, const void *src, int count)
 {
@@ -547,7 +547,7 @@ void dk_eng_FUN_11dc_0004(dk_engine_state_t *st)
      * only diverges from a u16 compare for a synthetic/corrupt-save
      * high-bit word: e.g. -1 proceeds with threshold 56 and
      * INT16_MIN with threshold word 64, where a u16 gate returned.
-     * Storage stays u16; reinterpret here (Stage 2z). */
+     * Storage stays u16; reinterpret here. */
     arc = (int16_t)st->save_globals.unk_f6;
     if (arc > 0x1A) {
         return;
@@ -783,7 +783,7 @@ void dk_eng_FUN_11dc_03e2(dk_engine_state_t *st)
         if (i3 == 0) {
             i1 = i1 + 4;
         }
-        /* Stage 2q: index can reach 120, past sfx_table's declared
+        /* Index can reach 120, past sfx_table's declared
          * 0x60 extent; read the faithful DGROUP byte directly. */
         i2 = (int)(int8_t)dk_scr_sg_u8(st, (uint16_t)(0x04D2 + 0x56 + i2));
         if ((st->unk_59e4 != 0 || st->unk_59e6 != 0) &&
@@ -851,7 +851,7 @@ void dk_eng_FUN_11dc_05d3(dk_engine_state_t *st)
     int8_t lo;
     int8_t hi;
 
-    /* Stage 41: a lowered night_encounters_per_day caps the
+    /* A lowered night_encounters_per_day caps the
      * remaining count immediately, not only at dawn/load. */
     if ((int)st->save_globals.unk_e2 >
         qol_settings_current()->difficulty.night_encounters_per_day)
@@ -863,7 +863,7 @@ void dk_eng_FUN_11dc_05d3(dk_engine_state_t *st)
         for (i = 0; i < 5; i++) {
             lo = (int8_t)st->unk_049e[i];
             hi = (int8_t)st->unk_049e[i];
-            /* Stage 16B fix: the original sign-extends the
+            /* Fix: the original sign-extends the
              * heading byte with cbw (file 0x4dca/0x4ddb), so
              * centres -108/-40 match heading bytes 148/216.
              * Zero-extending made Nec/H R unreachable. */
@@ -920,7 +920,7 @@ void dk_eng_FUN_11dc_06a6(dk_engine_state_t *st)
         if (table != NULL &&
             (size_t)st->filename_table_ptr.offset + 6 * 4 >
                 sizeof(dk_engine_state_t))
-            table = NULL; /* Stage 51: entry 5 extent */
+            table = NULL; /* Entry 5 extent */
         if (dk_scr_sg_u8(st, 0x030E) == 0 && table != NULL) {
             memcpy(&entry, table + 5 * sizeof(dk_farptr_t),
                    sizeof(entry));
@@ -955,7 +955,7 @@ void dk_eng_FUN_11dc_0756(dk_engine_state_t *st, int mode, int x, int y)
 /* 11dc:077b -- FUN_11dc_077b */
 void dk_eng_FUN_11dc_077b(dk_engine_state_t *st)
 {
-    /* Stage 2n: original copies fb rect -> backup (2cf1 param_1
+    /* Original copies fb rect -> backup (2cf1 param_1
      * is the source); the port had the buffers reversed. */
     size_t src_len = 0, dst_len = 0;
     uint8_t *src = dk_scr_resolve_buf_len(st, st->frame_buffer_ptr,
@@ -1114,7 +1114,7 @@ void dk_eng_FUN_11dc_0955(dk_engine_state_t *st)
      * it only when it points into DGROUP (else the byte reads 0)
      * -- see NOTES.md. */
     base = dk_scr_resolve_farptr(st, st->unk_4fb2);
-    /* Stage 2m fix: tx can be negative (nx/ny are random +-2000
+    /* Fix: tx can be negative (nx/ny are random +-2000
      * around the party position, which can be near the origin),
      * and the old guard only bounded tx*2 above by the whole
      * struct size, so base[tx*2] could read before the state
@@ -1155,7 +1155,7 @@ void dk_eng_FUN_11dc_09f7(dk_engine_state_t *st)
     dk_eng_FUN_1564_01ac(st, (uint16_t)v);
 }
 
-/* 11dc:0a34 -- FUN_11dc_0a34.  Stage 12 fix: the mask was
+/* 11dc:0a34 -- FUN_11dc_0a34.  Fix: the mask was
  * 0xFFBF (clears bit 0x40, which nothing ever sets) -- the
  * original (DRAKM.01.bin, 11dc:0a34 at file offset 0x51fa:
  * `andw $0xfffb, 0x30a`, confirmed by objdump; the sole
@@ -1257,7 +1257,7 @@ void dk_eng_FUN_11dc_0bd5(dk_engine_state_t *st, int idx)
     dk_zone_rect_t *rect;
     uint16_t rec_off;
 
-    /* Stage 8: idx comes from dk_combat_rec_index, which can
+    /* Idx comes from dk_combat_rec_index, which can
      * return -1 or > 7 for a record pointer that is not a
      * party/monster element start; the table below has 9 entries
      * (idx + 1).  A non-party/monster record has no death rect. */
@@ -1439,7 +1439,7 @@ void dk_eng_FUN_11dc_0ebe(dk_engine_state_t *st)
     }
     dk_scr_sg_set_u16(st, 0x030A,
                       (uint16_t)(dk_scr_sg_u16(st, 0x030A) | 0x80u));
-    /* Stage 2n: original blits building bg into the unk_6766
+    /* Original blits building bg into the unk_6766
      * backup (disasm pushes 6768:6766); the loop's 07ac then
      * presents it.  Passing frame_buffer_ptr let 07ac erase it. */
     dk_eng_FUN_2ca0_0190(0x4000, 0x40, 0x82, st->unk_6766,
@@ -1448,7 +1448,7 @@ void dk_eng_FUN_11dc_0ebe(dk_engine_state_t *st)
     st->unk_1d02 = 0;
     st->unk_1b14 = 1;
     do {
-        /* Stage 8: the original loop exits only on unk_1d02, but
+        /* The original loop exits only on unk_1d02, but
          * the port's headless runs must also terminate on the quit
          * flag / frame cap -- every sibling loop checks them, and
          * this one never did, so a headless run entering a
@@ -1605,7 +1605,7 @@ int dk_eng_FUN_11dc_1119(dk_engine_state_t *st)
             if (speech == 0 && (int)st->save_globals.x / 0x200 == 0x0C) {
                 /* Signed word gate as in 0004 (cmpw $0x1a; jg
                  * skips the draw); a synthetic negative index is
-                 * a renderer no-op.  Stage 2z. */
+                 * a renderer no-op.. */
                 if ((int16_t)dk_scr_sg_u16(st, 0x02F6) <= 0x1A) {
                     dk_eng_FUN_2d99_02b8(
                         st, (int)(int16_t)dk_scr_sg_u16(st, 0x02F6), 0,
@@ -1721,7 +1721,7 @@ void dk_eng_FUN_11dc_170f(dk_engine_state_t *st)
     int y; /* 19c1's second output (sprite Y): the disassembly passes
             * &local_6 as 19c1's third argument, so it is written,
             * not uninitialized -- same correction as 0236/10ae/1119.
-            * Stage 2x zone0 INVISIB deploy-death root cause. */
+            * Zone0 INVISIB deploy-death root cause. */
     dk_char_record_t *rec;
     int16_t v20;
 
@@ -1733,7 +1733,7 @@ void dk_eng_FUN_11dc_170f(dk_engine_state_t *st)
             pix = dk_eng_FUN_2d39_000e((int)out1 + 0x40, y + 3);
             if (pix == 4 && y + 3 < 0x82) {
                 /* +0x20 is a signed WORD (cmpw/incw/decw in the
-                 * disassembly; Stage 2y).  The old i32 access also
+                 * disassembly).  The old i32 access also
                  * read/clobbered +0x22 (state) and +0x23 (priority).
                  * Bounds make wrap unreachable: inc only below
                  * 0x22 (step byte +0x2C clear) or 0x19 (set), dec
@@ -1855,7 +1855,7 @@ void dk_eng_FUN_11dc_1856(dk_engine_state_t *st, int code)
     dk_eng_FUN_2cf6_0004((int)x - 2, (int)y2 + 2, (int)x2, (int)y2 + 2, 0);
     dk_eng_FUN_2cf6_0004((int)x - 6, (int)y + 3, (int)x - 6, (int)y2 - 3, 1);
     dk_eng_FUN_2cf6_0004((int)x - 5, (int)y + 3, (int)x - 5, (int)y2 - 3, 0);
-    cursor = buf + 5; /* header 4 bytes + separator (Stage 2m) */
+    cursor = buf + 5; /* header 4 bytes + separator */
     for (li = 0; li < (int)lines; li++) {
         const uint8_t *end;
         if (cursor >= buf + sizeof(buf)) break;
@@ -1864,7 +1864,7 @@ void dk_eng_FUN_11dc_1856(dk_engine_state_t *st, int code)
             end++;
         }
         if (end == buf + sizeof(buf)) {
-            /* Stage 2n: the entry's text runs past the 800-byte
+            /* The entry's text runs past the 800-byte
              * read (real 0.7xt entry 92 is 954 bytes / 40 lines:
              * line 33 starts at byte 791 with no NUL inside the
              * buffer).  The original's text draw read on into
@@ -2189,7 +2189,7 @@ int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
         0);
     dk_eng_FUN_1a4a_02a7(st);
     dk_eng_FUN_2b66_00e6();
-    /* Stage 2d (2026-12-05): the disassembly (file 0x735C) clears
+    /*  (2026-12-05): the disassembly (file 0x735C) clears
      * last_scancode, waits for 0x15 ('Y') or 0x31 ('N'), redraws
      * the panel twice, and returns 1 for Y / 0 for N.  Ghidra
      * rendered the wait as `do {} while (true)`; the port's old
@@ -2230,7 +2230,7 @@ void dk_eng_FUN_13ad_0ed1(dk_engine_state_t *st)
  * writer, main-owned), shows "Save Adventure Ok/Aborted"
  * (DGROUP 0x0674/0x0655, code 2), 2a9f:0047(unk_697c),
  * restores the callback to 13ad:1548 and overlay 0.  Sole
- * caller: the 0ef0 menu's Save row.  See NOTES.md Stage 2d. */
+ * caller: the 0ef0 menu's Save row.  See NOTES.md. */
 void dk_eng_FUN_13ad_0d1a(dk_engine_state_t *st)
 {
     int ok;
@@ -2258,12 +2258,12 @@ void dk_eng_FUN_13ad_0d1a(dk_engine_state_t *st)
  * 28f9:0256 with 11dc:073f highlight 0xDC (selected) / 0xDD.
  * Hover row from pointer x in [0x57,0xE7], y in [0x91,0xB9];
  * button 2 selects.  Save row is live when
- * 1f9d:192e(ui_char_flag) == 0 (ENHANCED Stage 32: the
+ * 1f9d:192e(ui_char_flag) == 0 (ENHANCED the
  * original also required unk_6984 == 1, blanking Save inside
  * palaces; then row 0 reads "Save
  * adventure", else the empty string and selecting it does
  * nothing).  Guards: unk_6984 == 1 with 030A bit 0x80, or
- * shop_flag != 0, return at once.  See NOTES.md Stage 2d. */
+ * shop_flag!= 0, return at once.  See NOTES.md. */
 void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
 {
     const char *lines[5];
@@ -2292,14 +2292,14 @@ void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
     dk_set_overlay_mode(0x40);
     dk_copy_visible_page();
     dk_set_overlay_mode(0);
-    /* ENHANCED (Stage 32, original bug): the original also
+    /* ENHANCED (original bug): the original also
      * required unk_6984 == 1 (overworld), so the Save row was
      * blank/inert inside any palace even with no live monsters
      * -- progress inside a palace could never be saved (the
-     * Stage 26/30A marker 05/06 wall).  The save writer itself
+     * Marker 05/06 wall).  The save writer itself
      * marshals party + OBJET/ACTIV with the overworld globals,
      * and loading such a save resumes at the palace-front
-     * overworld view (Stage 30B snapshot evidence), so allow
+     * overworld view (snapshot evidence), so allow
      * saving indoors under the same no-live-monsters gate.
      * See ORIGINAL_BUGS_FIXED.md. */
     if (dk_eng_FUN_1f9d_192e(st, (int)st->ui_char_flag) == 0) {
@@ -2454,7 +2454,7 @@ void dk_eng_FUN_1a4a_02a7(dk_engine_state_t *st)
             dk_eng_FUN_2d24_000a(0x57, i * 8 + 0x91, 0xE8, i * 8 + 0x99,
                                  0xD1);
             {
-                /* Bounded copy (Stage 2n): a line slot with no
+                /* Bounded copy: a line slot with no
                  * NUL in its 40 bytes must not run the unbounded
                  * text draw into the next line / past the panel. */
                 char line[0x28];
@@ -2489,7 +2489,7 @@ void dk_eng_dialogue_line_builder(dk_engine_state_t *st, const char *msg,
         flags = dk_scr_dgroup_u16(st, (uint16_t)(0x0C08u + (uint16_t)((i + 1) * 2)));
         dk_scr_dgroup_set_u16(st, (uint16_t)(0x0C08u + (uint16_t)(i * 2)),
                               (uint16_t)(flags | 0x300u));
-        /* Bounded to the 0x28 line stride (Stage 2n; see
+        /* Bounded to the 0x28 line stride (see
          * dk_scr_copy_bounded). */
         dk_scr_copy_bounded(dk_scr_dialogue_line(st, i), 0x28,
                             dk_scr_dialogue_line(st, i + 1));
@@ -2497,7 +2497,7 @@ void dk_eng_dialogue_line_builder(dk_engine_state_t *st, const char *msg,
     dk_scr_dgroup_set_u16(st, 0x0C10, (uint16_t)(code | 0x300u));
     st->unk_54c6 = 0;
     dk_scr_copy_bounded(dk_scr_dialogue_line(st, 4), 0x28, msg);
-    /* Stage 48 (QoL): every dialogue line shown is captured to
+    /*  (QoL): every dialogue line shown is captured to
      * the message log (G).  Display-only and RNG-neutral; the
      * log drops whitespace-only panel-clear lines and exact
      * duplicates, and trims dialogue padding. */
@@ -2513,7 +2513,7 @@ void dk_eng_FUN_1a4a_03c7_name(dk_engine_state_t *st, const char *name,
 
     /* The recovered body calls strcpy then strcat twice; the three
      * pieces are the character name, a space, and the message --
-     * see NOTES.md.  Bounded to the 40-byte buffer (Stage 2n). */
+     * see NOTES.md.  Bounded to the 40-byte buffer. */
     dk_scr_copy_bounded(buf, sizeof(buf), name != NULL ? name : "");
     dk_scr_append_bounded(buf, sizeof(buf), " ");
     dk_scr_append_bounded(buf, sizeof(buf), msg);
@@ -2845,7 +2845,7 @@ void dk_eng_FUN_1b20_0ce4(dk_engine_state_t *st)
         snprintf(xp_buf, sizeof(xp_buf), "%u:%u",
                  (unsigned)rec->experience,
                  (unsigned)dk_qol_next_level_threshold(st, rec));
-        /* Stage 57 visual pass: at x=0x100 a 13-char
+        /* Visual pass: at x=0x100 a 13-char
          * "325525:237537" runs off the 320px screen.  Short
          * values keep the original spot; long values move
          * to the empty row under the XP label, right-aligned
@@ -3125,7 +3125,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
     idx = (int)dk_scr_dgroup_u16(st, 0x6D72) - 1;
-    /* Stage 8: main_loop_flag is a u16, so idx can be -1 or up to
+    /* Main_loop_flag is a u16, so idx can be -1 or up to
      * 65534; live writers bound it to 1..4 and both callers guard
      * entry, but the direct subscript below is undefined for an
      * out-of-range idx.  Return 0 (exits the callers' loops). */
@@ -3140,7 +3140,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
         idx * (int)sizeof(dk_char_record_t));
     st->xp_credit_target.segment = DK_DGROUP_SEG;
     rec = &st->party_records[idx];
-    /* NOTE (Stage 2d): the original clears unk_59c8 (item
+    /* NOTE: the original clears unk_59c8 (item
      * selected) once at 139f entry, then its internal loop
      * carries the selection from a case-2 click (1110/10da set
      * it) to the next iteration's case 0/3 (0f88 consumes it).
@@ -3192,7 +3192,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
          * never see 1 and case 1 (the exit path) was
          * unreachable.  The pump stands in for the ISR. */
         dk_input_pump(st);
-        /* Stage 41: cases 0-3 used to return directly, so the
+        /* Cases 0-3 used to return directly, so the
          * ESC / F9-mute / F5-F8 tail below the switch was
          * unreachable for every real button value (0-3).  Capture
          * the flattened case result instead, run the tail in the
@@ -3205,7 +3205,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
         switch (st->pointer_state.buttons_b) {
         case 0:
         case 3: {
-            /* Stage 2d: jump table entries 0 and 3 both call
+            /* Jump table entries 0 and 3 both call
              * 1b20:0f88 (objdump file 0xF0DE: push cs; call
              * 0xEB88), AX stored in the loop local.  Ghidra's
              * party scan + phantom 170e:0673 (case 0) and
@@ -3216,7 +3216,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
              * (screen stays up, driver re-enters); 1 -> 6d72
              * (= 0, driver leaves the screen). */
             int r0f88 = dk_eng_FUN_1b20_0f88(st);
-            /* Stage 2g: flattened return must still run the
+            /* Flattened return must still run the
              * original loop's present (1e21:0002 + 22db:14e9);
              * without it the character screen never reached
              * the framebuffer. */
@@ -3236,7 +3236,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
              * 0xF0D5, entries 14DD/14EC/14E6/14DD for buttons
              * 0..3).  Ghidra's decompile pasted 11ec's tail here
              * instead -- that code belongs to 11ec, not to
-             * case 1.  See NOTES.md (Stage 2c, 139f case 1).
+             * case 1.  See NOTES.md (case 1).
              *
              * 1296 returns 0 when the click was consumed inside
              * the screen: flattened equivalent is main_loop_flag
@@ -3253,7 +3253,7 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
             break;
         }
         case 2: {
-            /* Stage 2d: jump table entry 2 calls 1b20:1110
+            /* Jump table entry 2 calls 1b20:1110
              * (file 0xF0E6: push cs; call 0xED10) and does NOT
              * store AX -- the loop local keeps its previous
              * value (0 on the first iteration), so 139f's loop
@@ -3369,7 +3369,7 @@ void dk_eng_FUN_1b20_15a0(dk_engine_state_t *st)
 /* 1a4a:03c7 with an explicit name string (the recovered body takes
  * a name pointer, not a record: for a record the name is at
  * rec+0; 2435:1c4c passes msg_base_3[4] as the name).  Bounded to
- * the 40-byte buffer like dk_eng_FUN_1a4a_03c7 (Stage 2r, audit
+ * the 40-byte buffer like dk_eng_FUN_1a4a_03c7 (audit
  * F4): the recovered strcpy/strcat ran unbounded, but every live
  * name/message pair fits, so this only truncates a corrupt or
  * overlong DGROUP string instead of writing past buf. */
@@ -3456,7 +3456,7 @@ void dk_eng_FUN_1c82_0fb2(dk_engine_state_t *st)
 /* ------------------------------------------------------------------ */
 
 /* 1f9d:0ea9 -- FUN_1f9d_0ea9: monster velocity/state decay for
- * record `rec`, dispatched on rec byte +0x22 (1..4).  Stage 2j
+ * record `rec`, dispatched on rec byte +0x22 (1..4).  
  * disassembly correction (file 0x13279, jump table CS:0x0ECE ->
  * 0x0ED6/0x0EE9/0x0F25/0x0F6F): this is NOT a shop loop.  Ghidra
  * merged 2743:1319's shop driver into a bogus "case 3" here; the
@@ -3555,7 +3555,7 @@ void dk_eng_display_item_message(dk_engine_state_t *st, const char *msg,
     const char *suffix;
     const char *item_name;
 
-    /* Bounded to the 40-byte buffer (Stage 2n). */
+    /* Bounded to the 40-byte buffer. */
     dk_scr_copy_bounded(buf, sizeof(buf), msg);
     suffix = dk_scr_farptr_str(st, st->msg_base_3[(flag & 0x80u) != 0 ? 43 : 42]);
     dk_scr_append_bounded(buf, sizeof(buf), suffix);
@@ -3601,7 +3601,7 @@ void dk_eng_FUN_2435_0f25(dk_engine_state_t *st, dk_char_record_t *rec,
     left = 0xBF - (int)width;
     top = 0x44 - (int)((lines * 7) >> 1);
     if (mode == 0) {
-        /* A NULL rec counts as no flags (Stage 2n: the load-
+        /* A NULL rec counts as no flags (the load-
          * failure guard above already treats it that way; live
          * callers always pass a record). */
         if (rec == NULL ||
@@ -3630,7 +3630,7 @@ void dk_eng_FUN_2435_0f25(dk_engine_state_t *st, dk_char_record_t *rec,
             p++;
         }
         if (p >= (const char *)(box + sizeof(box))) break;
-        /* Stage 2n: a line with no NUL inside the 800-byte read
+        /* A line with no NUL inside the 800-byte read
          * (truncated/corrupt entry) is drawn from a terminated
          * copy, as in 1856; the text draw itself is unbounded. */
         {
@@ -3657,7 +3657,7 @@ void dk_eng_FUN_2435_0f25(dk_engine_state_t *st, dk_char_record_t *rec,
     st->unk_676a = 1;
 }
 
-/* 2435:15ef -- FUN_2435_15ef: dialogue.  Stage 2f disassembly
+/* 2435:15ef -- FUN_2435_15ef: dialogue.  Disassembly
  * check: the third line is the farptr at msg-table byte offset
  * 0x98 = entry 38 ("there is nobody"), not entry 19 -- the old
  * port copied Ghidra's u16 index 0x4C halved.  Same fix in
@@ -3674,7 +3674,7 @@ void dk_eng_FUN_2435_15ef(dk_engine_state_t *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* Dialogue-grid interior entries (Stage 2f, recovered from          */
+/* Dialogue-grid interior entries (recovered from          */
 /* disassembly of unpacked/DRAKM.01.bin; file offset =              */
 /* seg*16+off-0xD600, far-call segment words are pre-relocation,     */
 /* +0x1000).  The DGROUP 0x2810 table (file 0x24F50) holds, in       */
@@ -3766,7 +3766,7 @@ void dk_eng_FUN_2435_16c3(dk_engine_state_t *st, int mode)
     {
         size_t list_len = 0;
         p = dk_scr_resolve_buf_len(st, list_fp, &list_len);
-        /* Stage 51: cap by the resolved length for every
+        /* Cap by the resolved length for every
          * segment kind (the old form assumed 8192 entries =
          * 32 KiB for blob/VGA lists of any size). */
         cap = p == NULL ? 0 : list_len / 4u;
@@ -3885,7 +3885,7 @@ void dk_eng_FUN_2435_1aae(dk_engine_state_t *st)
 {
     dk_inventory_enter_save();
     dk_eng_FUN_2435_19b1(st);
-    /* Stage 8: the two 697a tests were identical (194a is a pure
+    /* The two 697a tests were identical (194a is a pure
      * rect draw and never modifies the flag); merged. */
     if (st->unk_697a != 0) {
         dk_eng_FUN_2435_194a(st, 7, 4);
@@ -3989,7 +3989,7 @@ void dk_eng_FUN_2435_1c4c(dk_engine_state_t *st)
         if (rec != NULL) {
             /* Entry 3 ("greets you"): byte offset 0xC in the
              * disassembly; the old port used Ghidra's u16 index
-             * 6 as an entry index (Stage 2f fix, cf. 15ef). */
+             * 6 as an entry index (fix, cf. 15ef). */
             dk_eng_FUN_1a4a_03c7(
                 st, rec, dk_scr_farptr_str(st, st->msg_base_3[3]), 0xDE);
         }
@@ -4016,7 +4016,7 @@ void dk_eng_FUN_2435_1d31(dk_engine_state_t *st)
     dk_char_record_t *rec = dk_scr_current_char(st);
     uint8_t b41;
     int slot;
-    /* Stage 2g disassembly: 0x2834 and 0x2835 are separate
+    /* Disassembly: 0x2834 and 0x2835 are separate
      * BYTES (previous / current cell).  The port previously
      * treated 0x2834 as a u16 whose high byte is 0x2835, so
      * storing prev=cell then rewriting cur made prev read
@@ -4035,7 +4035,7 @@ void dk_eng_FUN_2435_1d31(dk_engine_state_t *st)
         cell = ((st->pointer_state.ptr_y - y0) / 0x11) * 3 +
                (st->pointer_state.ptr_x - x0) / 0x13;
         if (cell < 0 || cell >= 9) {
-            /* Stage 8: out of range -- cell stays -1 (its initial
+            /* Out of range -- cell stays -1 (its initial
              * value).  Nothing below reads cell; the dispatch
              * reads the 0x2834/0x2835 bytes instead. */
         } else {
@@ -4053,7 +4053,7 @@ void dk_eng_FUN_2435_1d31(dk_engine_state_t *st)
         if (st->unk_6984 == 0 && rec != NULL) {
             b41 = dk_scr_rec_u8(rec, 0x41);
             slot = (int)(b41 & 0x0Fu);
-            /* Stage 52: magic_items has 8 slots; a corrupt-save
+            /* Magic_items has 8 slots; a corrupt-save
              * slot 8..15 read past the array (UBSan bounds).
              * No valid worn item there, so take the kind-0 path
              * like a spent/absent one. */
@@ -4135,7 +4135,7 @@ void dk_eng_FUN_261b_000f(dk_engine_state_t *st)
                  * current_char_ptr, not main_loop_flag (which
                  * is 0 in open-world play, so the mlf form
                  * returned NULL and keyboard spell selection
-                 * never fired -- Stage 2r). */
+                 * never fired --). */
                 rec = dk_eng_char_record_rt(st, st->current_char_ptr);
                 if (rec == NULL)
                     rec = dk_scr_current_char(st);
@@ -4171,7 +4171,7 @@ void dk_eng_FUN_261b_000f(dk_engine_state_t *st)
          * opened the character screen on the next frame after
          * any F1-F4 press -- including the headless auto-F2
          * drive-dialogue tap landing in a 0d1e ambient-monster
-         * loop, which then trapped the tour (Stage 2r). */
+         * loop, which then trapped the tour. */
         int idx = (int)sc - 0x3B;
         st->current_char_index = (uint16_t)idx;
         st->current_char_ptr.offset =
@@ -4233,7 +4233,7 @@ static uint16_t dk_scr_shop_price(dk_engine_state_t *st, int idx)
 static uint8_t *dk_scr_quest_ptr(dk_engine_state_t *st)
 {
     uint8_t *p = dk_scr_resolve_farptr_mut(st, st->quest_counters_ptr);
-    /* Stage 51: consumers index up to 0x1FF; a pointer with
+    /* Consumers index up to 0x1FF; a pointer with
      * less than the 0x200-byte table remaining falls back. */
     if (p == NULL ||
         sizeof(dk_engine_state_t) - st->quest_counters_ptr.offset <
@@ -4810,7 +4810,7 @@ void dk_eng_FUN_2743_09ec(dk_engine_state_t *st)
 }
 
 /* 2743:0acf -- FUN_2743_0acf: the shop category-selection
- * handler.  Stage 2j disassembly recovery (file 0x1A8FF; the
+ * handler.  Disassembly recovery (file 0x1A8FF; the
  * middle switch Ghidra contaminated is intact in the binary):
  * hit-test the saved click point (+6,+6) against the 6 rects at
  * DGROUP 0x347A.  A miss, or a hit whose category-stock flag
@@ -4935,7 +4935,7 @@ void dk_eng_FUN_2743_0c38(dk_engine_state_t *st)
             dk_eng_FUN_2743_0520(st, 1);
             if (rec != NULL) {
                 int give = 0;
-                /* Stage 41 (enhanced/qol original-game fix):
+                /*  (enhanced/qol original-game fix):
                  * recheck affordability at buy time.  0da8 set
                  * 6de4 when the price was affordable, but 0c38
                  * never rechecked before giving the item and
@@ -5033,7 +5033,7 @@ int dk_eng_FUN_2743_0e9c(dk_engine_state_t *st)
     const uint8_t *counters = dk_scr_quest_ptr(st);
     int i = (int)st->unk_6df8 - 1;
     if (i > 0x200)
-        i = 0x200; /* Stage 51: table extent */
+        i = 0x200; /* Table extent */
     do {
         i--;
         if (i < 0) {
@@ -5057,7 +5057,7 @@ int dk_eng_FUN_2743_0e9c(dk_engine_state_t *st)
 int dk_eng_FUN_2743_0eb1(dk_engine_state_t *st)
 {
     uint8_t *counters = dk_scr_quest_ptr(st);
-    /* Stage 2j: the original index is a signed 16-bit word
+    /* The original index is a signed 16-bit word
      * (jge/jle clamps); 0acf decrements 6dfa to -1 for the
      * magic range starting at 0, and the first step wraps to 0.
      * Reading it unsigned made that selection loop forever. */
@@ -5286,7 +5286,7 @@ void dk_eng_shop_interior(dk_engine_state_t *st)
 {
     dk_farptr_t filename;
     st->shop_flag = 1;
-    /* Stage 8: the original assigns 6d72 = current_char_index + 1
+    /* The original assigns 6d72 = current_char_index + 1
      * here (shop_interior @ 2743:1319), and the exit calls
      * 170e:0006(6d72 - 1) to restore the entering member.  The port
      * used to omit this line (its comment wrongly called it a
@@ -5325,20 +5325,20 @@ void dk_eng_shop_interior(dk_engine_state_t *st)
     dk_set_overlay_mode(0);
     st->zone_id = 0x0F;
     dk_eng_FUN_1564_000c(st);
-    dk_eng_FUN_2743_02cf(st); /* build shop table (Stage 2j:
+    dk_eng_FUN_2743_02cf(st); /* build shop table (
                                * disassembly call 0x1A0FF; the
                                * 07e7_caseD_1 stub left prices 0) */
     st->haggle_modifier = (uint16_t)(dk_scr_random(2) + 3);
     dk_eng_FUN_2743_0000(st);
     do {
-        /* Stage 8: same quit/frame-cap check as the 0ebe interior
+        /* Same quit/frame-cap check as the 0ebe interior
          * loop -- without it a headless run entering a shop never
          * terminates.  break reaches the exit sequence below. */
         if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
             break;
         dk_input_pump(st); /* port: original ISR fed input here;
                             * without it the shop loop can never
-                            * observe a click headless (Stage 2j) */
+                            * observe a click headless */
         dk_inventory_enter_save();
         dk_eng_FUN_2743_0000(st);
         dk_eng_FUN_11dc_07ac(st);
@@ -5421,7 +5421,7 @@ void dk_eng_shop_interior(dk_engine_state_t *st)
  * RAM at 0x260AE/0x260AF -- outside DGROUP and unmapped in the
  * state struct.  They are kept here as file-static bytes until
  * the coordinator wires them to the 29f7 segment's queue; see
- * NOTES.md.  Stage 39: dk_eng_fkey_pair() below is the read
+ * NOTES.md.  Dk_eng_fkey_pair() below is the read
  * side (test observability; no production consumer yet), which
  * also clears Clang 23 -Wunused-but-set-global on the pair. */
 static uint8_t dk_scr_fkey_count;

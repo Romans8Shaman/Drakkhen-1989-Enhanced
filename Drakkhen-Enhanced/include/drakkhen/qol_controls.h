@@ -66,7 +66,7 @@ typedef struct {
 } qol_controls_t;
 
 void qol_controls_defaults(qol_controls_t *out);
-/* Clamp ranges and make key bindings distinct (Stage 41):
+/* Clamp ranges and make key bindings distinct:
  * invalid bindings and bindings to reserved QoL keys (M map,
  * G log, K spells, F journal, P pack, E manual, A save slots,
  * D/U/T/R pack
@@ -138,7 +138,7 @@ bool qol_controls_map_gamepad(const qol_controls_t *controls,
                               const bool *buttons, int button_count,
                               drak_joystick_state_t *out);
 
-/* Stage 41 independent calibration: an SDL GameController's
+/* Independent calibration: an SDL GameController's
  * axes are already standardised (-32768..32767, centre 0), so
  * it must not inherit a raw joystick's launcher calibration.
  * When use_controller is true this returns the standard

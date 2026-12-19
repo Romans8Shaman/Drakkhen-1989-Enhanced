@@ -171,7 +171,7 @@ int main(void)
               s.movement.turn_speed == 4,
           "settings sanitize clamps");
 
-    /* Stage 41 night count on load. */
+    /* Night count on load. */
     check(qol_night_count_on_load(2, 1, 2) == 2,
           "stage41 load before night gets full count");
     check(qol_night_count_on_load(3, 0, 2) == 2,

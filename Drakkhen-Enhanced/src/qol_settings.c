@@ -1,7 +1,7 @@
 /* qol_settings.c -- see qol_settings.h. */
 
 #include "drakkhen/qol_settings.h"
-#include "drakkhen/platform.h" /* Stage 50 UTF-8/atomic */
+#include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <ctype.h>
 #include <stdio.h>
@@ -49,7 +49,7 @@ void qol_settings_sanitize(qol_settings_t *settings)
 
 const char *qol_settings_default_path(void)
 {
-    /* Stage 50: wide-environment read on Windows.  Re-read on
+    /* Wide-environment read on Windows.  Re-read on
      * every call (env changes must take effect, as getenv's
      * did); the previous copy is freed, so the returned
      * pointer stays valid until the next call. */
@@ -262,9 +262,9 @@ static char *skip_bom(char *text)
     return text;
 }
 
-/* Stage 41 inline comments: no setting value (int, bool or key
+/* Inline comments: no setting value (int, bool or key
  * name) can contain '#' or ';', so either starts a comment in
- * the value part: "wait_ticks=42 # slower" / "mute=1 ; off". */
+ * the value part: "wait_ticks=42 # slower" / "mute=1; off". */
 static void strip_inline_comment(char *value)
 {
     char *hash = strchr(value, '#');
@@ -290,7 +290,7 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
         return false;
     while (fgets(line, sizeof(line), f)) {
         char *text;
-        /* Stage 40: an over-long line must be skipped whole;
+        /* An over-long line must be skipped whole;
          * its tail used to be parsed as a fresh key=value. */
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
@@ -315,7 +315,7 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
     return true;
 }
 
-/* Stage 41: collect unknown key=value lines from the existing
+/* Collect unknown key=value lines from the existing
  * file so a save does not delete future/hand-added settings.
  * Known keys are rewritten from the struct; comments and blank
  * lines are not preserved.  Bounded: 64 lines, 511 chars each. */
@@ -384,16 +384,16 @@ bool qol_settings_save(const char *path,
     s = *settings;
     qol_settings_sanitize(&s);
     preserved_count = collect_unknown_lines(path, preserved);
-    /* Stage 41 atomic write: temp file then rename, so a
+    /* Atomic write: temp file then rename, so a
      * crash/full disk cannot truncate the existing settings.
-     * Stage 50: dynamically sized temp name (a long config
+     * Dynamically sized temp name (a long config
      * path no longer fails at 1024) in the same directory.
-     * Stage 56: the temp is created exclusively ("wx") under
+     * The temp is created exclusively ("wx") under
      * a unique name -- the fixed "<path>.tmp" opened with "w"
      * clobbered a pre-existing user file of that name and
      * followed a planted symlink, overwriting its target
-     * (proven; same shape qol_map fixed in Stage 50).  An
-     * existing name is skipped for "<path>.tmp.1", ".2", ...
+     * (proven; same shape qol_map fixed in).  An
+     * existing name is skipped for "<path>.tmp.1", ".2",...
      * and never touched. */
     tmp_path = (char *)malloc(strlen(path) + 16);
     if (!tmp_path)
@@ -536,7 +536,7 @@ bool qol_settings_save(const char *path,
         free(tmp_path);
         return false;
     }
-    /* Stage 50: atomic replace on Windows too (MoveFileExW),
+    /* Atomic replace on Windows too (MoveFileExW),
      * no remove-then-rename window. */
     ok = drak_replace_utf8(tmp_path, path);
     if (!ok)

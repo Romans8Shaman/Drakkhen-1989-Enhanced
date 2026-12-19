@@ -8,7 +8,7 @@
  */
 
 #ifndef _WIN32
-#define _POSIX_C_SOURCE 200809L /* Stage46 Darwin clock_gettime */ /* nanosleep() under strict C11 */
+#define _POSIX_C_SOURCE 200809L /*  Darwin clock_gettime */ /* nanosleep() under strict C11 */
 #endif
 
 #include "drakkhen/platform.h"
@@ -50,7 +50,7 @@ void drak_platform_set_headless(int headless) {
 
 int drak_platform_init(const char *title, int scale) {
     (void)title;
-    /* Stage 54: no mouse state survives an init/shutdown
+    /* No mouse state survives an init/shutdown
      * cycle (the SDL2 platform already reset it; the stub
      * kept a stale position/buttons from scripted input). */
     g_mouse_x = g_mouse_y = 0;
@@ -76,7 +76,7 @@ int drak_platform_init(const char *title, int scale) {
 
 void drak_platform_shutdown(void) {
     g_mouse_buttons = 0;
-    drak_sound_shutdown(); /* Stage46 stub/SDL parity */
+    drak_sound_shutdown(); /* Stub/SDL parity */
 }
 
 const char *drak_platform_name(void) {
@@ -89,9 +89,9 @@ uint8_t *drak_framebuffer(void) {
 
 void drak_set_palette(const drak_color *colors, int first, int count) {
     if (!colors || count <= 0 || first >= 256)
-        return; /* Stage43 */
+        return; 
     if (first < 0) {
-        /* Stage 54: a first far below zero made the pointer
+        /* A first far below zero made the pointer
          * adjustment itself overflow before the count check
          * could reject the call. */
         if (first < -count)
@@ -101,7 +101,7 @@ void drak_set_palette(const drak_color *colors, int first, int count) {
         first = 0;
     }
     if (count > 256 - first)
-        count = 256 - first; /* Stage43 no overflow */
+        count = 256 - first; /* No overflow */
     if (count <= 0)
         return;
     memcpy(&g_palette[first], colors, (size_t)count * sizeof(drak_color));
@@ -109,9 +109,9 @@ void drak_set_palette(const drak_color *colors, int first, int count) {
 
 void drak_get_palette(drak_color *colors, int first, int count) {
     if (!colors || count <= 0 || first >= 256)
-        return; /* Stage43 */
+        return; 
     if (first < 0) {
-        /* Stage 54: a first far below zero made the pointer
+        /* A first far below zero made the pointer
          * adjustment itself overflow before the count check
          * could reject the call. */
         if (first < -count)
@@ -121,7 +121,7 @@ void drak_get_palette(drak_color *colors, int first, int count) {
         first = 0;
     }
     if (count > 256 - first)
-        count = 256 - first; /* Stage43 no overflow */
+        count = 256 - first; /* No overflow */
     if (count <= 0)
         return;
     memcpy(colors, &g_palette[first], (size_t)count * sizeof(drak_color));
@@ -166,7 +166,7 @@ bool drak_key_is_down(int key) {
     return drak_script_key_is_down(key);
 }
 
-/* Joystick (Stage 2q): the stub has no stick; only scripted
+/* Joystick: the stub has no stick; only scripted
  * state counts as present.  The calibration is process state
  * and deliberately survives init/shutdown, mirroring the
  * original's low-memory positions (see platform.h). */
@@ -229,7 +229,7 @@ void drak_sleep_ms(uint32_t ms) {
 }
 
 void drak_input_wait_sleep_ms(uint32_t ms) {
-    /* Pump-only wait loops (Stage 2r): never sleep a scripted
+    /* Pump-only wait loops: never sleep a scripted
      * run -- its schedule is counted in pumps.  The stub has no
      * real input, so an unscripted wait would otherwise spin. */
     if (drak_script_input_active())
@@ -237,7 +237,7 @@ void drak_input_wait_sleep_ms(uint32_t ms) {
     drak_sleep_ms(ms); /* itself a no-op while headless */
 }
 
-/* ---- sound (IFGM/OPL2 + PC speaker, Stage 2b part 2) ----
+/* ---- sound (IFGM/OPL2 + PC speaker) ----
  *
  * The stub runs the full sound engine (same sequencers, same OPL2
  * core) with no audio device: nothing is ever heard, but the state

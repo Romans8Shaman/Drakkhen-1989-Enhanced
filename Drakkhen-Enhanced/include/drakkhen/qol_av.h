@@ -1,7 +1,7 @@
 /* qol_av.h -- QoL items 12-13: graphics and sound options.
  *
  * Presentation-layer only.  Defaults are pixel/sample
- * identical to Stage 34: integer square-pixel letterbox,
+ * identical to integer square-pixel letterbox,
  * nearest filtering, brightness 100%, no flash clamp, no
  * colour-vision transform, master volume only, no mono, no
  * limiter, captions off, and the original F9 full-volume
@@ -79,7 +79,7 @@ drak_color qol_transform_colour(const qol_graphics_settings_t *settings,
 uint8_t qol_flash_clamp_channel(const qol_graphics_settings_t *settings,
                                 bool reduced_flashing,
                                 uint8_t previous, uint8_t target);
-/* Stage 41: true when one clamp step from previous does not
+/* True when one clamp step from previous does not
  * reach target, i.e. the presenter must keep stepping on
  * later presents even if palette/framebuffer stop changing
  * (otherwise the picture never converges to the target). */
@@ -89,7 +89,7 @@ bool qol_flash_clamp_pending(const qol_graphics_settings_t *settings,
 
 /* Write a binary PPM (P6) screenshot.  Palette colours are
  * transformed with the graphics settings; flash clamp is not
- * applied to the file.  Stage 41: the file is created
+ * applied to the file.  The file is created
  * exclusively -- an existing path is never overwritten.
  * Returns false on bad input, existing path, or write failure. */
 bool qol_write_screenshot_ppm(const char *path,
@@ -102,7 +102,7 @@ bool qol_write_screenshot_ppm(const char *path,
 int qol_sound_volume_127(int percent);
 
 /* Apply master volume/mute, mono, and limiter to interleaved
- * stereo s16 samples in place.  The Stage 34 path (volume
+ * stereo s16 samples in place.  The path (volume
  * 100, unmuted, mono/limiter off) leaves samples untouched.
  * Mono averages each pair before limiting.  The limiter is a
  * transparent ceiling: samples at/below it are unchanged,

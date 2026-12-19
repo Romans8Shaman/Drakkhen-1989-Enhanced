@@ -1,5 +1,5 @@
 /*
- * combat.h -- Drakkhen engine combat subsystem (Stage 2b part 2).
+ * combat.h -- Drakkhen engine combat subsystem ().
  *
  * Monster ticks + monster AI, encounters, loot/XP paths, damage.
  * 86 functions ported from the CSV's 88 combat rows (see NOTES.md:
@@ -8,7 +8,7 @@
  * Every function carries its original segment:offset in a comment.
  * Renames use the dk_eng_ prefix and the established names from the
  * inventory / recovered files (dk_eng_damage, dk_eng_spawn_monster,
- * dk_eng_create_monster, ...).  Everything else is
+ * dk_eng_create_monster,...).  Everything else is
  * dk_eng_FUN_<seg>_<off>.
  *
  * Cross-subsystem calls: functions already declared by world.h
@@ -37,7 +37,7 @@
 
 /* ------------------------------------------------------------------ */
 /* The mover type (dk_eng_mover_t, records.h) at record +0x24.        */
-/* Stage 2x: the record declares it as a union member (like the       */
+/* The record declares it as a union member (like the       */
 /* spell-effect slot), so these accessors return &rec->mover --       */
 /* defined representation punning -- instead of casting byte          */
 /* storage to dk_eng_mover_t * over the u8 sprite/unk fields.         */
@@ -105,7 +105,7 @@ static inline int dk_combat_rec_index(const dk_engine_state_t *st,
 
 /* The shared rect scratch buffer DAT_676C (DS:0x676C, 5 u16 words)
  * is accessed through the DGROUP word accessors, not a cast word
- * pointer (Stage 2v cast-align audit). */
+ * pointer (cast-align audit). */
 
 /* Message-table entry resolution (spells.c pattern): the table base
  * is msg_base_ptr_2, installed at runtime to point at msg_base_3;
@@ -344,7 +344,7 @@ static inline void dk_combat_set_rec_cnt_199(dk_char_record_t *rec,
  * the field.  For every byte-valued kind (0..255) the offset
  * stays below the stack-alias region, so the pointer is never
  * NULL on a reachable path.  A negative kind (corrupt state
- * only, Stage 29/30C) wraps into the stack-alias region and
+ * only) wraps into the stack-alias region and
  * yields NULL; dk_eng_create_monster refuses those. */
 static inline const uint8_t *dk_combat_kind_entry(
     const dk_engine_state_t *st, int kind)
@@ -834,7 +834,7 @@ char *dk_eng_FUN_1a4a_0730(dk_engine_state_t *st, int lo,
 void dk_eng_FUN_1a4a_03c7(dk_engine_state_t *st, dk_char_record_t *rec,
                          const char *msg, int code); /* 1a4a:03c7 */
 /* 03c7 with a bare name string instead of a record (the loot/damage
- * decimal-buffer callers; Stage 2w -- no record type pun). */
+ * decimal-buffer callers;  -- no record type pun). */
 void dk_eng_FUN_1a4a_03c7_name(dk_engine_state_t *st, const char *name,
                                const char *msg, int code);
 void dk_eng_dialogue_line_builder(dk_engine_state_t *st, const char *msg,
