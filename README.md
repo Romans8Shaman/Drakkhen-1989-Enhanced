@@ -1,4 +1,4 @@
-# Drakkhen Enhanced (1989)
+# Drakkhen (1989) Enhanced
 
 Portable-C ports of Drakkhen (1989, PC/DOS), rewritten from a
 decompilation of the original game. This repository contains three
