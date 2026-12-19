@@ -27,8 +27,7 @@ static void check(int ok, const char *what)
     }
 }
 
-/* Mechanics-model SPELLS table (tools/mechanics/dk_mechanics.py),
- * binary-verified names/costs, slots 1..23. */
+/* Binary-verified spell names/costs, slots 1..23. */
 static const struct { const char *name; int mp; } k_expected[24] = {
     { "", 0 },
     { "HEALMIN", 4 }, { "CURE", 5 }, { "LIGHTNG", 4 },

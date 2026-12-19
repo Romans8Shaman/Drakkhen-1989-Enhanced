@@ -17,14 +17,11 @@
  *     dk_spell_names in records.h (byte-exact spell table DS:08C4,
  *     24 slots, slot 0 = dummy, slots 1..23 = the 23 spells).
  *     MP cost is record byte +5 (high byte of unk_04); byte +8
- *     (the field mislabelled mp_cost) is the minimum level.  See
- *     src/engine/spells/NOTES.md divergence #2 and
- *     tools/mechanics/dk_mechanics.py SPELLS (same 23 name/cost
- *     pairs, binary-verified there).
+ *     (the field mislabelled mp_cost) is the minimum level.
  *   - Subtitle/target text is from the effect handlers in
- *     src/engine/spells/spells.c (handler id = record byte +13)
- *     and tools/mechanics/MECHANICS_MODEL.md (spell damage, SHIELD
- *     armour base level*4+10, LIGHTNG/ANTIMAT kind immunity).
+ *     src/engine/spells/spells.c (handler id = record byte +13),
+ *     including spell damage, SHIELD armour base level*4+10, and
+ *     LIGHTNG/ANTIMAT kind immunity.
  *   - Hotkeys: the original spell-hotkey byte table at DGROUP
  *     0x2855, indexed by Set-1 scancode (screens.c 261b:000f:
  *     0 < scancode <= 0x35 selects the spell, subject to MP /
