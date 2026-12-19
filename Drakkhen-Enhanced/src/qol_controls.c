@@ -60,10 +60,10 @@ bool qol_controls_key_reserved(int key)
     case 'f': case 'F': /* journal */
     case 'p': case 'P': /* pack */
     case 'e': case 'E': /* manual */
-    case 'a': case 'A': /* save slots (Stage 48) */
-    case 's': case 'S': /* save panel save (Stage 53) */
-    case 'l': case 'L': /* save panel load (Stage 53) */
-    case 'q': case 'Q': /* save panel quicksave (Stage 53) */
+    case 'a': case 'A': /* save slots */
+    case 's': case 'S': /* save panel save */
+    case 'l': case 'L': /* save panel load */
+    case 'q': case 'Q': /* save panel quicksave */
     case 'd': case 'D': /* pack drop */
     case 'u': case 'U': /* pack undo */
     case 't': case 'T': /* pack transfer */
@@ -72,7 +72,7 @@ bool qol_controls_key_reserved(int key)
     case 'y': case 'Y': case 'n': case 'N': /* dialogue */
         return true;
     default:
-        /* Stage 42: F11 fullscreen is consumed before remap;
+        /* F11 fullscreen is consumed before remap;
          * F1-F4/F9 are original functions. */
         return key == DRAK_KEY_TAB || key == DRAK_KEY_F10 ||
                key == DRAK_KEY_F12 || key == DRAK_KEY_F11 ||
@@ -120,7 +120,7 @@ void qol_controls_sanitize(qol_controls_t *controls)
         if (binding_used(controls, i, key)) {
             /* First action wins; later duplicate takes its
              * default if free, else first unused fallback.
-             * (Stage 41: reverting blindly to the default
+             * (reverting blindly to the default
              * could still duplicate an earlier binding of
              * that very default.) */
             key = k_action_key[i];
@@ -153,7 +153,7 @@ void qol_controls_sanitize(qol_controls_t *controls)
         controls->gamepad_deadzone = 0;
     if (controls->gamepad_deadzone > 32767)
         controls->gamepad_deadzone = 32767;
-    /* Stage 42: poll caps axes 16 / buttons 64; clamp dead ids. */
+    /* Poll caps axes 16 / buttons 64; clamp dead ids. */
     if (controls->gamepad_axis_x > 15) controls->gamepad_axis_x = 15;
     if (controls->gamepad_axis_y > 15) controls->gamepad_axis_y = 15;
     if (controls->gamepad_button1 > 63) controls->gamepad_button1 = 63;

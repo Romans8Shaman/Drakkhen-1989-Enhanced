@@ -1,7 +1,7 @@
 /* qol_saves.c -- see drakkhen/qol_saves.h. */
 
 #include "drakkhen/qol_saves.h"
-#include "drakkhen/platform.h" /* Stage 50 UTF-8/atomic */
+#include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <errno.h>
 #include <stdint.h>
@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Stage 50: mkdir/stat/fopen/remove/rename all go through the
+/* Mkdir/stat/fopen/remove/rename all go through the
  * UTF-8 platform wrappers (wide APIs + long paths on Windows,
  * atomic MoveFileExW replace instead of remove-then-rename). */
 
@@ -193,15 +193,15 @@ static bool file_exact_size(const char *path, size_t size)
            got == (uint64_t)size;
 }
 
-/* Stage 56: write to a uniquely named temp beside the final
+/* Write to a uniquely named temp beside the final
  * file, created exclusively ("wbx").  The fixed "<name>.tmp"
  * opened with "wb" clobbered any pre-existing user file of
  * that name and followed a planted symlink, overwriting its
  * target and then renaming the link itself into place as the
- * save (proven; qol_map.c fixed the same shape in Stage 50,
+ * save (proven; qol_map.c fixed the same shape in,
  * saves/settings were missed).  An existing "<name>.tmp" --
  * regular file, symlink or stale leftover -- is now skipped
- * for "<name>.tmp.1", ".2", ... and never touched.  On
+ * for "<name>.tmp.1", ".2",... and never touched.  On
  * success the chosen path is in tmp_out (the caller renames
  * it and owns cleanup); on failure nothing we created is
  * left behind. */
@@ -235,7 +235,7 @@ static bool write_all_tmp(const char *final_path,
     return false;
 }
 
-/* Stage 50: atomic on both (rename / MoveFileExW). */
+/* Atomic on both (rename / MoveFileExW). */
 static bool rename_replace(const char *tmp_path, const char *path)
 {
     return drak_replace_utf8(tmp_path, path);
@@ -292,7 +292,7 @@ static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
-        /* Stage 41: skip an over-long line whole; its tail
+        /* Skip an over-long line whole; its tail
          * used to be parsed as a fresh timestamp=/label=. */
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
@@ -306,7 +306,7 @@ static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
             long long v;
             errno = 0;
             v = strtoll(line + 10, &end, 10);
-            /* Stage 55: an overflowing literal saturates in
+            /* An overflowing literal saturates in
              * strtoll; reject it instead of recording LLONG_MAX
              * as a real timestamp. */
             if (errno != ERANGE && v > 0 && end &&
@@ -430,7 +430,7 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
     memset(&meta, 0, sizeof(meta));
     parse_perso_meta(data->perso, &meta);
     {
-        /* Stage 53 write sequence: autosave slots share one
+        /* Write sequence: autosave slots share one
          * sequence space so rotation can order same-second
          * writes; other slots count their own writes.  A
          * manual save into an autosave slot also takes the
@@ -453,7 +453,7 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
                 DK_QOL_SAVE_OK)
                 sequence = other.sequence;
         }
-        /* Stage 55: saturate instead of wrapping a corrupt
+        /* Saturate instead of wrapping a corrupt
          * UINT64_MAX sequence to 0 (which made the newest
          * autosave look oldest in rotation). */
         meta.sequence =
@@ -493,7 +493,7 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
     }
     /* Phase 1: every tmp fully written and closed.  A failure
      * here leaves the previous slot completely untouched, and
-     * cleanup removes only temps this call created (Stage 56:
+     * cleanup removes only temps this call created (
      * it used to delete all four fixed ".tmp" names, including
      * pre-existing user files it had not written yet). */
     for (i = 0; i < 4; i++) {
@@ -606,7 +606,7 @@ dk_qol_save_result_t dk_qol_saves_next_autosave(const char *base_dir,
         dk_qol_slot_meta_t meta;
         dk_qol_save_result_t r = dk_qol_saves_meta(
             base_dir, dk_qol_slot_auto(i + 1), &meta);
-        /* Stage 41: a corrupt autosave (bad PERSO size, or an
+        /* A corrupt autosave (bad PERSO size, or an
          * incomplete trio) is replaceable, exactly like an
          * empty slot.  It used to abort rotation forever, so
          * no autosave could ever be written again.  A usable

@@ -5,7 +5,7 @@
  * available in inventory panel; friendly protection on
  * (first party->friendly hit blocked with warning, repeat
  * within window allowed).  Set friendly_protection=0 or
- * durability_warning=0 for Stage 35 behaviour exactly. */
+ * durability_warning=0 for behaviour exactly. */
 #ifndef DRAKKHEN_QOL_HELP_H
 #define DRAKKHEN_QOL_HELP_H
 #include <stdbool.h>
@@ -21,8 +21,8 @@ typedef struct {
     int breakage_percent; /* 0..400, 100 original */
     bool friendly_protection;
     int wait_ticks; /* clock ticks per . press, 1..600 */
-    bool auto_pause; /* Stage 44: low-HP/death auto-pause */
-    bool autosave_enabled; /* Stage 48: opt-in, default off */
+    bool auto_pause; /* Low-HP/death auto-pause */
+    bool autosave_enabled; /* Opt-in, default off */
 } qol_help_settings_t;
 void qol_help_defaults(qol_help_settings_t *out);
 void qol_help_sanitize(qol_help_settings_t *s);
@@ -34,7 +34,7 @@ const char *qol_manual_page_body(int page); /* \n lines, <=38 chars */
 int qol_manual_clamp_page(int page);
 
 /* 18 durability: armour breaks in 1a4a:0537 when worn armour
- * power !=0 and power < incoming limit.  Stage 41: the warning
+ * power!=0 and power < incoming limit.  The warning
  * threshold scales with breakage_percent exactly like the
  * break limit (power < scaled limit 21; at 100% that is the
  * old power <= 20).  breakage_percent 0 suppresses warnings
@@ -70,7 +70,7 @@ typedef struct {
     bool enabled;
     int pending_key; /* -1 none */
     int frames_left;
-    /* Stage 41 two-phase confirmation: a repeat hit confirmed
+    /* Two-phase confirmation: a repeat hit confirmed
      * by the pre-armour check leaves a short-lived confirmed
      * key that the apply-damage check consumes, so the same
      * hit is not blocked twice and a blocked hit never reaches
@@ -94,14 +94,14 @@ bool qol_friendly_guard_check_apply(qol_friendly_guard_t *g,
                                     bool attacker_is_party);
 void qol_friendly_guard_tick(qol_friendly_guard_t *g);
 #define QOL_FRIENDLY_WINDOW_FRAMES 600
-/* Stage 40: one shared guard, ticked once per presented frame
+/* One shared guard, ticked once per presented frame
  * by the top-level loop (not once per hit, which let a
  * confirmation arrive arbitrarily late).  The key combines
  * attacker and target so a different attacker's first hit is
  * not a confirmation. */
 qol_friendly_guard_t *qol_friendly_guard_global(void);
 int qol_friendly_key(int attacker_index, int target_key);
-/* Stage 41 identity key: attacker + record slot + stable
+/* Identity key: attacker + record slot + stable
  * identity fields of the target record (name bytes, monster
  * class mask, hp_max, level, xp_pool).  A different occupant
  * reusing the same record slot therefore does not inherit a

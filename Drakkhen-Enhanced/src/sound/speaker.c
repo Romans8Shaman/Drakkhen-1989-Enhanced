@@ -91,7 +91,7 @@ bool dk_spk_load_bank(dk_spk_t *s, const uint8_t *bank, size_t len,
     if (off_off + 2u > len)
         return false;
     uint16_t base_off = rd16(bank + off_off);
-    if (base_off >= len || (size_t)base_off + 8u > len /* Stage45: rd16(base+6) */)
+    if (base_off >= len || (size_t)base_off + 8u > len /* Rd16(base+6) */)
         return false;
     const uint8_t *base = bank + base_off;
     uint16_t inst_off = rd16(base + 2);
@@ -287,7 +287,7 @@ static void spk_reset_envelope(dk_spk_envelope_t *env) {
  * structure (the note-byte loop at 0x0126 and the pattern read at
  * 0x0135). */
 static void spk_voice_step(dk_spk_t *s, dk_spk_voice_t *v) {
-    bool loop_restarted = false; /* Stage 54, see read_pattern */
+    bool loop_restarted = false; /* See read_pattern */
     if (v->flags & 0x40)
         return; /* stopped */
     if (v->flags & 0x01) {
@@ -358,7 +358,7 @@ read_pattern:
         if (p == 0xFF) {
             /* End of the pattern list. */
             if ((v->flags & 0x20) && !loop_restarted) {
-                /* Loop: full restart.  Stage 54: at most one
+                /* Loop: full restart.  At most one
                  * restart per voice step.  A second end-of-list
                  * in the same step means a full pass produced
                  * no note (empty pattern list, or every pattern

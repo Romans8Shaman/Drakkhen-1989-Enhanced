@@ -52,7 +52,7 @@
 static int g_failures;
 static int g_checks;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -175,12 +175,12 @@ static void clear_fb(void)
 }
 
 /* Build a real sprite blob for the 00c4 effect drawing: sprites 0
- * (colour 3), 7 (colour 7) and 8..11 (colours 8..11, Stage 2m: the
+ * (colour 3), 7 (colour 7) and 8..11 (colours 8..11, the
  * status types 11/10/30/33 draw sprites 8/9/10/11), each 16x2
  * (width_blocks 1, height 2), so the real 0085 measurer returns
  * 16x2 and the real blitter draws real pixels.  The offset table
  * covers sprites 0..11.  Returns the registered blob farptr
- * (generation-tagged segment, Stage 60). */
+ * (generation-tagged segment). */
 static dk_farptr_t g_effect_blob;
 
 static dk_farptr_t make_spells_effect_blob(void)
@@ -344,7 +344,7 @@ static void reset_caster(dk_char_record_t *rec) {
     /* Mover divisor (record +0x32): the real 04b2 divides by it,
      * so 0 is not a valid game state.  The combat test uses 2.
      * unk_32 is the named byte field at +0x32; the memset above
-     * already zeroed its high byte (Stage 2v: no cast-align UB). */
+     * already zeroed its high byte (no cast-align UB). */
     rec->unk_32[0] = 2;
     rec->unk_54[0] = 0x20;  /* spell bound */
     rec->unk_54[1] = 1;     /* selected spell: HEALMIN */
@@ -399,7 +399,7 @@ static void set_slot(dk_char_record_t *rec, int slot, int spell_idx,
     s->fired_once = fired_once;
 }
 
-/* Stage 2m: advance the LCG until the SECOND upcoming draw is
+/* Advance the LCG until the SECOND upcoming draw is
  * 0 mod n (the first draw is whatever the handler draws first).
  * Leaves the LCG positioned so the handler sees that pair. */
 static void steer_second_draw_mod0(int n) {
@@ -1070,7 +1070,7 @@ int main(int argc, char **argv) {
           "1295 on expiry announces \"is no longer protected\"");
     check(slot_is_empty(&rec->effects[0]), "1295 removes the slot on expiry");
 
-    /* ENHANCED Stage 32: SHIELD overlap-recast.  Old slot expiry
+    /* ENHANCED SHIELD overlap-recast.  Old slot expiry
      * must not clear the shield byte while a recast slot lives. */
     reset_state(&st, dgroup);
     rec = &st.party_records[0];
@@ -1084,7 +1084,7 @@ int main(int argc, char **argv) {
           "1295 ENHANCED overlap: old expiry keeps shield byte");
     check(!dlg_line_has(&st, 4, "is no longer protected"),
           "1295 ENHANCED overlap: no expiry announcement");
-    /* Stage 40: a stale duration-0 SHIELD slot is not a live
+    /* A stale duration-0 SHIELD slot is not a live
      * recast; expiry must clear and announce. */
     reset_state(&st, dgroup);
     rec = &st.party_records[0];
@@ -1147,7 +1147,7 @@ int main(int argc, char **argv) {
           "143f cure ends the poison and clears the 0x40/0x1000 flags");
     check(slot_is_empty(&rec->effects[0]), "143f removes the slot on cure");
 
-    /* ENHANCED Stage 32: fresh poison slot (countdown 0) must
+    /* ENHANCED fresh poison slot (countdown 0) must
      * initialise to random(10)+40, not wrap to 255 (first
      * damage tick 256).  First LCG draw 346 % 10 = 6. */
     reset_state(&st, dgroup);
@@ -1662,7 +1662,7 @@ int main(int argc, char **argv) {
     dk_eng_FUN_170e_1b21(&st, rec, 23, 36, 49);
     check(rec->mp_cur == 49,
           "1b21 IMPROV is unaffordable at 50 MP (cost 100)");
-    /* ENHANCED Stage 32: INVISIB duration 320*level saturates
+    /* ENHANCED INVISIB duration 320*level saturates
      * at 0xFFF instead of wrapping (L13 was 64 ticks). */
     reset_state(&st, dgroup);
     rec = &st.party_records[0];
@@ -1997,7 +1997,7 @@ int main(int argc, char **argv) {
     dk_eng_FUN_1c82_1537(&st, 0, rec, 100, 50);
     check(rec->effects[0].spell_idx == 0,
           "1537 bow fires on the 7th draw (17595 %% 3 = 0)");
-    /* Stage 41: corrupt held_weapon_slot 8 (== magic_items[0],
+    /* Corrupt held_weapon_slot 8 (== magic_items[0],
      * variant 1 = bow, negative +0x20 word) must be treated as
      * empty-handed: move/attack through 04ab and set acted,
      * not abort via the out-of-range bow read. */
@@ -2042,7 +2042,7 @@ int main(int argc, char **argv) {
     check(st.party_records[0].hp_cur == 10,
           "0598 stub changes nothing");
 
-    /* ---- Stage 2m branch coverage: handlers never cast before ---- */
+    /* ---- Branch coverage: handlers never cast before ---- */
     /* Stat-buff wrappers 4/6/8 (0ae6/0b22/0b5e): offsets 1/4/5. */
     reset_state(&st, dgroup);
     rec = &st.party_records[0];
@@ -2319,7 +2319,7 @@ int main(int argc, char **argv) {
     check(strcmp(dlg_line(&st, 4), "SENTINEL") != 0,
           "0f9f with no message table shows an empty line, no crash");
 
-    /* Stage 2o data-table audit: the contiguous spell table is
+    /* Data-table audit: the contiguous spell table is
      * 34 records (24 declared + 10 hidden phial/effect templates);
      * out-of-range indices resolve to the slot-0 dummy. */
     reset_state(&st, dgroup);

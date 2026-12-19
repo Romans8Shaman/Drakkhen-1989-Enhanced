@@ -1,5 +1,5 @@
-/* renderer_chunk_loader.c -- 2951:01f6, the .C1 container chunk
- * loader (Stage 2d, 2026-12-05).
+/* renderer_chunk_loader.c -- 2951:01f6, the.C1 container chunk
+ * loader.
  *
  * Own translation unit for the same reason as renderer_loader.c:
  * the helpers and screens tests define test-local recording stubs
@@ -53,7 +53,7 @@ static bool chunk_join_path(char *out, size_t out_len,
     size_t dir_len, name_len, slash;
     if (!game_dir || !name)
         return false;
-    /* Stage 61: the name comes from a DGROUP far pointer
+    /* The name comes from a DGROUP far pointer
      * (corrupt state / crafted data can point it at any
      * string); game files are flat basenames, so a name
      * containing a separator or drive colon -- e.g.
@@ -107,7 +107,7 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
         return;
     name_fp.offset = (uint16_t)a;
     name_fp.segment = (uint16_t)b;
-    /* Stage 51: bounded filename copy -- an unterminated
+    /* Bounded filename copy -- an unterminated
      * blob/DGROUP string must not strlen past its end.  The
      * cap preserves the old sizeof(name)-5 limit. */
     if (!dk_eng_resolve_farptr_cstr(st, name_fp, name,
@@ -130,7 +130,7 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
      * registered blobs by their registered length, DGROUP
      * destinations by the state size, and the VGA segment by
      * the 64K draw target (the resolver returns the target base
-     * and ignores the offset, so apply it here).  Stage 2o: the
+     * and ignores the offset, so apply it here).  The
      * old form copied unbounded when the room was unknown --
      * an A000 destination (or any resolver success with no
      * registered length) could be overflowed by a chunk of up
@@ -149,7 +149,7 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
     if (dst.segment == 0xA000u) {
         /* The resolver returns the target base and ignores the
          * offset, so apply it here -- bounded by the target's
-         * actual length (Stage 51), not an assumed 64 KiB. */
+         * actual length, not an assumed 64 KiB. */
         if (dst.offset >= room) {
             free(decoded);
             return;

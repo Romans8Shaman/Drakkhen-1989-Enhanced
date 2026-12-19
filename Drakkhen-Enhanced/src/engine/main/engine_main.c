@@ -4,26 +4,26 @@
  *   drakkhen --game-dir DIR [--out-dir DIR] [--headless] [--frames N]
  *            [--load-save PATH] [--save-out PATH] [--creator] [--speaker]
  *
- *   --game-dir DIR   original Drakkhen game files (required)
- *   --out-dir DIR    creator save directory (default: the game dir;
+ *   --game-dir DIR original Drakkhen game files (required)
+ *   --out-dir DIR creator save directory (default: the game dir;
  *                    engine saves use --save-out / the game dir)
- *   --headless       deterministic bounded run: skip the launcher
+ *   --headless deterministic bounded run: skip the launcher
  *                    menu, dummy SDL drivers, scripted Return taps
- *                    leave the original's input waits (Stage 2i).
+ *                    leave the original's input waits.
  *                    Requires --frames N.
- *   --frames N       run N counted frames (1..1000000), then shut
+ *   --frames N run N counted frames (1..1000000), then shut
  *                    down.  Without --headless this is a bounded
  *                    interactive run (no scripted input).
  *   --load-save PATH load a PERSO.SAV and resume from it
- *   --save-out PATH  write the state out as a PERSO.SAV on shutdown
+ *   --save-out PATH write the state out as a PERSO.SAV on shutdown
  *                    (not written if a headless run is incomplete)
- *   --creator        run the character creator instead of the engine
+ *   --creator run the character creator instead of the engine
  *                    (the launcher's F1 path; conflicts with the
  *                    engine-only options above)
- *   --speaker        force the PC-speaker driver ('MB') instead of AdLib
+ *   --speaker force the PC-speaker driver ('MB') instead of AdLib
  *
  * Launcher flow (from decompiled/DRAKKHEN_COM.c and the QoL
- * launcher notes, Stage 2p):
+ * launcher notes):
  *   - entry: FUN_0000_1bf5 (init) + FUN_0000_1193 (CONFIG.TAT read).
  *     The 1193 reads CONFIG.TAT (1526 bytes) whole; the word at
  *     +0x0A is the chosen video card (0xFFFF = ask, 4 = VGA), and
@@ -41,7 +41,7 @@
  * Port: the video card is pinned to VGA (the port is always
  * 320x200 VGA; the other cards' executables/assets are not
  * supported); joystick calibration runs the original's
- * three-position flow (Stage 2q, session-only, no file).  The
+ * three-position flow (session-only, no file).  The
  * menu is a text menu on the
  * console in the original's order (headless mode skips it);
  * Creation/Game return to it afterwards, as the original did,
@@ -75,10 +75,10 @@
 /* Expected decoded sizes (verified against the user's Steam copy):
  * DRAKM.CC1 chunk 1 is the engine (159,904 bytes), chunk 0 is the
  * character creator (36,938 bytes); DRDRIVER.6C1 chunk 0 is the
- * VGA record's driver (3,942 bytes; the .1C1/.2C1 copies shipped
- * alongside are byte-identical, but .6C1 is the one CONFIG.TAT
- * pairs with DRAKM -- Stage 2p).  The executables start with the
- * MZ magic; the driver is a raw .COM-style binary. */
+ * VGA record's driver (3,942 bytes; the.1C1/.2C1 copies shipped
+ * alongside are byte-identical, but.6C1 is the one CONFIG.TAT
+ * pairs with DRAKM --).  The executables start with the
+ * MZ magic; the driver is a raw.COM-style binary. */
 #define DK_EXPECT_ENGINE_LEN 159904u
 #define DK_EXPECT_CREATOR_LEN 36938u
 #define DK_EXPECT_DRIVER_LEN 3942u
@@ -217,7 +217,7 @@ static const uint8_t *find_bytes_ci(const uint8_t *data, size_t len,
 
 /* Read CONFIG.TAT (the launcher's 1193 step).  Returns 0 when the
  * file exists, is the expected 1526 bytes, and names the VGA
- * record's driver/engine (drdriver.6c1 / DRAKM.cc1 -- Stage 2p:
+ * record's driver/engine (drdriver.6c1 / DRAKM.cc1 --:
  * this used to look for "DRAKC", the CGA executable); -1
  * otherwise (a warning, not fatal -- the engine reads its files
  * by name from the DGROUP filename table, not from CONFIG.TAT).
@@ -269,7 +269,7 @@ static int read_config(const char *game_dir)
  * first byte selects the filename table (5 = VGA).  Anything
  * else selects the non-VGA table, whose files are not shipped
  * in the Steam copy -- the game would run degraded on missing
- * assets instead of failing (Stage 2p: deleting DRK1 silently
+ * assets instead of failing (deleting DRK1 silently
  * fell back to DRK2's card byte 3).  Returns 0 for VGA, -1
  * (with a named error) otherwise.  The creator is not gated:
  * it has its own config scan and EGA table. */
@@ -277,7 +277,7 @@ static int check_drk_vga(const char *game_dir)
 {
     int i;
     for (i = 1; i <= 8; i++) {
-        char name[16]; /* Stage 30C: see creator_main.c */
+        char name[16]; /* See creator_main.c */
         char path[DRAK_PATH_MAX];
         size_t len = 0;
         uint8_t *data;
@@ -358,7 +358,7 @@ static uint8_t *verify_chunk(const char *game_dir, const char *file,
 }
 
 /* The launcher menu (the original's F1..F5 main menu, as a text
- * menu in the same order -- Stage 2p; it previously listed Play
+ * menu in the same order --; it previously listed Play
  * first and labelled the creator "(F1)" although no F-key was
  * read).  Returns 0 = game, 1 = creation, 2 = return to DOS.
  * Select-video-card explains the pinned VGA card;
@@ -381,7 +381,7 @@ static int launcher_menu(int speaker)
         fflush(stdout);
         if (!fgets(line, sizeof(line), stdin))
             return 2;
-        /* Stage 55: consume an over-long line whole; its tail
+        /* Consume an over-long line whole; its tail
          * must not be read as the next menu choice. */
         if (!strchr(line, '\n') && !feof(stdin)) {
             int ch;
@@ -428,14 +428,14 @@ static int run_from_save(dk_engine_state_t *st, int frames)
     dk_engine_resume_init(st);
     dk_eng_FUN_1055_0f1e(st);
     dk_eng_FUN_13ad_1205(st, zone);
-    /* Stage 2q: OBJET/ACTIV script state, after 1205 so the entry
+    /* OBJET/ACTIV script state, after 1205 so the entry
      * script does not run on load (see main.c). */
     if (dk_engine_resume_load_script_state(st) != 0) {
         fprintf(stderr,
                 "drakkhen: cannot load OBJET/ACTIV script state\n");
         return 3;
     }
-    /* Stage 2g: the original reaches the first frame through
+    /* The original reaches the first frame through
      * 0ff8 -> 13ad:0d84, whose tail calls 1564:01ac(100)
      * (unk_697e = unk_081a = 100) after the zone/NPC load.
      * This resume order (0f1e then 1205) otherwise leaves
@@ -443,7 +443,7 @@ static int run_from_save(dk_engine_state_t *st, int frames)
      * y >= 97 point sprites from 0bc5's backup scene (039e
      * guard) that DOSBox shows at load. */
     dk_eng_FUN_1564_01ac(st, 100);
-    /* Stage 2m: DS:0x679E (zone_id) is the overworld palette
+    /* DS:0x679E (zone_id) is the overworld palette
      * brightness base, not the zone number.  The save loader
      * sets it from the clock arc table (arc_table[clock_a + 1])
      * before 1564:000c fades palette entries 0..127 by
@@ -472,7 +472,7 @@ static int run_from_save(dk_engine_state_t *st, int frames)
 /* Creation launch (1281 with chunk 0): verify the creator chunk,
  * then run it.  Only the creator chunk is verified -- a missing
  * engine/driver file must not block party creation, and a
- * missing creator chunk must not block the game (Stage 2p; the
+ * missing creator chunk must not block the game (the
  * launcher previously verified everything before showing the
  * menu, so even Return-to-DOS failed on missing files).
  * Returns 0 saved, 1 aborted, 3 failed. */
@@ -559,7 +559,7 @@ static int run_engine(const char *game_dir, int headless, int frames,
     dk_lcg_reset();
 
     {
-        /* Headless watchdog unwind point (Stage 2i).  Locals
+        /* Headless watchdog unwind point.  Locals
          * read after a possible longjmp are volatile copies, as
          * C requires for setjmp/longjmp. */
         jmp_buf abort_jump;
@@ -646,7 +646,7 @@ static int run_engine(const char *game_dir, int headless, int frames,
 
 int main(int argc, char **argv)
 {
-    drak_utf8_argv(&argc, &argv); /* Stage 50: UTF-8 paths */
+    drak_utf8_argv(&argc, &argv); /* UTF-8 paths */
     const char *game_dir = NULL;
     const char *out_dir = NULL;
     const char *load_save = NULL;
@@ -723,7 +723,7 @@ int main(int argc, char **argv)
     if (!out_dir)
         out_dir = game_dir;
     /* Conflicting / unbounded combinations are usage errors,
-     * not silent ignores or hangs (Stage 2i): the creator is
+     * not silent ignores or hangs: the creator is
      * interactive and has no frame/headless/save-resume mode
      * (scripted creation is the separate `creator` executable),
      * and a headless run without a frame bound would wait in
@@ -760,7 +760,7 @@ int main(int argc, char **argv)
                           save_out, speaker);
 
     /* Menu loop: Creation/Game return here afterwards, as the
-     * original launcher did after EXEC (Stage 2p -- previously
+     * original launcher did after EXEC (-- previously
      * the process exited after either, so a party created from
      * the menu could not be played without relaunching).
      * Bounded/one-shot options keep the single-pass behaviour

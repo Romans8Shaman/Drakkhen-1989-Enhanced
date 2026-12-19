@@ -103,7 +103,7 @@
 static int g_checks;
 static int g_failures;
 
-/* Stage 41: printf-format checking for check() so a literal
+/* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
 #if defined(__GNUC__) || defined(__clang__)
@@ -419,7 +419,7 @@ static dk_farptr_t make_world_pattern_blob(void)
 }
 
 /* Display-list blob for the 29f7:0531 draw, in the real 2d99
- * format (Stage 2d, same shape as the renderer test's
+ * format (same shape as the renderer test's
  * make_dl_blob): farptr[3] at +0x0C -> opcode-3 sub-table at
  * 0x40, sub-entry 0 at 0x48 = [colour 6, count 2, points
  * (0,0),(10,0)]; entry-table farptr at +0x18 -> 0x20,
@@ -621,7 +621,7 @@ static void test_0087_00b8_00fc(void)
     dk_eng_FUN_1564_00fc(&st, 1, 0, 0xEE, 0x11);
     dk_eng_FUN_1564_00b8(&st, 1, 0, &o1, &o2);
     check(o1 == 0 && o2 == 0, "00fc: NULL table is a no-op");
-    /* Stage 2v: a zone NPC table in a registered blob (the
+    /* A zone NPC table in a registered blob (the
      * production 13ad:1205 install) must resolve too -- the
      * DGROUP-only resolution read (0, 0) for every zone, so
      * 1564:085a's spawn-rect marker never drew.  Layout mirrors
@@ -649,7 +649,7 @@ static void test_0087_00b8_00fc(void)
         dk_eng_FUN_1564_00b8(&st, 2, 5, &o1, &o2);
         check(o1 == 0x80 && o2 == 0x07,
               "00fc blob: writes into the blob table");
-        /* Stage 51: out-of-table idx reads (0,0) / writes
+        /* Out-of-table idx reads (0,0) / writes
          * nothing (52 descriptor bytes remain in the blob). */
         dk_eng_FUN_1564_00b8(&st, 2, 1000, &o1, &o2);
         check(o1 == 0 && o2 == 0, "00b8 blob: idx 1000 -> (0, 0)");
@@ -2354,7 +2354,7 @@ static void test_1e21_0c21(const char *game_dir)
     /* The last 01c0 is (0, 0x6F, 0x33, countdown 0x100): scale
      * 256 is identity, so the chunk-1 display list (28 opcode-1
      * polygons, the logo) draws over the restored heap frame.
-     * With the faithful interpreter (Stage 2d) it does draw --
+     * With the faithful interpreter it does draw --
      * the old guesswork interpreter drew nothing here.  The
      * heap restore must target the draw buffer (the port's
      * screen page), or the large-scale early frames accumulate
@@ -2399,7 +2399,7 @@ static void test_1e21_0c21(const char *game_dir)
     /* No 2cec (no 0x5A heap restore), no song and no 000b
      * (sound_mode 0x4D42 skips both), but the 00e6 still copies
      * FB to VIS and the loop still runs to completion (the
-     * function returns).  Stage 2e: 00e6 also presents to the
+     * function returns).  00e6 also presents to the
      * platform framebuffer (the visible page is the screen),
      * so the framebuffer equals FB, not zero. */
     check(memcmp(drak_framebuffer(), FB(), 320 * 200) == 0 &&
@@ -2436,7 +2436,7 @@ static void test_1e21_139c(const char *game_dir)
     check(st.unk_0cd6 == 1, "139c: unk_0cd6 = 1");
     /* The 117e loop runs 13 times (msg 0..12); each call sets
      * the font mode to w[msg] (0x0D38 table), the last to 3.
-     * Stage 51: 11ec no longer frees the old font blob when it
+     * 11ec no longer frees the old font blob when it
      * is not farmalloc-owned, so its closing 073f(0xB) still
      * resolves the test font and the final mode is 0xB (the
      * old form freed the blob, the install failed, and the
@@ -2444,11 +2444,11 @@ static void test_1e21_139c(const char *game_dir)
     check(dk_eng_renderer_font_mode() == 0xB,
           "139c: 117e called 13 times");
     /* The 0190 blits plus the 0c21 logo: with the faithful
-     * display-list interpreter (Stage 2d) the final 0c21 frame
+     * display-list interpreter the final 0c21 frame
      * (heap restore + identity-scale chunk-1 logo, 28 polygons)
      * is what the visible page holds, over the shift-blit/text
      * heap frame.  Exact deterministic pixels/counts from the
-     * game data (Stage 2f faithful 2df2 fill: 40371, was 40366
+     * game data (faithful 2df2 fill: 40371, was 40366
      * under the generic scanline fill; the old interpreter drew
      * no logo, leaving only
      * the shift sprite: vis (100,100)=139, (50,100)=28). */
@@ -2460,7 +2460,7 @@ static void test_1e21_139c(const char *game_dir)
           vis_pix(100, 100), vis_pix(50, 100),
           320 * (195 - 57 + 1) -
               count_color(VIS(), 0, 0, 57, 319, 195));
-    /* Stage 2e: 00e6 presents to the platform framebuffer as
+    /* 00e6 presents to the platform framebuffer as
      * well as the visible page, so after the 139c the platform
      * framebuffer equals the visible page (the final 0c21
      * frame), not the cleared draw buffer.  Checked before the
@@ -2496,7 +2496,7 @@ static void test_1e21_139c(const char *game_dir)
      * rows 0..40 content now present is the 0c21 chunk-1 logo
      * (base y 0x33, record y-offset -50) drawn at identity
      * scale over the heap frame -- exact nonzero count
-     * (Stage 2f faithful 2df2 fill: 9879, was 9880). */
+     * (faithful 2df2 fill: 9879, was 9880). */
     check(320 * 41 - count_color(VIS(), 0, 0, 0, 319, 40) == 9879 &&
               320 - count_color(VIS(), 0, 0, 100, 319, 100) == 292,
           "139c: the fade-in copies the visible page once "
@@ -2507,7 +2507,7 @@ static void test_1e21_139c(const char *game_dir)
      * heap blob (the 65536-byte frame buffer). */
     check(st.unk_6766.segment != 0,
           "139c: 11ec called once");
-    /* Stage 51: +1 for the 65536-byte 6766 buffer 11ec leaves
+    /* +1 for the 65536-byte 6766 buffer 11ec leaves
      * registered; the old form also freed the test font blob,
      * which balanced the count by accident. */
     check(dk_eng_renderer_blob_count() == blobs_before + 1,
@@ -2698,7 +2698,7 @@ static void test_29f7_pipeline(void)
               "0580: (100,50) -> (%d,%d)", ex, ey);
     }
     /* 0580: dividend is 32-bit (x << 8), not a 16-bit
-     * byte-swap (Stage 2f; they differ for |x| >= 128):
+     * byte-swap (they differ for |x| >= 128):
      * (200,50) -> (200<<8)/80 + cx = 640 + cx, and
      * (-200,50) -> -640 + cx.  A byte-swap would give
      * -14336/80 + cx and 25345/80 + cx instead. */
@@ -3119,7 +3119,7 @@ static void test_scene_decoder(void)
     check(r == 0, "01bc: NULL out is rejected");
     r = dk_eng_FUN_2d3d_01bc(0, 0, blob, sizeof(blob), out, 7);
     check(r == 0, "01bc: out_len < 8 is rejected");
-    /* Stage 49: item == INT_MAX must not overflow item + 1, and
+    /* Item == INT_MAX must not overflow item + 1, and
      * an entry near 2^32 must not wrap entry - 2 + 4 back
      * inside the blob. */
     r = dk_eng_FUN_2d3d_01bc(2147483647, 0, blob, sizeof(blob), out,
@@ -3158,7 +3158,7 @@ static void test_scene_decoder(void)
 /* ------------------------------------------------------------------ */
 
 
-/* Stage 39: recording-stub counters that no check asserts yet.
+/* Recording-stub counters that no check asserts yet.
  * Reading them here keeps Clang 23 -Wunused-but-set-global
  * quiet without deleting recorders a future check may
  * assert on.  No behaviour change. */

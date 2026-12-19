@@ -96,7 +96,7 @@ void dk_qol_pause_set_autopause_enabled(dk_qol_pause_t *p, bool enabled)
         return;
     p->autopause_enabled = enabled;
     if (!enabled)
-        p->auto_paused = false; /* Stage 44: disabling resumes auto */
+        p->auto_paused = false; /* Disabling resumes auto */
 }
 
 void dk_qol_pause_reset_baseline(dk_qol_pause_t *p)

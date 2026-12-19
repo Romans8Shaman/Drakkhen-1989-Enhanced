@@ -1,6 +1,6 @@
 /* launcher_calibration.h -- the launcher's joystick calibration
  * (DRAKKHEN.COM FUN_0000_1654/167a), extracted from engine_main.c
- * in Stage 2t so the flow is linkable from the engine-main
+ * in so the flow is linkable from the engine-main
  * library (and therefore from tests) instead of living as statics
  * in the executable.  Behaviour is unchanged interactively; see
  * launcher_calibration.c for the scripted-input pump semantics

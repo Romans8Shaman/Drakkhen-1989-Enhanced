@@ -39,13 +39,13 @@
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/qol_status.h"
 #include "drakkhen/qol_help.h"
-#include "drakkhen/qol_saves.h" /* Stage 48 save slots */
-#include "drakkhen/qol_wiring.h" /* Stage 48 wiring */
+#include "drakkhen/qol_saves.h" /* Save slots */
+#include "drakkhen/qol_wiring.h" /* Wiring */
 
 static int qol_handle_key(dk_engine_state_t *st, int key);
 static int qol_panel_open(void);
 static void qol_on_load_save(dk_engine_state_t *st, const char *path);
-static void qol_reset_session(void); /* Stage 53 */
+static void qol_reset_session(void); 
 #include "drakkhen/rng.h"
 #include "drakkhen/save.h"
 #include "drakkhen/script_input.h"
@@ -104,8 +104,8 @@ static int g_force_speaker = 0;
 /* Run-control state (quit flag, frame cap/count) lives in
  * drakkhen_core now (src/engine_run.c); see engine_run.h.  It
  * used to be file-static here, which broke the build once
- * screens.c needed it (Stage 8 verification fix). */
-/* Headless auto-input / watchdog (Stage 2i; see main.h).
+ * screens.c needed it (verification fix). */
+/* Headless auto-input / watchdog (see main.h).
  * g_pumps_since_frame is the watchdog budget counter (reset
  * only by a completed counted frame); g_pumps_since_auto is
  * the Return-tap spacing counter (also reset by each tap). */
@@ -113,7 +113,7 @@ static int g_force_speaker = 0;
 #define DK_HEADLESS_F2_AFTER_PUMPS 72
 /* 1024 pumps: legit waits resolve within ~72 (F2 drive dialogue);
  * a larger budget lets a stuck interior loop render thousands of
- * scene frames before aborting (Stage 2i ambient-spawn trap). */
+ * scene frames before aborting (ambient-spawn trap). */
 #define DK_HEADLESS_PUMP_BUDGET 1024
 static int g_headless_auto_input = 0;
 static dk_engine_headless_abort_fn g_headless_abort_fn = NULL;
@@ -165,7 +165,7 @@ static void note_order(const char *name)
         g_order[g_order_n++] = name;
 }
 
-/* Test-only allocation fault injection (Stage 2m): while the
+/* Test-only allocation fault injection: while the
  * countdown is positive, main_malloc fails as if malloc had
  * returned NULL, decrementing it per attempt.  It covers this
  * module's own heap buffers (the 1205 0x83D6 scratch buffer and
@@ -195,7 +195,7 @@ static uint8_t *main_malloc(size_t size)
 void dk_engine_set_game_dir(const char *dir)
 {
     if (dir) {
-        /* Stage 50: an over-long dir fails closed (empty)
+        /* An over-long dir fails closed (empty)
          * instead of truncating to a different directory. */
         if (strlen(dir) < sizeof(g_game_dir))
             strcpy(g_game_dir, dir);
@@ -204,14 +204,14 @@ void dk_engine_set_game_dir(const char *dir)
     }
     dk_eng_scripts_set_game_dir(g_game_dir);
     dk_eng_renderer_set_game_dir(g_game_dir);
-    /* Stage 2j coverage audit: screens' file loads (drk_file_open,
+    /* Coverage audit: screens' file loads (drk_file_open,
      * 1a4a:0114, 1564:0f5e) and world's 1264 scene refresh read
      * their own installed game directory, which nothing forwarded
      * to -- they fell back to bare filenames (the process working
      * directory) in production. */
     dk_eng_screens_set_game_dir(g_game_dir);
     dk_eng_world_set_game_dir(g_game_dir);
-    /* Stage 53: each engine launch is self-contained (the
+    /* Each engine launch is self-contained (the
      * launcher menu can relaunch in-process), so QoL session
      * state -- overlay, fog, log, pause/speed, panels,
      * autosave baseline, pending events, sticky/suppressed
@@ -227,7 +227,7 @@ void dk_engine_set_force_speaker(int force)
 
 /* (dk_engine_set_frame_cap / frame_count / frame_cap_reached /
  * request_quit / quit_requested live in src/engine_run.c now;
- * see engine_run.h.  Stage 8 verification fix.) */
+ * see engine_run.h.  Verification fix.) */
 
 void dk_engine_set_headless_auto_input(
     int enabled, dk_engine_headless_abort_fn abort_fn,
@@ -236,7 +236,7 @@ void dk_engine_set_headless_auto_input(
     g_headless_auto_input = enabled != 0;
     g_headless_abort_fn = enabled ? abort_fn : NULL;
     g_headless_abort_ctx = enabled ? abort_ctx : NULL;
-    /* Stage 2l: the same abort bounds a corrupt REG script, which
+    /* The same abort bounds a corrupt REG script, which
      * never pumps input and so is invisible to the pump watchdog
      * (type>9 loop / uncapped recursion in 2645:0a3b). */
     dk_eng_scripts_set_headless_guard(enabled, abort_fn, abort_ctx);
@@ -308,7 +308,7 @@ static void dos_init_shim(void)
 {
 }
 
-/* Stage 2g: 182f's DOS drive queries (2a9f:0038 current drive,
+/* 182f's DOS drive queries (2a9f:0038 current drive,
  * 2a9f:00c2 floppy count) were no-ops, leaving DGROUP 0x0582=0
  * and unk_674e=0, so 13ad:06a7 took mode -1 and the save/load
  * drive-selection dialogue never appeared.  The Steam/DOSBox
@@ -340,8 +340,8 @@ static void dos_exit_shim(void)
  * that skipped call is the prompt's only call site in the
  * image -- so copyprotect_prompt/dialog and the DATAEXT
  * readers 2a97:000c/0043 are dead code and deliberately not
- * implemented (Stage 2u proof:
- * tmp-scratch/stage2u-dataext-provenance/NOTES.md).  DATAEXT
+ * implemented (proof:
+ * the project notes).  DATAEXT
  * itself is still loaded into unk_696e by 1e21:11ec, as in
  * the original. */
 static void copyprotect_gate(dk_engine_state_t *st)
@@ -359,7 +359,7 @@ static void copyprotect_gate(dk_engine_state_t *st)
  * now -- renderer_chunk_loader.c / renderer_loader.c /
  * renderer_file_loader.c -- but main still loads what it needs
  * directly for buffer ownership/lifetime; see NOTES.md §3).
- * (Stage 30C: previously described those loaders as no-op stubs.) */
+ * (previously described those loaders as no-op stubs.) */
 /* ------------------------------------------------------------------ */
 
 /* Read `name` from the game directory.  drak_read_file resolves
@@ -423,7 +423,7 @@ static uint8_t *load_table_chunk(dk_engine_state_t *st, int entry,
  * live filename table (the same resolution load_table_chunk
  * uses).  The port's dk_filename() is static to helpers.c, so
  * main resolves the table entry itself.  Returns NULL when the
- * table is not installed.  Stage 2o: the entry index and the
+ * table is not installed.  The entry index and the
  * table offset are bounds-checked -- the old form wrapped the
  * offset in 16 bits and memcpy'd from past the state image for
  * an out-of-range entry or a corrupt table pointer. */
@@ -441,7 +441,7 @@ static const char *table_name(dk_engine_state_t *st, int entry)
         return NULL;
     memcpy(&name_fp, (const uint8_t *)st + table_off,
            sizeof(name_fp));
-    return dk_eng_farptr_cstr(st, name_fp); /* Stage 51 */
+    return dk_eng_farptr_cstr(st, name_fp); 
 }
 
 /* FUN_2c92_0006's job: load the font file named by `name_fp`
@@ -465,7 +465,7 @@ static void load_font_file(dk_engine_state_t *st, dk_farptr_t name_fp)
         free(buf);
         return;
     }
-    /* Stage 2o: release the previous font buffer instead of
+    /* Release the previous font buffer instead of
      * leaking it (and its registry slot) on every repeat load.
      * Only free it while the registry still maps its slot to
      * that exact buffer: 11ec's old-font free may already have
@@ -572,7 +572,7 @@ static uint16_t s_mouse_buttons_b;
  * (2026-11-28). */
 static uint16_t s_kb_buttons_b;
 
-/* Stage 53: sticky-button state and modal-panel button
+/* Sticky-button state and modal-panel button
  * suppression, file-scope so session/panel resets can clear
  * them (they were pump-local statics). */
 static qol_sticky_buttons_t s_qol_sticky;
@@ -654,18 +654,18 @@ static void pump_pointer_key(dk_engine_state_t *st, uint8_t sc,
         break;
     }
     /* The pointer itself is stepped from dir_bits by the timer
-     * update at the end of the pump (2b27:031c, Stage 2t); a
+     * update at the end of the pump (2b27:031c); a
      * mouse move event sets the pointer directly (below). */
 }
 
-/* Timer pointer step (Stage 2t): the original's timer handler
+/* Timer pointer step: the original's timer handler
  * (2b27:02b6 -> 031c, the creator's 132f:0328 shifted) stepped
  * the pointer from dir_bits with acceleration, clamped to
  * x 0..310, y 0..190, at the PIT callback rate
  * 1193182/(5461*4) = 54.623 Hz asynchronously.  The port
  * previously never stepped the engine pointer, so a stick or
  * arrow user could walk/turn/press but not aim.  Flattened
- * into the pump exactly as the creator's (Stage 2s): real
+ * into the pump exactly as the creator's: real
  * elapsed time interactively (exact-rational accumulator, no
  * drift), one virtual tick per non-passive pump while scripted
  * input is active so deterministic schedules stay pump-counted.
@@ -743,7 +743,7 @@ static void engine_pointer_timer_update(dk_engine_state_t *st,
     s_ptr_clock_valid = 1;
 }
 
-/* passive (Stage 2q): deliver pending real/scripted-due events
+/* passive: deliver pending real/scripted-due events
  * and refresh level state (arrows, joystick) exactly as a
  * regular pump, but do not advance the scripted pump counter
  * and do not count toward / inject the headless auto-input
@@ -766,7 +766,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
     if (!passive)
         drak_script_begin_pump();
     if (!passive && g_headless_auto_input) {
-        /* Headless deterministic run (Stage 2i; see main.h):
+        /* Headless deterministic run (see main.h):
          * a wait that pumps repeatedly without completing a
          * frame gets the faithful player input for it -- a
          * Return tap -- and a wait Return cannot satisfy is
@@ -865,7 +865,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
              * way through the original mouse table at DGROUP
              * 0x3CF6 (int 33h BX index -> buttons_b): BX=1
              * (left) -> 2, BX=2 (right) -> 1, BX=3 -> 3
-             * (Stage 2g; DOSBox left-click selects the Save
+             * (DOSBox left-click selects the Save
              * menu row, whose original test is buttons_b==2).
              * The old model (right
              * click = 2 for one pump, then 1) made a right
@@ -913,10 +913,10 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             break;
         }
     }
-    /* Derive arrow bits from held state every pump (Stage 2p):
+    /* Derive arrow bits from held state every pump:
      * event handling above sets/clears them, but OR-only held
      * checks latched a released arrow forever.  The 0x80 bit
-     * is derived the same way (Stage 2q): Space held, or
+     * is derived the same way: Space held, or
      * joystick button 1 below -- event-only management would
      * latch it after a stick-button release. */
     st->pointer_state.dir_bits &=
@@ -930,7 +930,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         st->pointer_state.dir_bits |= DK_DIR_LEFT;
     if (drak_key_is_down(DRAK_KEY_RIGHT))
         st->pointer_state.dir_bits |= DK_DIR_RIGHT;
-    /* Diagonal key-table entries (Stage 2t, same DS:3D87 table
+    /* Diagonal key-table entries (same DS:3D87 table
      * as the creator): Home/PgUp/End/PgDn scancodes
      * 0x47/0x49/0x4F/0x51 carry flag pairs 5/9/6/10.  Physical
      * numpad corners arrive as digit codes from the platform
@@ -946,7 +946,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         st->pointer_state.dir_bits |= DK_DIR_DOWN | DK_DIR_RIGHT;
     if (drak_key_is_down(DRAK_KEY_SPACE))
         st->pointer_state.dir_bits |= DK_DIR_SPACE;
-    /* Joystick (Stage 2q): read only while a calibration is
+    /* Joystick: read only while a calibration is
      * stored, as in the original (engine 2b27:0217/02b6 gate
      * on the launcher's calibration flag; an uncalibrated or
      * absent stick contributes nothing, so keyboard/mouse
@@ -990,7 +990,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         st->pointer_state.dir_bits &=
             (uint8_t)~(DK_DIR_UP | DK_DIR_DOWN | DK_DIR_LEFT |
                        DK_DIR_RIGHT | DK_DIR_SPACE);
-        /* Stage 53: isolate modal panels from button levels.
+        /* Isolate modal panels from button levels.
          * A mouse/stick/keyboard button pressed or held
          * inside the panel used to fire in the game the
          * moment the panel closed (buttons_b is a level,
@@ -1011,7 +1011,7 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             &s_qol_suppressed_buttons, false,
             st->pointer_state.buttons_b);
     }
-    /* Timer pointer step (Stage 2t), after the mouse/stick/
+    /* Timer pointer step, after the mouse/stick/
      * keyboard refresh, as the original callback ran after
      * its input handlers. */
     engine_pointer_timer_update(st, passive);
@@ -1100,7 +1100,7 @@ int dk_engine_load_save_file(dk_engine_state_t *st, const char *path)
     if (!st || !path)
         return -1;
     file = drak_read_file(path, &len);
-    /* Original requires exact size (2000-byte cap read); Stage 2h. */
+    /* Original requires exact size (2000-byte cap read);. */
     if (!file || len != DK_PERSO_SIZE) {
         free(file);
         return -1;
@@ -1143,7 +1143,7 @@ int dk_engine_load_save_file(dk_engine_state_t *st, const char *path)
      * current-char consumer read/write the frame-list table as
      * a character record -- e.g. a script XP grant wrote
      * experience at DGROUP:0x1E80, corrupting the frame list
-     * and crashing the sprite draw (Stage 2k tour, leg 8). */
+     * and crashing the sprite draw (tour, leg 8). */
     if (st->current_char_index < 4) {
         st->current_char_ptr.offset = (uint16_t)(
             0x5A2Eu + (unsigned)st->current_char_index * 0x19Au);
@@ -1156,7 +1156,7 @@ int dk_engine_load_save_file(dk_engine_state_t *st, const char *path)
      * NOTES.md). */
     if (st->save_globals.clock_a < 9)
         st->zone_id = st->arc_table[st->save_globals.clock_a + 1];
-    qol_on_load_save(st, path); /* Stage 41 fog + night count */
+    qol_on_load_save(st, path); /* Fog + night count */
     return 0;
 }
 
@@ -1166,7 +1166,7 @@ int dk_engine_write_save_file(dk_engine_state_t *st, const char *path)
     if (!st || !path)
         return -1;
     memset(&save, 0, sizeof(save));
-    /* Byte0 = 0 (Stage 2r): this UI-less writer mirrors the
+    /* Byte0 = 0: this UI-less writer mirrors the
      * 0749 marshal, whose last_scancode source has just been
      * cleared by 04f8's entry/exit key-release waits in the
      * drive dialogue (06a7 mode 1, F2 hard disk -- the resumed
@@ -1195,13 +1195,13 @@ int dk_engine_write_save_file(dk_engine_state_t *st, const char *path)
 
 /* Allocate the four 0x2FDA portrait buffers (13ad:14d9) and
  * install their far pointers at portrait_dest_ptr[0..3]
- * (DGROUP 0x678E).  Stage 2d (2026-12-05): the port previously
+ * (DGROUP 0x678E).   (2026-12-05): the port previously
  * allocated the buffers but stored {0, 0} in the slots, so
  * 13ad:092d's 2951:01f6 portrait loads had nowhere to land and
  * 1ad6:0199's portrait blit read a null far pointer -- no faces
  * ever drew.  The original farmallocs four separate buffers;
  * the port keeps one allocation but registers each 0x2FDA
- * slice as its OWN blob (Stage 2o integration), so the copy
+ * slice as its OWN blob (integration), so the copy
  * room the 2951 loader computes from the registered length is
  * the individual slice -- a corrupt oversized portrait chunk
  * truncates at its slice instead of overwriting the next
@@ -1269,7 +1269,7 @@ static void alloc_portrait_buffers(dk_engine_state_t *st)
  *   - 170e:0006 (current character, from the loaded save), the
  *     28a0:0598 no-op, 1f9d:1126 (monster pool reset) and the four
  *     portrait buffers (14d9).
- *   - the 14d9 scalars (Stage 2c resolution, 2026-11-28):
+ *   - the 14d9 scalars (resolution, 2026-11-28):
  *     unk_6776 = 0, main_loop_flag = 0, unk_6978 = 0,
  *     unk_6984 = 1.  The apparent 14d9/1448 disagreement is
  *     only transient: 1448's prologue sets 6776 = 8, 6984 = 0
@@ -1291,7 +1291,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
     if (!st)
         return;
     g_frame_st = st;
-    /* Stage 2e: wire the screens attached state (screens.h says
+    /* Wire the screens attached state (screens.h says
      * main calls this once at startup; nothing did). Without it
      * every no-state dk_11dc_073f(param) call -- dialogue draw
      * 1a4a:02a7, 11ec's 073f(0xB), sound options -- was a no-op,
@@ -1303,7 +1303,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
     st->filename_table_ptr.segment = DK_DGROUP_SEG;
     st->file_callback_ptr.offset = 0x1548;
     st->file_callback_ptr.segment = 0x13AD;
-    /* Stage 2g: 182f installs the message-table base pointers
+    /* 182f installs the message-table base pointers
      * (13ad:00d1); resume_init skipped it, leaving msg_base_ptr_3
      * / class_names_ptr {0,0} so character-screen stat labels
      * and class name resolved to empty strings. */
@@ -1319,7 +1319,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
         st->sound_mode = 0x4D42;
         (void)drak_sound_init();
     }
-    /* Stage 2h: 182f hands the INTRO chunk 4 SFX data to the
+    /* 182f hands the INTRO chunk 4 SFX data to the
      * driver (2aac:0152, AH=08); resume_init bypasses 182f, so
      * do the same handoff here or every song/SFX is silent on
      * the resume path (dk_ifgm_play_song no-ops with no SFX
@@ -1335,7 +1335,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
     load_font_file(st, (dk_farptr_t){ 0x080C, DK_DGROUP_SEG });
     dk_eng_FUN_1055_0ee5(st);
     dk_eng_FUN_29f7_082c(st);
-    /* Stage 2h: the palette loads the resume path skipped.
+    /* The palette loads the resume path skipped.
      * 1e21:139c loads garde.6al via 0f53 (entry 25) and copies
      * sprintf_buf to unk_54f2 (the 001a/00ca fade source); the
      * save_loader then loads game.7AL via 0f53 on first load
@@ -1344,13 +1344,13 @@ void dk_engine_resume_init(dk_engine_state_t *st)
      * zero and every 00fe installed black for entries 0..127
      * (except entry 15, the sky midpoint) and 192..255 were
      * never installed at all -- index-exact frames, black RGB
-     * (probe .pal dump vs DOSBox, Stage 2h).  The interactive
+     * (probe.pal dump vs DOSBox).  The interactive
      * 139c fade-in/out between the two loads is not reproduced;
      * only the resulting buffer/palette state is. */
     dk_eng_FUN_1055_0f53(st, table_name(st, DK_FILE_GARDE_AL));
     memcpy(st->unk_54f2, st->sprintf_buf, 0x300);
     dk_eng_FUN_1055_0f53(st, table_name(st, DK_FILE_GAME_AL));
-    /* Stage 2d (2026-12-05): the non-interactive tail of the
+    /*  (2026-12-05): the non-interactive tail of the
      * intro driver.  In the original, 182f calls 1e21:139c
      * (intro screen) whose last step is 1e21:11ec -- load
      * resi_vga.6c0 (font, portrait/sprite table unk_67a6, effect
@@ -1377,7 +1377,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
      * party, 170e:1b21 refuses every cast while unk_6976 bit
      * 0x80 is clear, so no spell could ever be cast after a
      * resume.  The original's 182f prefix runs 14d9 after the
-     * load, setting unk_6976 = 0x80 (magic allowed).  Stage 2c
+     * load, setting unk_6976 = 0x80 (magic allowed).  
      * (2026-11-28) also sets the other 14d9 scalars here:
      * unk_6776 = 0, main_loop_flag = 0, unk_6978 = 0,
      * unk_6984 = 1.  The apparent 14d9/1448 disagreement is
@@ -1395,7 +1395,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
     dk_eng_FUN_28a0_0598(st);
     dk_eng_FUN_1f9d_1126(st);
     alloc_portrait_buffers(st);
-    /* Stage 2d (2026-12-05): the save_loader (13ad:09c7) steps
+    /*  (2026-12-05): the save_loader (13ad:09c7) steps
      * the resume path bypasses by loading the save file
      * directly: 13ad:092d loads each member's pers_vga portrait
      * chunk into portrait_dest_ptr[i] (chunk = class byte), and
@@ -1409,14 +1409,14 @@ void dk_engine_resume_init(dk_engine_state_t *st)
         st->party_records[i].effect_flags |= 0x60000000u;
 }
 
-/* Stage 2q: load OBJET/ACTIV script state on the --load-save resume
+/* Load OBJET/ACTIV script state on the --load-save resume
  * path.  The original save_loader (13ad:09c7) loads both before the
  * top loop; the resume path previously loaded neither, so an
  * in-game Save reverted ACTIV progress to stock and never wrote
  * OBJET.  Call AFTER 1205: 1205 is the port's overworld data load
  * and its 0f5e tail runs the entry script (2435:030f), which the
  * original does not run on load -- loading vars first granted
- * +400 XP and rewrote OBJET (measured vs DOSBox, Stage 2q save
+ * +400 XP and rewrote OBJET (measured vs DOSBox, save
  * roundtrip).  Loading after 1205 preserves both files exactly;
  * the entry script still runs on real building entry (1448).
  * Returns 0 on success, -1 on failure (as save_loader fails). */
@@ -1455,7 +1455,7 @@ int dk_engine_run_frames(dk_engine_state_t *st, int n)
  *   M map+compass, Tab party overview, G message log,
  *   K spell grid (original names + subtitles; Enter selects,
  *   never casts), F quest journal (folio), P inventory pack panel,
- *   A save slots/quicksave (Stage 48), E manual, . wait,
+ *   A save slots/quicksave, E manual,. wait,
  *   F10 pause, F12 speed, PrintScreen screenshot.
  * M/G/K/F/P/E/A/Tab are not original spell hotkeys or dialogue
  * yes/no keys (verified
@@ -1478,12 +1478,12 @@ static int g_qol_panels_ready;
 static uint32_t g_qol_last_log_total;
 static int g_qol_message_age_frames;
 static int g_qol_screenshot_counter;
-/* Stage 53: empty until a save/load associates fog with a
+/* Empty until a save/load associates fog with a
  * slot; the old CWD default let a new game inherit (and
  * overwrite) an unrelated game's fog sidecar. */
 static char g_qol_map_path[DRAK_PATH_MAX] = "";
-static int g_qol_top_level_pump; /* Stage 41 nested-modal gate */
-/* Stage 57 visual pass: clean scene snapshot.  Gated
+static int g_qol_top_level_pump; /* Nested-modal gate */
+/* Visual pass: clean scene snapshot.  Gated
  * (panel/paused/slow-motion) frames do not redraw the
  * scene, so overlay pixels accumulated in the framebuffer:
  * closing the map/save panel while paused left it on
@@ -1498,7 +1498,7 @@ static int qol_panel_open(void)
     return g_qol_overlay >= 3 && g_qol_overlay <= 7;
 }
 
-/* Stage 53: fresh QoL session for each engine launch (see
+/* Fresh QoL session for each engine launch (see
  * dk_engine_set_game_dir).  Settings persist; everything
  * tied to the previous party/save does not. */
 static void qol_reset_session(void)
@@ -1561,10 +1561,10 @@ static qol_caster_info_t qol_caster_info(dk_engine_state_t *st,
     return caster;
 }
 
-/* Stage 41: fog is per save file on this load path.  The
+/* Fog is per save file on this load path.  The
  * sidecar is "<save path>.qol-map.bin"; a save with no sidecar
  * starts with clear fog instead of inheriting another save's.
- * Stage 48: the in-game loader now notes the load
+ * The in-game loader now notes the load
  * (qol_wiring_note_load in helpers save_loader) and
  * qol_poll_pending_events() below applies this same reset at
  * the next top-level frame, so fog/pause/log switch on an
@@ -1575,9 +1575,9 @@ static void qol_on_load_save(dk_engine_state_t *st, const char *path)
     int n = (path && path[0])
                 ? snprintf(g_qol_map_path, sizeof(g_qol_map_path),
                            "%s.qol-map.bin", path)
-                : -1; /* Stage 56: no ".qol-map.bin" in the CWD */
+                : -1; /* No ".qol-map.bin" in the CWD */
     if (n < 0 || (size_t)n >= sizeof(g_qol_map_path))
-        g_qol_map_path[0] = '\0'; /* Stage 53: no shared CWD fog */
+        g_qol_map_path[0] = '\0'; /* No shared CWD fog */
     dk_qol_map_init(&g_qol_map);
     (void)dk_qol_map_load_file(&g_qol_map, g_qol_map_path);
     g_qol_map_ready = 1;
@@ -1585,7 +1585,7 @@ static void qol_on_load_save(dk_engine_state_t *st, const char *path)
         (int)st->save_globals.clock_a,
         (int)st->save_globals.unk_e2,
         qol_settings_current()->difficulty.night_encounters_per_day);
-    /* Stage 53: close every overlay, not just the save
+    /* Close every overlay, not just the save
      * panel -- a spell grid/inventory/journal left open over
      * a loaded party acted on stale member/cursor/message
      * state (Enter could select a spell for the new party
@@ -1605,14 +1605,14 @@ static void qol_on_load_save(dk_engine_state_t *st, const char *path)
     dk_qol_log_clear(dk_qol_log_global());
     qol_friendly_guard_init(qol_friendly_guard_global(), true);
     qol_movement_state_reset();
-    /* Stage 48: a load must not fire the zone-change autosave
+    /* A load must not fire the zone-change autosave
      * or leave a stale panel/message state behind. */
     qol_autosave_state_init(&g_qol_autosave);
     g_qol_last_log_total = 0;
     g_qol_message_age_frames = 0;
 }
 
-/* ---- Stage 48: save slots / quicksave / autosave ---- */
+/* ---- Save slots / quicksave / autosave ---- */
 
 /* Marshal the live trio in memory.  PERSO mirrors
  * dk_engine_write_save_file (byte0 = 0, discarded on load);
@@ -1664,7 +1664,7 @@ static void qol_save_panel_message(const char *msg)
     dk_qol_log_capture(msg);
 }
 
-/* Stage 53: fog belongs to the slot it was saved with.
+/* Fog belongs to the slot it was saved with.
  * Persist the current visited-fog into the slot directory
  * and follow it (further exploration updates that slot's
  * sidecar, as it previously updated the loaded save's). */
@@ -1785,7 +1785,7 @@ static void qol_load_slot(dk_engine_state_t *st, int list_index)
         qol_refresh_save_metas();
         return;
     }
-    qol_stage_slot_fog(slot); /* Stage 53: per-slot fog */
+    qol_stage_slot_fog(slot); /* Per-slot fog */
     (void)snprintf(msg, sizeof(msg), "Loading %s (now stock save)",
                    qol_save_slot_label(list_index));
     qol_save_panel_message(msg);
@@ -1802,14 +1802,14 @@ static void qol_maybe_autosave(dk_engine_state_t *st,
     qol_write_slot(st, dk_qol_slot_auto(1), why, 1);
 }
 
-/* Stage 48 pending-event poll, once per top-level frame:
+/* Pending-event poll, once per top-level frame:
  * in-game load reset (fog/pause/log/autosave baseline) and
  * the opt-in autosave after an original save or a zone_sub
  * change.  Defaults preserve prior behaviour: autosave is
  * off unless autosave_enabled=1 in the QoL config. */
 static void qol_poll_pending_events(dk_engine_state_t *st)
 {
-    /* Stage 56: DRAK_PATH_MAX buffers (were 512/600 with a
+    /* DRAK_PATH_MAX buffers (were 512/600 with a
      * %.500s truncation) so long game dirs keep their fog
      * sidecar; an over-long join fails closed to no sidecar
      * instead of a truncated wrong path. */
@@ -1838,7 +1838,7 @@ static void qol_poll_pending_events(dk_engine_state_t *st)
         else if (zoned)
             qol_maybe_autosave(st, "autosave: zone change");
         if (saved)
-            /* Stage 53: an original (stock) save associates
+            /* An original (stock) save associates
              * the current fog with slot 1, even when the
              * opt-in autosave is off. */
             qol_persist_fog_to_slot(dk_qol_slot_manual(1));
@@ -1876,7 +1876,7 @@ static void qol_open_overlay(dk_engine_state_t *st, int overlay)
         qol_spell_grid_init(&g_qol_spell_grid, member,
                             st->party_records[member].unk_54[1]);
     } else if (g_qol_overlay == 6) {
-        g_qol_manual_page = 0; /* Stage 57: reopen at page 1 */
+        g_qol_manual_page = 0; /* Reopen at page 1 */
     } else if (g_qol_overlay == 7) {
         qol_save_panel_init(&g_qol_save_panel);
         qol_refresh_save_metas();
@@ -1914,7 +1914,7 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
                 }
                 fclose(probe);
             }
-            /* Stage 41: 1000 existing screenshots used to fall
+            /* 1000 existing screenshots used to fall
              * through and overwrite the last one. */
             if (!found_free)
                 dk_qol_log_capture(
@@ -1928,13 +1928,13 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
                 dk_qol_log_capture(msg);
             } else {
                 dk_qol_log_capture(
-                    "Screenshot failed: write error"); /* Stage43 */
+                    "Screenshot failed: write error"); 
             }
         }
         return 1;
     }
 
-    /* Stage 53: pause/speed act everywhere, including inside
+    /* Pause/speed act everywhere, including inside
      * modal panels and nested loops.  F12 used to be
      * swallowed by open panels and modal F10 toggled without
      * the log line the top-level path writes. */
@@ -2008,7 +2008,7 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
             return 1;
         }
         {
-            /* Stage 53: log only a new panel message.
+            /* Log only a new panel message.
              * Member/target navigation returned true with the
              * stale message unchanged, re-logging it (and the
              * initial hint) on every arrow/Tab press. */
@@ -2045,7 +2045,7 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
         return 1;
     }
 
-    /* Stage 41 nested-modal suppression: panel/map/wait keys
+    /* Nested-modal suppression: panel/map/wait keys
      * only act on the top-level frame pump.  Inside a nested
      * modal loop (dialogue, character screen, interior) they
      * pass through to the original modal instead of opening a
@@ -2105,7 +2105,7 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
         return 1;
     }
     if (key == '.') {
-        /* Stage 42: wait must not bypass pause. */
+        /* Wait must not bypass pause. */
         if (dk_qol_pause_is_paused(pause))
             return 1;
         /* QoL 20 wait: clock ticks only, no regen added. */
@@ -2161,7 +2161,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
     if (dk_qol_map_set_position(&g_qol_map, (int)st->save_globals.x,
                                 (int)st->save_globals.y,
                                 st->save_globals.heading) == 1)
-        /* Stage 40: persist fog sidecar on each newly visited
+        /* Persist fog sidecar on each newly visited
          * tile (max 1024 writes); it was loaded but never saved. */
         (void)dk_qol_map_save_file(&g_qol_map, g_qol_map_path);
     /* Persistent compass, top-right. */
@@ -2232,7 +2232,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
             dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 24,
                            "(no messages yet)", palette.disabled, 1);
         if (text_scale > 1) {
-            /* Stage 57: 40-char log lines are 320px wide at
+            /* 40-char log lines are 320px wide at
              * scale 2 and clipped at the panel edge.  Wrap
              * each line into 36-char rows (14 + 36*8 = 302),
              * showing the last 12 rows. */
@@ -2291,7 +2291,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
     } else if (g_qol_overlay == 6) {
         const char *body = qol_manual_page_body(g_qol_manual_page);
         int row = 0;
-        /* Stage 53: pages run to 15 lines; at text scale 2
+        /* Pages run to 15 lines; at text scale 2
          * (14px rows) lines past ~11 fell below the panel
          * and were clipped away.  Long pages draw at scale
          * 1 so every line stays visible. */
@@ -2356,7 +2356,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                        g_qol_save_panel.message, palette.text, 1);
     }
 
-    /* Stage 48 enemy hover: name + HP over the alive monster
+    /* Enemy hover: name + HP over the alive monster
      * under the pointer (display only, no state touched). */
     if (g_qol_overlay == 0 && !dk_qol_map_visible(&g_qol_map)) {
         int pick = qol_enemy_hover_pick(
@@ -2419,10 +2419,10 @@ void dk_engine_frame(dk_engine_state_t *st)
         return;
     g_frame_st = st;
     g_order_n = 0;
-    /* Stage 40: friendly-confirmation window counts presented
+    /* Friendly-confirmation window counts presented
      * top-level frames, including paused/panel frames. */
     qol_friendly_guard_tick(qol_friendly_guard_global());
-    qol_poll_pending_events(st); /* Stage 48 load/autosave */
+    qol_poll_pending_events(st); /* Load/autosave */
     g_qol_top_level_pump = 1;
     dk_input_pump(st);
     g_qol_top_level_pump = 0;
@@ -2547,7 +2547,7 @@ void dk_eng_FUN_13ad_1137(void)
      * (while last_scancode == 0x43), so one press toggles
      * once.  The port previously returned at once, so every
      * caller polling per iteration (intro wait, fades, scroll)
-     * re-toggled for as long as F9 was held (Stage 2q).
+     * re-toggled for as long as F9 was held.
      * Pump while waiting -- the ISR that cleared the scancode
      * in the original does not exist here.  A regular pump,
      * so the headless watchdog still bounds a scripted F9
@@ -2675,9 +2675,9 @@ static uint8_t *load_pointer_table(dk_engine_state_t *st, int entry,
         return NULL;
     if (read_game_file(name, &file, &file_len) != 0)
         return NULL;
-    /* Stage 2o: pick the decoder from the filename instead of
+    /* Pick the decoder from the filename instead of
      * trial-decoding.  The old container-then-bare order let a
-     * crafted .C0 file be read as a container.  A bare chunk is
+     * crafted.C0 file be read as a container.  A bare chunk is
      * exactly [u32be packed][u32be unpacked][packed bytes] -- the
      * same exact-size rule renderer_loader.c's 2c28 applies. */
     dot = strrchr(name, '.');
@@ -2731,7 +2731,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
         return;
     dk_eng_FUN_13ad_048d(st, 2);
     if (!dk_eng_script_load_chunk(st, g_game_dir, zone)) {
-        /* Stage 2m: a failed chunk load leaves the PREVIOUS
+        /* A failed chunk load leaves the PREVIOUS
          * zone's chunk installed (the loader only replaces it on
          * success), while sync_in/reset_entry below already
          * target the new zone -- the mismatched entry script then
@@ -2747,7 +2747,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     dk_eng_script_reset_entry(st);
     /* Shape chunk: game_vga chunk = zone_shape[zone] + 0x12, where
      * zone_shape is the byte table at DS:0x1C69 (zones 0..9:
-     * 0,0,1,0,2,2,0,0,1,1).  Stage 2l: register it and point
+     * 0,0,1,0,2,2,0,0,1,1).  Register it and point
      * unk_59f2 at the blob (it was fake {0,0}, so 1564:08ff's
      * blit from 59f2 no-opped); unregister the previous blob
      * first so repeated 1205 without 13d8 stays slot-neutral. */
@@ -2796,10 +2796,10 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
         g_inte_buf = inte;
         g_inte_67a2 = inte + off0;
         g_inte_677c = inte + off1;
-        /* Stage 2k: register the inte buffer as a blob and point
+        /* Register the inte buffer as a blob and point
          * the slots into it (they were fake {0,0} heap farptrs,
          * so blitter/table consumers of 67a2/677c/59de no-opped).
-         * Stage 2l: unk_67c4 is the allocation base itself -- in
+         * Unk_67c4 is the allocation base itself -- in
          * 1205 the 2c28:000f result DX:AX is stored to 67c6:67c4
          * before table entries [0..2] are dereferenced into
          * 67a2/677c/59de, and its only other reference is the
@@ -2832,7 +2832,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
             dk_eng_FUN_298a_005d(g_inte_677c,
                                  (int)count16);
     } else {
-        /* Stage 2m: the previous inte blob was unregistered and
+        /* The previous inte blob was unregistered and
          * freed above, so its slots must not keep pointing at
          * the old segment -- the blob registry reuses freed
          * slots, and a stale slot would resolve into an unrelated
@@ -2859,7 +2859,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     st->unk_6778.segment = 0;
     if (g_chunk_6778 &&
         dk_eng_FUN_298a_000c_bounded(g_chunk_6778, len_6778) < 0) {
-        /* Stage 41: corrupt NPC chunk with no terminator inside
+        /* Corrupt NPC chunk with no terminator inside
          * its length -- discard it rather than walk past the
          * allocation (the unbounded transform did).  The NPC
          * walk below then sees no chunk and fails cleanly. */
@@ -2868,7 +2868,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
         len_6778 = 0;
     }
     st->unk_60e4 = 0xFF;
-    /* The 0x83D6-byte scratch buffer (2c84:0008).  Stage 2l:
+    /* The 0x83D6-byte scratch buffer (2c84:0008).:
      * register it and point unk_6754 at the blob (it was fake
      * {0,0}, so 1564:0f5e could neither load the background
      * chunk into it nor blit it); unregister the previous blob
@@ -2898,7 +2898,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
         npc_blob = dk_eng_renderer_register_blob(g_chunk_6778,
                                                  len_6778);
     g_npc_blob = npc_blob;
-    /* Stage 2l: unk_6778 is the NPC chunk base itself (the
+    /* Unk_6778 is the NPC chunk base itself (the
      * 2951:000a result; the walk below starts there and 13d8
      * farfrees it -- no other original reference).  It was
      * fake {0,0} even though the chunk was already registered
@@ -2907,7 +2907,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     cur = npc;
     end = npc ? npc + npc_len : NULL;
     st->ui_char_flag = 0;
-    /* Stage 2m: clear the record pointers before the walk.  On a
+    /* Clear the record pointers before the walk.  On a
      * failed NPC load (or a zone with fewer records) the entries
      * past the new count otherwise keep the previous zone's blob
      * segment, which the registry may already have reused for
@@ -2958,7 +2958,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
  * init, blob-registered lazily by 28f9:0009's first segment-0
  * use) is deliberately NOT freed/unregistered: it is
  * program-lifetime, freed only by the 1055:1190 credits
- * teardown.  Stage 2n identified it as the one-time +1 blob
+ * teardown.  Identified it as the one-time +1 blob
  * slot after the first zone-0 load/unload (zone 0's entry
  * script spawns a monster, so 1205 -> 0f5e -> 2435:030f ->
  * spawn -> 1f9d:129c -> 28f9:0009 adopts the heap); the
@@ -3003,7 +3003,7 @@ void dk_eng_FUN_13ad_13d8(dk_engine_state_t *st)
     g_chunk_59f2 = NULL;
     dk_eng_script_sync_out(st, group);
     dk_eng_script_free_chunk(st);
-    /* Stage 2m: the DGROUP slots for the buffers freed above
+    /* The DGROUP slots for the buffers freed above
      * must not keep their blob segments -- the registry reuses
      * freed slots, so a stale slot (or NPC record pointer) would
      * resolve into an unrelated live buffer after unload.  The
@@ -3032,7 +3032,7 @@ void dk_eng_FUN_13ad_1448(dk_engine_state_t *st, int zone)
 {
     if (!st)
         return;
-    /* Stage 8: zone indexes the 10-entry zone_shape table
+    /* Zone indexes the 10-entry zone_shape table
      * (zones 0..9) in 1205; the only production caller passes a
      * raw speech byte (0..255).  Fail closed on an invalid zone
      * instead of reading adjacent DGROUP bytes as a chunk index. */
@@ -3060,7 +3060,7 @@ void dk_eng_FUN_13ad_1448(dk_engine_state_t *st, int zone)
         drak_sound_tick();
         /* No present here: original presents only in 14e9, before
          * 1180, so displayed frame lags dispatch by one iteration
-         * (Stage 2u dispatch model). */
+         * (dispatch model). */
         note_frame_completed(0);
     }
     st->unk_6776 = 0;
@@ -3075,7 +3075,7 @@ void dk_eng_FUN_13ad_1448(dk_engine_state_t *st, int zone)
 /* 13ad:14d9 -- post-load initialisation, then the top-level loop.
  * The four portrait buffers are 0x2FDA bytes each (the 2c84:0008
  * call passes DX:AX = 0x0000:0x2FDA as the size -- disassembly of
- * 13ad:14d9 at 0x14fe8-0x14fef).  Stage 2d: their DGROUP farptr
+ * 13ad:14d9 at 0x14fe8-0x14fef).  Their DGROUP farptr
  * slots (portrait_dest_ptr) now point into the registered blob
  * (alloc_portrait_buffers); they were {0, 0}, which is why no
  * portrait face ever drew. */
@@ -3169,12 +3169,12 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
     if (!st)
         return;
     g_frame_st = st;
-    dk_eng_screens_attach_state(st); /* Stage 2e, see resume_init */
+    dk_eng_screens_attach_state(st); /* See resume_init */
     dos_init_shim();
     dos_drive_init(st);
     copyprotect_gate(st);
     handle = dk_eng_drk_file_open(st, g_game_dir);
-    /* Handles are 1..8; 0 means no drk file opened (Stage 2p:
+    /* Handles are 1..8; 0 means no drk file opened (
      * this tested >= 0, so the failure case fell through to
      * reads on handle 0 -- harmless only because they no-op). */
     if (handle > 0) {
@@ -3224,11 +3224,11 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
         if (st->unk_1b0a == 0)
             /* Platform order is (mask, value, cmd); the
              * original wrapper order was (value, mask, cmd).
-             * Stage 2h: the reversed call silenced channels
+             * The reversed call silenced channels
              * 0-6 of the intro bank. */
             (void)drak_sound_music_cmd(0, st->unk_1b0e, 0x2000);
         /* Music chunk 4 of intro.6c1 (the SFX data, 2aac:0152):
-         * hand it to the driver (AH=08).  Stage 2h: this handoff
+         * hand it to the driver (AH=08).  This handoff
          * was missing, so every song/SFX was silent in AdLib
          * mode in the real game flow.  The platform copies the
          * data; g_music_chunk is kept as the DGROUP-slot buffer
@@ -3404,7 +3404,7 @@ static uint8_t *resolve_buf_len(dk_engine_state_t *st, dk_farptr_t fp,
     }
     base = dk_eng_renderer_registered_blob(fp);
     if (base != NULL) {
-        /* Stage 49: offset must lie inside the registered blob. */
+        /* Offset must lie inside the registered blob. */
         size_t remaining = dk_eng_renderer_blob_remaining(fp);
         if (remaining == 0)
             return NULL;
@@ -3569,7 +3569,7 @@ void dk_eng_FUN_1055_0007(dk_engine_state_t *st)
  * local[45..47] = DGROUP 0x5056..0x5058 (entry 15 verbatim;
  * 0x5056 = 0x4FF6 + 32*3, i.e. sky-gradient entry 32, so entry
  * 15 tracks the sky midpoint -- confirmed against DOSBox
- * palettes at fade 15 and 14, Stage 2h), wait retrace,
+ * palettes at fade 15 and 14), wait retrace,
  * install 128 entries from local at DAC 0.
  * Entries 128..255 are NOT touched here: 128..191 come from
  * 0007/015c (DGROUP 0x4FF6) and 192..255 from the last full
@@ -3609,7 +3609,7 @@ void dk_eng_FUN_1055_015c(dk_engine_state_t *st)
     clock_1 = (int)st->save_globals.clock_a;
     clock_2 = (int)st->save_globals.clock_tick;
     view_mode = (int)dg_i16(st, 0x0300);
-    /* Stage 10 (G1): clock_a is 0..8 in play, but it is a u16,
+    /*  (G1): clock_a is 0..8 in play, but it is a u16,
      * so a corrupt save can make idx = clock_1*8 wrap the u16
      * DGROUP offset and read outside the state struct (ASan
      * SEGV; the original's flat DGROUP read cannot fault). The
@@ -3619,7 +3619,7 @@ void dk_eng_FUN_1055_015c(dk_engine_state_t *st)
      * write-back at the end of this function. */
     idx = (clock_1 > 8 ? 0 : clock_1) * 8;
     uVar4 = dg_u16(st, (uint16_t)(idx + 0x3D0));
-    /* Stage 16B fix: the original reads the clock limit as a u16
+    /* Fix: the original reads the clock limit as a u16
      * at row+4 (file 0x30e7, cmp at 0x3187); row+6 is a 0xFFFF
      * sentinel. Reading a u32 made the limit ~0xFFFF0040, so
      * clock_a never advanced and night never arrived. */
@@ -3753,7 +3753,7 @@ uint16_t dk_eng_FUN_1055_0395(dk_engine_state_t *st)
     return uVar2;
 }
 
-/* 1055:040b -- scene-frame decode.  FUN_1055_040b.  Stage 2c
+/* 1055:040b -- scene-frame decode.  FUN_1055_040b.  
  * rewrite (2026-11-28): the output is a sprite blob — a 16-entry
  * u32 offset table (bytes 0..63), then 15 decoded frames at
  * variable offsets starting at out+64.  Per frame f: table[f] =
@@ -3770,7 +3770,7 @@ uint16_t dk_eng_FUN_1055_0395(dk_engine_state_t *st)
  * the -2 belongs to the blitter, not to this table entry: an
  * earlier revision stored (data + entry - 2) - base here, which
  * made the blitter land 2 bytes early (header bytes 0, 0) and
- * reject every genuine mode-15 blit (Stage 11).
+ * reject every genuine mode-15 blit.
  * Each frame is decoded by 2d3d:01bc, which returns the number of
  * bytes written (its DX:AX next-out pointer as a byte count);
  * the decode pointer advances by that return, NOT by a fixed
@@ -3789,7 +3789,7 @@ uint8_t *dk_eng_FUN_1055_040b(dk_engine_state_t *st, int zone,
     if (!data || !out)
         return out;
     base = out;
-    /* Stage 49: the caller supplies the real input/output
+    /* The caller supplies the real input/output
      * lengths (04dd: the 4fd6 chunk length and the decode
      * buffer's remaining space; combat 07eb: the monster-heap
      * blob's remaining lengths).  The old form assumed 64 KiB
@@ -3811,7 +3811,7 @@ uint8_t *dk_eng_FUN_1055_040b(dk_engine_state_t *st, int zone,
      * source sprite's entry in the chunk: (data + entry) - base,
      * where entry is the u32 at data + zone*4.  The sprite header
      * sits at data + entry - 2; the blitter's own -2 in
-     * base + (int32_t)e - 2 lands on it.  (Stage 11: the -2 was
+     * base + (int32_t)e - 2 lands on it.  (the -2 was
      * wrongly applied here before, so the blitter landed 2 bytes
      * early and rejected every genuine mode-15 blit.)  Stored as
      * a 32-bit two's-complement difference.  Under ASan the heap
@@ -3834,7 +3834,7 @@ uint8_t *dk_eng_FUN_1055_040b(dk_engine_state_t *st, int zone,
          * input (header bytes entry-2..entry+1); a corrupt entry
          * past the chunk end (or near 2^32, where forming
          * data + entry is itself UB) leaves tab15 = 0 and the
-         * blitter rejects the sprite (Stage 49). */
+         * blitter rejects the sprite. */
         if (entry >= 2 && (uint64_t)entry + 2 <= (uint64_t)data_len) {
             const uint8_t *src = data + entry;
             tab15 = (uint32_t)(int32_t)((intptr_t)src -
@@ -3852,7 +3852,7 @@ uint8_t *dk_eng_FUN_1055_040b(dk_engine_state_t *st, int zone,
  * frame's start farptr into the view block's out table (the 4fb6
  * slot).  The 2951:01f6 chunk loader is real
  * (renderer_chunk_loader.c); these loads are done here with
- * load_table_chunk for ownership. (Stage 30C comment fix.) */
+ * load_table_chunk for ownership. (comment fix.) */
 void dk_eng_FUN_1055_04dd(dk_engine_state_t *st, uint8_t zone_var)
 {
     uint8_t *out;
@@ -3864,7 +3864,7 @@ void dk_eng_FUN_1055_04dd(dk_engine_state_t *st, uint8_t zone_var)
     /* Unregister the previous chunks before freeing them:
      * re-registering without this leaked 2 of the 16 blob
      * registry slots per zone load and left dangling bases
-     * pointing at freed memory (Stage 2d robustness). */
+     * pointing at freed memory (robustness). */
     if (g_chunk_4fd6_blob.segment != 0)
         dk_eng_renderer_unregister_blob(g_chunk_4fd6_blob);
     g_chunk_4fd6_blob = (dk_farptr_t){ 0, 0 };
@@ -3887,7 +3887,7 @@ void dk_eng_FUN_1055_04dd(dk_engine_state_t *st, uint8_t zone_var)
     if (g_chunk_4fd2)
         g_chunk_4fd2_blob =
             dk_eng_renderer_register_blob(g_chunk_4fd2, g_chunk_4fd2_len);
-    /* Stage 2c fix (2026-11-28): publish the chunk farptrs the
+    /* Fix (2026-11-28): publish the chunk farptrs the
      * draw path reads — 039e takes the 4fd6 chunk from DGROUP
      * 0x4FD6/0x4FD8 and 0531 takes the 4fd2 chunk from DGROUP
      * 0x4FD2/0x4FD4.  The port loaded the chunks but never stored
@@ -3906,7 +3906,7 @@ void dk_eng_FUN_1055_04dd(dk_engine_state_t *st, uint8_t zone_var)
                                (uint16_t)(out - g_decode_buf));
         fp.segment = g_decode_blob.segment;
         /* The 4fb6 table is 8 farptrs in the view block's out
-         * region (base+0x750), 4 bytes each.  Stage 2c fix
+         * region (base+0x750), 4 bytes each.  Fix
          * (2026-11-28): the 040b decodes from the 4fd6 chunk
          * (decompile FUN_1055_04dd passes DAT_2fd4_4fd6), NOT
          * the 4fd2 chunk -- the port passed 4fd2, so every 01bc
@@ -3948,7 +3948,7 @@ void dk_eng_FUN_1055_05ad(dk_engine_state_t *st)
     st->save_globals.zone = zone_var;
     st->save_globals.unk_e4[2] = dg_u8(st, (uint16_t)(local_4 + 0x372));
     st->save_globals.unk_e4[3] = 0xFF;
-    /* Stage 2c fix (2026-11-28): the else belongs to the x-range
+    /* Fix (2026-11-28): the else belongs to the x-range
      * test, not to the local_4 test (the decompile's nesting).
      * The old code bound it to the second if, so at the start
      * position (x in range, local_4 = 4) it set unk_e4[3] =
@@ -4034,7 +4034,7 @@ void dk_eng_FUN_1055_0633(dk_engine_state_t *st)
             vs->unk_a0 = 0;
         } else {
             dk_eng_FUN_29f7_02a4(st, g_exte_buf + shape_off, vs);
-            /* Stage 2c fix (2026-11-28): +0xA0/+0xA2 is a FAR
+            /* Fix (2026-11-28): +0xA0/+0xA2 is a FAR
              * pointer into the exte shape buffer, not an offset
              * plus a "has data" flag — the segment is the exte
              * blob's registered segment (00aa resolves it through
@@ -4069,7 +4069,7 @@ void dk_eng_FUN_1055_0633(dk_engine_state_t *st)
                  * value to 0x030E and speech to 0x0310, so
                  * 1119 always saw speech 255 for kind-2
                  * zone-2 buildings and its speech branches
-                 * could never fire (Stage 2c). */
+                 * could never fire. */
                 dg_set_u8(st, 0x030C, (uint8_t)(uVar7 & 0x0Fu));
                 dg_set_u8(st, 0x030E, (uint8_t)(uVar7 >> 4));
                 dg_set_u8(st, 0x0310,
@@ -4159,7 +4159,7 @@ void dk_eng_FUN_1055_0875(dk_engine_state_t *st, int x, int y,
 /* 1055:0979 -- allocate the view heaps.  FUN_1055_0979.  The
  * three buffers are module storage, registered as blobs
  * (2c84:0008 is a real allocator; module storage is kept for
- * lifetime control -- Stage 30C comment fix).  The
+ * lifetime control --  comment fix).  The
  * 0x818-byte view block is world-owned (dk_eng_view_buffers());
  * its five farptr slots (4fce, 4fbe, 4fe2, 53cc, 4fb6) are set
  * to {0,0} -- the world reaches the block through the accessor,
@@ -4184,7 +4184,7 @@ void dk_eng_FUN_1055_0979(dk_engine_state_t *st)
     st->unk_53c8 = (dk_farptr_t){ 0, 0 };
 }
 
-/* Stage 2o: clear every slot that points into the exte buffer
+/* Clear every slot that points into the exte buffer
  * (sprite farptrs + the world module's shape-data pointers).
  * 0a5b frees the previous buffer before loading its replacement
  * and 0a0b frees it outright; without this, a failed reload left
@@ -4209,7 +4209,7 @@ static void clear_exte_slots(dk_engine_state_t *st)
  * the port also frees its separate 4fd2 chunk (see 0979).
  * Cleanup is unregistering the blobs and freeing the malloc'd
  * buffers directly (2c84:0065 is a real farfree; these buffers
- * are main-owned -- Stage 30C comment fix).
+ * are main-owned --  comment fix).
  * Sets the overlay mode to 0 and flag_e1 to 0xFF. */
 void dk_eng_FUN_1055_0a0b(dk_engine_state_t *st)
 {
@@ -4277,7 +4277,7 @@ void dk_eng_FUN_1055_0a5b(dk_engine_state_t *st)
         return;
     }
     /* Entries 0..4 must point inside the decoded file before any
-     * slot is installed (Stage 2o: a corrupt table installed
+     * slot is installed (a corrupt table installed
      * bogus sprite farptrs and only failed later, if at all). */
     {
         int i;
@@ -4352,7 +4352,7 @@ void dk_eng_FUN_1055_0a5b(dk_engine_state_t *st)
 
 /* 1055:0bc5 -- draw the current scene.  FUN_1055_0bc5.  The
  * original swaps frame_buffer_ptr with the 6766 backup buffer,
- * draws, then restores it.  Stage 2e: the swap is observable
+ * draws, then restores it.  The swap is observable
  * and now reproduced -- the scene lands in the 6766 backup
  * (the registered spare blob), and 11dc:07ac copies its top
  * 0x83 rows back into the draw buffer at the top of every
@@ -4513,7 +4513,7 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
             dk_eng_FUN_13ad_1180(st);
         }
     }
-    /* Stage 8: the original's epilogue always runs; the old early
+    /* The original's epilogue always runs; the old early
      * returns above used to skip it, leaving 030a bit 0x10 set and
      * the overlay at 0. */
 epilogue:
@@ -4565,7 +4565,7 @@ void dk_eng_FUN_1055_0eb9(dk_engine_state_t *st)
 }
 
 /* 1055:0ee5 -- fill the 800-entry table at 0x496C.
- * FUN_1055_0ee5.  Stage 2c fix (2026-11-28): the table is
+ * FUN_1055_0ee5.  Fix (2026-11-28): the table is
  * table[i] = 65536 / (i + 30), NOT all zeros.  The earlier
  * "divide quirk" reading came from Ghidra's decompile, which
  * mis-ordered the 32-bit divide's arguments; the disassembly
@@ -4685,7 +4685,7 @@ void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
             dk_sound_play_song(st, 0x11);
             dk_eng_FUN_29f7_09bc(st);
         }
-        /* Stage 2i: one completed top-loop iteration is one
+        /* One completed top-loop iteration is one
          * counted frame while a cap is set.  Without this the
          * cap check above could never fire in the full 182f
          * path (g_frame_count only advanced in
@@ -4733,7 +4733,7 @@ void dk_eng_FUN_1055_10da(dk_engine_state_t *st)
             int width;
             if (!text)
                 return;
-            /* Stage 51: bounded credits line. */
+            /* Bounded credits line. */
             while (n < text_len && text[n] != '\0')
                 n++;
             width = dk_eng_FUN_2e33_0137_len(text, n);
@@ -4755,14 +4755,14 @@ void dk_eng_FUN_1055_10da(dk_engine_state_t *st)
  * buffers (0x678e, module storage allocated in 14d9), the four
  * mons_vga chunk buffers at 0x53d0 (loaded in 12b9), the
  * monster heap at 5988 (the 35000-byte 1f9d:1126 allocation;
- * Stage 2n: this credits teardown is the ONLY original farfree
+ * This credits teardown is the ONLY original farfree
  * of it -- 13ad:13d8 frees only 6754/6778/67c4/59f2, so the
  * heap blob surviving zone unload is original-equivalent) and
  * the pers_vga table blob at 4962 (registered by the renderer
  * in 1e21:11ec; unregistered here), then 11dc:07cd.  The
  * cleanup is unregistering the blobs and freeing the malloc'd
  * buffers directly (2c84:0065 is a real farfree; these buffers
- * are main-owned -- Stage 30C comment fix). */
+ * are main-owned --  comment fix). */
 void dk_eng_FUN_1055_1190(dk_engine_state_t *st)
 {
     int i;
@@ -4779,7 +4779,7 @@ void dk_eng_FUN_1055_1190(dk_engine_state_t *st)
         memset(st->unk_53d0 + i * 4, 0, sizeof(dk_farptr_t));
     }
     if (st->unk_5988.segment != 0) {
-        /* Stage 2n: clear the heap slots' segment (offsets kept,
+        /* Clear the heap slots' segment (offsets kept,
          * the 1f9d:1126 state) after unregistering.  The
          * registry reuses freed slots, so a stale segment would
          * resolve into an unrelated live buffer, and 28f9:0009's
@@ -4908,7 +4908,7 @@ void dk_eng_FUN_1055_12b9(dk_engine_state_t *st)
         credits_len = 0;
     }
     /* 2cec:0008(fb, visible) omitted for the same reason.
-     * Stage 2o: the four sprites are mons_vga chunks 42..45.
+     * The four sprites are mons_vga chunks 42..45.
      * The original indexes the filename table by WORD 0xc
      * (byte offset 24 = entry 6, mons_vga.8c1); the port read
      * it as entry 12 (spoc_vga.6c0, a bare chunk with no chunk
@@ -5029,7 +5029,7 @@ void dk_eng_FUN_1055_12b9(dk_engine_state_t *st)
         dk_eng_FUN_1055_0007(st);
         dk_eng_FUN_1055_10da(st);
         dk_eng_FUN_2b66_00e6();
-        /* Stage 2i: scroll steps count toward a set frame cap
+        /* Scroll steps count toward a set frame cap
          * (only then), so a capped headless run breaks out of
          * the scroll at the cap instead of pumping through the
          * whole credits text; the final 0214 key wait below is
@@ -5058,7 +5058,7 @@ void dk_eng_FUN_1055_12b9(dk_engine_state_t *st)
 
 /* FUN_2435_0bd2 -- event/hazard tick.  Scripts-owned (per the
  * CSV); the single canonical implementation is
- * dk_eng_event_tick in scripts.c.  Stage 2k removed the duplicate
+ * dk_eng_event_tick in scripts.c.  Removed the duplicate
  * stopgap body that lived here: disassembly of 2435:0bd2..0e6f
  * (sole far-call site world 1564:1264) matches the scripts copy,
  * including the ui_char_flag WORD compares (cmpw 0x6D7C) the
@@ -5075,12 +5075,12 @@ void dk_eng_FUN_2435_0bd2(dk_engine_state_t *st)
 /* FUN_1564_02be -- party facing/combat-stance update.
  * Combat-owned per the CSV ("party facing/combat-stance update
  * via 191b:0a22"); no subsystem defines it, so main defines it
- * as a stopgap.  For each living party member (hp_cur != 0;
- * Stage 2u: this check was missing here, so a dead member's
+ * as a stopgap.  For each living party member (hp_cur!= 0;
+ * This check was missing here, so a dead member's
  * mover still stepped every 1180 dispatch) with
  * effect_flags & 0x400 == 0: v = FUN_191b_0a22(mover at
  * rec+0x24, member|0x1000, rec faction byte +0x3B); when
- * rec[0x3D] != (u8)v, shift rec[0x3C] = rec[0x3D] and
+ * rec[0x3D]!= (u8)v, shift rec[0x3C] = rec[0x3D] and
  * rec[0x3D] = v; when v == 0, clear effect_flags & 0x80 (via
  * the dword at +0x0E). */
 void dk_eng_FUN_1564_02be(dk_engine_state_t *st)

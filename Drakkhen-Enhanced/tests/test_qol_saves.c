@@ -133,7 +133,7 @@ static void test_pause(void)
           !dk_qol_pause_is_paused(&p),
           "auto-pause disabled: death does not pause");
 
-    /* Stage 44: baseline reset (load), disable clears auto,
+    /* Baseline reset (load), disable clears auto,
      * manual pause not eaten by auto edge. */
     dk_qol_pause_init(&p);
     memcpy(cur, (uint8_t[]){100, 100, 100, 100}, 4);
@@ -279,7 +279,7 @@ static void test_saves(const char *parent)
     (void)snprintf(path, sizeof(path), "%s/slot2/PERSO.SAV.tmp", base);
     check(!file_exists(path), "no .tmp left after atomic write");
 
-    /* Stage 56: pre-existing "<name>.tmp" user files are
+    /* Pre-existing "<name>.tmp" user files are
      * neither clobbered nor deleted by a save (the fixed
      * temp name used to overwrite them, and a phase-1
      * failure deleted all four). */
@@ -392,7 +392,7 @@ static void test_saves(const char *parent)
               "pick: empty slot beats older timestamp");
     }
 
-    /* Stage 53: same-second autosaves rotate 1,2,3,1,2,3
+    /* Same-second autosaves rotate 1,2,3,1,2,3
      * (META sequence breaks the timestamp tie; before, the
      * 4th..6th all collapsed onto autosave 1). */
     {
@@ -468,13 +468,13 @@ static void test_saves(const char *parent)
           meta.exists && !meta.trio_complete,
           "meta reports incomplete trio");
 
-    /* Stage 41: empty base list is -1, not 12 absent slots. */
+    /* Empty base list is -1, not 12 absent slots. */
     check(dk_qol_saves_list("", metas) == -1,
           "stage41 empty base list -1");
     check(dk_qol_saves_list(NULL, metas) == -1,
           "stage41 NULL base list -1");
 
-    /* Stage 41: corrupt autosave is replaceable.  Truncate
+    /* Corrupt autosave is replaceable.  Truncate
      * autosave2's PERSO; rotation must pick it, not abort or
      * overwrite a good slot. */
     (void)snprintf(path, sizeof(path), "%s/autosave2/PERSO.SAV", base);
@@ -494,7 +494,7 @@ static void test_saves(const char *parent)
               meta.trio_complete && meta.xp_total == 4342,
           "stage41 corrupt autosave replaced with good trio");
 
-    /* Stage 41: over-long META line skipped whole; its tail
+    /* Over-long META line skipped whole; its tail
      * must not parse as timestamp/label. */
     (void)snprintf(path, sizeof(path), "%s/slot2/META.TXT", base);
     {
@@ -514,7 +514,7 @@ static void test_saves(const char *parent)
               strcmp(meta.label, "real") == 0,
           "stage41 over-long META line skipped whole");
 
-    /* Stage 55: overflowing META timestamp/sequence literals
+    /* Overflowing META timestamp/sequence literals
      * are rejected, not saturated to LLONG_MAX/ULLONG_MAX. */
     {
         FILE *f = fopen(path, "w");
@@ -532,7 +532,7 @@ static void test_saves(const char *parent)
               meta.timestamp != (time_t)9223372036854775807LL,
           "stage55 overflowing META numbers rejected");
 
-    /* Stage 55: a corrupt UINT64_MAX sequence saturates on the
+    /* A corrupt UINT64_MAX sequence saturates on the
      * next write instead of wrapping to 0. */
     make_data(31, "SAT", 100, 1);
     check(dk_qol_saves_write(base, dk_qol_slot_manual(2), &g_data,

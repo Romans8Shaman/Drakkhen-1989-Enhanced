@@ -285,7 +285,7 @@ static void test_log(void)
           strcmp(dk_qol_log_get(&g_log, 1), "OPQRSTUVWXYZ") == 0,
           "single long word hard-splits at 40 chars");
 
-    /* Stage 53: duplicate filter sees wrapped/multi-line
+    /* Duplicate filter sees wrapped/multi-line
      * messages in stored form. */
     dk_qol_log_clear(&g_log);
     check(dk_qol_log_push(&g_log,

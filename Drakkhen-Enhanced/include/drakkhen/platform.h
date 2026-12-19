@@ -15,7 +15,7 @@
  * pointer position in 320x200 framebuffer coordinates, whether it came
  * from a real mouse or from keyboard emulation in the game layer.
  *
- * Sound: the IFGM/INT F0 contract (Stage 2b part 2). The platform
+ * Sound: the IFGM/INT F0 contract (). The platform
  * owns a sound engine -- an OPL2 (YM3812) emulator core driven by a
  * faithful port of the IFGM driver, plus a faithful port of the
  * in-engine PC-speaker driver -- and game code talks to it through
@@ -51,8 +51,8 @@ typedef struct {
 
 /* Scale a 6-bit VGA DAC channel to 8 bits by bit replication,
  * (v << 2) | (v >> 4) -- the expansion DOSBox applies to DAC
- * values in its screenshots (Stage 2h: every channel value in the
- * Stage 2e/2g DOSBox captures is of this form; plain v << 2 is
+ * values in its screenshots (every channel value in the
+ *  DOSBox captures is of this form; plain v << 2 is
  * up to 3 too dark per channel and never reaches 255).  Bits
  * above bit 5 are masked off, as the VGA DAC ignores them. */
 static inline uint8_t drak_vga6_to_8(uint8_t v)
@@ -61,7 +61,7 @@ static inline uint8_t drak_vga6_to_8(uint8_t v)
     return (uint8_t)((v << 2) | (v >> 4));
 }
 
-/* ---- Stage 50: HiDPI mouse + keyboard-layout helpers ----
+/* ---- HiDPI mouse + keyboard-layout helpers ----
  * Pure arithmetic, in the header so the stub test suite can pin
  * them without SDL.  SDL mouse events are in window coordinates
  * (points), while the picture is presented in renderer-output
@@ -83,7 +83,7 @@ static inline void drak_mouse_to_framebuffer(
     if (win_h <= 0) win_h = 1;
     if (vw <= 0) vw = 1;
     if (vh <= 0) vh = 1;
-    /* Stage 54: clamp every input to a range whose products
+    /* Clamp every input to a range whose products
      * fit int64 (a mutated/extreme window size or mouse
      * position overflowed the multiplies below -- UBSan).
      * Real windows are far inside these bounds, and positions
@@ -114,7 +114,7 @@ static inline void drak_mouse_to_framebuffer(
     if (fy) *fy = (int)y;
 }
 
-/* Letters are label-based, everything else positional (Stage 50
+/* Letters are label-based, everything else positional (
  * AZERTY): SDL scancodes name physical positions by their US
  * QWERTY labels, so the old scancode-only mapping made the A key
  * on AZERTY type 'q' (and Q type 'a', Z/W likewise), even though
@@ -198,7 +198,7 @@ typedef struct {
 /* ---- lifecycle ---- */
 
 /* Request headless operation for the next drak_platform_init()
- * (Stage 2i): no window on a real display and no audio device.
+ *: no window on a real display and no audio device.
  * The SDL2 implementation selects SDL's dummy video/audio
  * drivers unless SDL_VIDEODRIVER / SDL_AUDIODRIVER are already
  * set in the environment (an explicit user setting wins); the
@@ -242,7 +242,7 @@ uint8_t *drak_framebuffer(void);
 void drak_set_palette(const drak_color *colors, int first, int count);
 
 /* Read back `count` palette entries starting at index `first`
- * (0..255) into `colors`.  Test/verification query only (Stage 2h):
+ * (0..255) into `colors`.  Test/verification query only:
  * palette-index frame comparisons cannot see the installed RGB
  * palette, so probes dump it through this getter to compare the
  * actual colours against DOSBox screenshots. */
@@ -268,7 +268,7 @@ void drak_mouse_state(int *x, int *y, uint32_t *buttons);
  * moving. Unknown codes read false. */
 bool drak_key_is_down(int key);
 
-/* ---- joystick (Stage 2q) ----
+/* ---- joystick ----
  * The original's only joystick is the DOS game-port stick: two
  * analog axes and two buttons, calibrated from the launcher
  * (DRAKKHEN.COM FUN_0000_1654: hold upper-left / centre /
@@ -334,7 +334,7 @@ static inline uint32_t drak_joystick_dir_bits(
     const drak_joystick_calibration_t *cal)
 {
     uint32_t bits = 0;
-    /* Stage 54: int64 throughout -- a calibration with extreme
+    /* Int64 throughout -- a calibration with extreme
      * (but ordered) values overflowed the int subtractions. */
     int64_t cx = cal ? cal->center_x : 0;
     int64_t cy = cal ? cal->center_y : 0;
@@ -365,7 +365,7 @@ static inline uint32_t drak_joystick_dir_bits(
  * (the directory part itself is never case-folded): the exact
  * spelling wins, then the all-upper spelling, then all-lower,
  * then a unique arbitrary mixed-case spelling found by scanning
- * the directory (Stage 2o integration -- the shipped files are
+ * the directory (integration -- the shipped files are
  * uppercase, the DGROUP names lowercase, and an extraction may
  * have produced any mixed case, e.g. Game_Vga.7c1).  If several
  * distinct mixed-case spellings exist and none of exact/upper/
@@ -374,7 +374,7 @@ static inline uint32_t drak_joystick_dir_bits(
  * filesystem is already case-insensitive and the exact open
  * normally succeeds, so the scan is only a fallback there. */
 
-/* Stage 50: all paths in the port are UTF-8.  On Windows the
+/* All paths in the port are UTF-8.  On Windows the
  * ANSI CRT functions interpret them in the system code page
  * (characters outside it are lost, and paths over MAX_PATH
  * fail), so every file operation goes through these wrappers:
@@ -428,7 +428,7 @@ bool drak_resolve_path_case_insensitive(const char *path, char *out,
  * spelling. */
 uint8_t *drak_read_file(const char *path, size_t *out_len);
 
-/* Test-only allocation fault injection (Stage 2o): after `skip`
+/* Test-only allocation fault injection: after `skip`
  * further drak_read_file allocations succeed, the next `count`
  * fail as if malloc returned NULL. Only allocation attempts
  * consume the counters. Production code never calls this; a
@@ -436,7 +436,7 @@ uint8_t *drak_read_file(const char *path, size_t *out_len);
 void drak_read_file_fail_alloc_for_test(int skip, int count);
 
 /* Write `len` bytes to a file, replacing it atomically
- * (Stage 50: unique temp file in the same directory, flushed
+ * (unique temp file in the same directory, flushed
  * and fsync'ed, then drak_replace_utf8 -- a crash or full disk
  * mid-write leaves the previous save intact instead of
  * truncating it; the existing file's permissions are kept, a
@@ -458,7 +458,7 @@ uint32_t drak_ticks_ms(void);
 void drak_sleep_ms(uint32_t ms);
 
 /* Sleep inside a pump-only input wait loop (wait-for-release /
- * button waits, Stage 2r): the original busy-polled the keyboard
+ * button waits): the original busy-polled the keyboard
  * ISR state, and the port's pump-only equivalent spun a whole
  * core while a key was held.  A 1 ms sleep there costs at most
  * 1 ms of release latency and changes no game state.  No-op
@@ -467,7 +467,7 @@ void drak_sleep_ms(uint32_t ms);
  * nor change schedule. */
 void drak_input_wait_sleep_ms(uint32_t ms);
 
-/* ---- sound (IFGM/OPL2 + PC speaker, Stage 2b part 2) ----
+/* ---- sound (IFGM/OPL2 + PC speaker) ----
  *
  * The platform owns a sound engine: a faithful port of the IFGM
  * driver (INT F0) driving an emulated OPL2 (YM3812), plus a faithful
@@ -518,12 +518,12 @@ bool drak_sound_load_music_bank(const uint8_t *bank, size_t len);
 
 /* Length in bytes of the currently loaded music bank, or 0 when no
  * bank is loaded (or sound is not initialised).  Test/verification
- * query only (Stage 2c); see dk_sound_engine_music_bank_len. */
+ * query only; see dk_sound_engine_music_bank_len. */
 size_t drak_sound_music_bank_len(void);
 
 /* FNV-1a 64-bit hash of the currently loaded music bank, or 0 when
  * no bank is loaded (or sound is not initialised).
- * Test/verification query only (Stage 2c); see
+ * Test/verification query only; see
  * dk_sound_engine_music_bank_hash. */
 uint64_t drak_sound_music_bank_hash(void);
 

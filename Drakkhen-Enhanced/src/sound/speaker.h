@@ -38,7 +38,7 @@ extern "C" {
 #endif
 
 /* The speaker tick rate on the original: 1193182/(5461*4) =
- * 54.623 Hz, the same rate as the IFGM tick.  Stage 2h DOSBox
+ * 54.623 Hz, the same rate as the IFGM tick.   DOSBox
  * capture (OPL disabled, forcing the MB path) proved this
  * empirically: the port's intro speaker bank pitch track matches
  * the original only when stretched by exactly 4 (close-fraction

@@ -15,7 +15,7 @@
  *
  * Timing: the original's PIT runs at 1193182/5461 = 218.491 Hz;
  * both sequencer callbacks (IFGM and PC speaker) run on every
- * 4th PIT tick, at 54.623 Hz (Stage 2h DOSBox capture proved
+ * 4th PIT tick, at 54.623 Hz (DOSBox capture proved
  * the speaker rate empirically -- see speaker.h).  The render
  * loop fires both ticks every 1/54.623 s via a fixed-point
  * sample accumulator.
@@ -93,7 +93,7 @@ bool dk_sound_engine_load_music_bank(dk_sound_engine_t *e,
                                      const uint8_t *bank, size_t len);
 
 /* Length in bytes of the currently loaded music bank, or 0 when no
- * bank is loaded.  Test/verification query only (Stage 2c): the
+ * bank is loaded.  Test/verification query only: the
  * original has no equivalent -- it never asks the driver what is
  * loaded -- but the resume path must prove the zone bank is in
  * place, and the 0x10 counter query cannot tell "no bank" from
@@ -101,7 +101,7 @@ bool dk_sound_engine_load_music_bank(dk_sound_engine_t *e,
 size_t dk_sound_engine_music_bank_len(dk_sound_engine_t *e);
 
 /* FNV-1a 64-bit hash of the currently loaded music bank, or 0 when
- * no bank is loaded.  Test/verification query only (Stage 2c):
+ * no bank is loaded.  Test/verification query only:
  * pairs with the length query -- length alone cannot tell a
  * wrong-but-same-size bank from the right one.  Expected value
  * for MUSIC.8C1 chunk 18 (zone 2) is 0x2abf01f06e51e662. */

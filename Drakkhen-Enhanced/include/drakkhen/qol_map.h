@@ -220,7 +220,7 @@ int dk_qol_fb_text_width(const char *text, int scale);
  * u16 tiles_y (all little-endian), the 128 visited bytes, then a
  * u32 FNV-1a checksum of everything before it.  Total 146 bytes.
  * Deserialise/load validate magic, version, dimensions and checksum
- * and leave the map untouched on any error.  Stage 41: save is
+ * and leave the map untouched on any error.  Save is
  * atomic (write "<path>.tmp", close, rename over "<path>"; on
  * Windows the destination is removed first, as rename cannot
  * replace there), so a crash cannot leave a torn sidecar.

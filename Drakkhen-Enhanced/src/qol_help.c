@@ -12,7 +12,7 @@ void qol_help_defaults(qol_help_settings_t *out)
     out->friendly_protection = true;
     out->wait_ticks = 60;
     out->auto_pause = true;
-    out->autosave_enabled = false; /* Stage 48: no unprompted writes */
+    out->autosave_enabled = false; /* No unprompted writes */
 }
 void qol_help_sanitize(qol_help_settings_t *s)
 {
@@ -296,7 +296,7 @@ int qol_friendly_identity_key(int attacker_index, int slot,
         h = (h ^ target->class_mask_monster) * 16777619u;
         h = (h ^ target->hp_max) * 16777619u;
         h = (h ^ target->level) * 16777619u;
-        /* Stage 42: xp_pool drains in combat; excluding it keeps
+        /* Xp_pool drains in combat; excluding it keeps
          * confirm identity stable. */
     }
     return (int)(h & 0x7FFFFFFFu);

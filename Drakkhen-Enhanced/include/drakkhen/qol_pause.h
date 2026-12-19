@@ -91,7 +91,7 @@ bool dk_qol_pause_set_speed(dk_qol_pause_t *p, int speed_percent);
 int dk_qol_pause_cycle_speed(dk_qol_pause_t *p);
 
 void dk_qol_pause_set_autopause_enabled(dk_qol_pause_t *p, bool enabled);
-/* Stage 44: forget HP edge baseline + auto-pause (load/new game). */
+/* Forget HP edge baseline + auto-pause (load/new game). */
 void dk_qol_pause_reset_baseline(dk_qol_pause_t *p);
 
 /*

@@ -1,4 +1,4 @@
-/* qol_wiring.c -- see qol_wiring.h (Stage 48). */
+/* qol_wiring.c -- see qol_wiring.h. */
 #include "drakkhen/qol_wiring.h"
 
 #include <stdio.h>
@@ -125,7 +125,7 @@ int qol_enemy_hover_pick(const dk_char_record_t monsters[4],
 {
     int i, best = -1, best_dist = 0;
     if (!monsters) return -1;
-    /* Stage 53: ptr_x/ptr_y are screen coordinates; sprite_x/y
+    /* Ptr_x/ptr_y are screen coordinates; sprite_x/y
      * are in the engine's offset space.  The engine hit test
      * (170e:1dcb) converts with xa = x - 0x40, ya = y - 3
      * before comparing against sprite_x/y, and sprite drawing
@@ -183,8 +183,8 @@ bool qol_autosave_on_zone(qol_autosave_state_t *state, bool enabled,
 /* ---- pending engine events ---- */
 
 static bool g_pending_load;
-/* Stage 56: was 512, silently truncating game dirs longer
- * than 511 chars (Stage 50 raised the path limit to
+/* Was 512, silently truncating game dirs longer
+ * than 511 chars (raised the path limit to
  * DRAK_PATH_MAX for long Windows paths); the fog sidecar
  * then switched to a wrong, truncated directory. */
 static char g_pending_load_dir[DK_QOL_PATH_MAX];
@@ -192,7 +192,7 @@ static bool g_pending_original_save;
 
 void qol_wiring_note_load(const char *game_dir)
 {
-    /* Stage 53: a load supersedes an earlier original-save
+    /* A load supersedes an earlier original-save
      * note.  Without this, save-then-load inside one nested
      * sequence fired the opt-in autosave after the load,
      * rotating an autosave of the loaded state labelled as

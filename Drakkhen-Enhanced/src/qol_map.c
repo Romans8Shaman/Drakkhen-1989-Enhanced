@@ -5,7 +5,7 @@
  */
 
 #include "drakkhen/qol_map.h"
-#include "drakkhen/platform.h" /* Stage 50 UTF-8/atomic */
+#include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <stdio.h>
 #include <string.h>
@@ -195,7 +195,7 @@ void dk_qol_fb_rect(uint8_t *fb, int fb_w, int fb_h,
 
     if (fb == NULL || fb_w <= 0 || fb_h <= 0 || w <= 0 || h <= 0)
         return;
-    /* Stage 41: x+w / y+h in long long; hostile coordinates
+    /* X+w / y+h in long long; hostile coordinates
      * near INT_MAX used to overflow before clipping. */
     x0 = x < 0 ? 0 : x;
     y0 = y < 0 ? 0 : y;
@@ -635,7 +635,7 @@ int dk_qol_map_save_file(const dk_qol_map_t *map, const char *path)
     if (path == NULL || !path[0] ||
         dk_qol_map_serialize(map, buf, sizeof(buf)) < 0)
         return -1;
-    /* Stage 50: central atomic write (unique temp + fsync +
+    /* Central atomic write (unique temp + fsync +
      * replace); the old fixed "<path>.tmp" + remove-then-rename
      * on Windows had a window with no sidecar at all and
      * clobbered any user file named "<path>.tmp". */
@@ -654,7 +654,7 @@ int dk_qol_map_load_file(dk_qol_map_t *map, const char *path)
     if (f == NULL)
         return -1;
     got = fread(buf, 1, sizeof(buf), f);
-    /* Stage 55: exact size, like the save trio and BPE bare
+    /* Exact size, like the save trio and BPE bare
      * chunks -- a sidecar with trailing bytes is corrupt, not
      * a valid record followed by ignored junk. */
     if (got == sizeof(buf) && fgetc(f) != EOF)

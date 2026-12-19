@@ -1,4 +1,4 @@
-/* screens.h -- the Drakkhen engine screens subsystem (Stage 2b part 2).
+/* screens.h -- the Drakkhen engine screens subsystem ().
  *
  * Owns the 109 CSV functions (logs/engine_subsystems.csv, subsystem ==
  * screens): the inventory / character / dialogue / shop / temple UI,
@@ -283,7 +283,7 @@ bool dk_eng_FUN_13ad_06a7(dk_engine_state_t *st, int msg_idx);
 
 /* 13ad:0e26 -- FUN_13ad_0e26: yes/no confirm dialogue: builds
  * the 5-line panel for `msg`/`code`, waits for 'Y' (0x15) or
- * 'N' (0x31); returns 1 for Y, 0 for N (Stage 2d disassembly;
+ * 'N' (0x31); returns 1 for Y, 0 for N (disassembly;
  * Ghidra rendered the wait as an unconditional loop). */
 int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
                          unsigned int code);
@@ -327,7 +327,7 @@ void dk_eng_dialogue_line_builder(dk_engine_state_t *st, const char *msg,
  * line builder.  Signature as established by spells.h. */
 void dk_eng_FUN_1a4a_03c7(dk_engine_state_t *st, dk_char_record_t *rec,
                           const char *msg, int code);
-/* 03c7 with a bare name string (Stage 2w; see combat.h). */
+/* 03c7 with a bare name string (see combat.h). */
 void dk_eng_FUN_1a4a_03c7_name(dk_engine_state_t *st, const char *name,
                                const char *msg, int code);
 
@@ -429,7 +429,7 @@ void dk_eng_FUN_1c82_0fb2(dk_engine_state_t *st);
 /* ------------------------------------------------------------------ */
 
 /* 1f9d:0ea9 -- FUN_1f9d_0ea9: monster velocity/state decay for
- * record `rec` (dispatches on rec byte +0x22, 1..4; Stage 2j
+ * record `rec` (dispatches on rec byte +0x22, 1..4; 
  * disassembly correction -- Ghidra's shop-loop "case 3" was
  * 2743:1319 merged in error).  Returns the done flag. */
 unsigned int dk_eng_FUN_1f9d_0ea9(dk_engine_state_t *st,
@@ -456,7 +456,7 @@ void dk_eng_FUN_2435_0f25(dk_engine_state_t *st, dk_char_record_t *rec,
 /* 2435:15ef -- FUN_2435_15ef: dialogue (see .c). */
 void dk_eng_FUN_2435_15ef(dk_engine_state_t *st);
 
-/* Dialogue-grid interior entries (Stage 2f; DGROUP 0x2810
+/* Dialogue-grid interior entries (DGROUP 0x2810
  * table, no arguments -- selected character via globals).
  * Cell 0 = 1c4c below, cell 1 = 1631 (scripts), cell 8 =
  * 13ad:0ef0. */
@@ -610,7 +610,7 @@ void dk_eng_fkey_handler(dk_engine_state_t *st);
 
 /* Read the fkey handler's output pair (RAM 0x260AE/0x260AF).
  * Either pointer may be NULL.  No production consumer yet;
- * this is the test-observability read side (Stage 39). */
+ * this is the test-observability read side. */
 void dk_eng_fkey_pair(uint8_t *count, uint8_t *key);
 
 /* ------------------------------------------------------------------ */

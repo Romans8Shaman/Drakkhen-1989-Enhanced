@@ -29,7 +29,7 @@
  * 2f18:01DB, the fwrite-family writer (fd at FILE+4).  So the
  * formatted text is real console output: the 13ad:1675 banner
  * and the 13ad:16A4 quit-handler exit messages ("Wrong code,
- * sorry!" etc.).  Stage 2k: write it to stdout instead of
+ * sorry!" etc.).  Write it to stdout instead of
  * discarding it.  The screens formatter (2f15:000d) has already
  * substituted %s/%%, which covers every format at the five
  * 2f15 call sites.  fflush so the message lands before the

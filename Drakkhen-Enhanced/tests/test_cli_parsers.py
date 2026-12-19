@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 55 corrupt-input CLI parser regressions.
+"""Corrupt-input CLI parser regressions.
 
 Usage: test_cli_parsers.py <creator-exe> <drakkhen-exe>
 
@@ -41,13 +41,13 @@ def main():
         os.mkdir(out)
         # Well-formed: parses, then fails on missing templates.
         assert run_creator(creator, game, out, GOOD) == 3
-        # Stage 55: assignment tokens that wrapped through %u
+        # Assignment tokens that wrapped through %u
         # (4294967296 -> 0) or carry a sign are malformed.
         for bad in ("4294967296", "8589934593", "-1", "+1", "99999999999999999999"):
             text = GOOD.replace("AAAAA 0 0", "AAAAA 0 " + bad, 1)
             rc = run_creator(creator, game, out, text)
             assert rc == 2, (bad, rc)
-        # Stage 55: a character smuggled in the tail of an
+        # A character smuggled in the tail of an
         # over-long comment line is not a character line; the
         # remaining three lines are too few.
         text = "#" + "x" * 254 + GOOD
@@ -55,7 +55,7 @@ def main():
         # An over-long comment followed by four real lines is fine.
         text = "#" + "x" * 300 + "\n" + GOOD
         assert run_creator(creator, game, out, text) == 3
-        # Stage 62: names the UI cannot produce, duplicate
+        # Names the UI cannot produce, duplicate
         # names / sex+class pairs, and non-permutation stat
         # assignments are malformed scripts (exit 2), not
         # generic runtime failures (exit 3).
@@ -71,7 +71,7 @@ def main():
         text = GOOD.replace("AAAAA", "A" * 300, 1)
         assert run_creator(creator, game, out, text) == 2
 
-        # Stage 55: launcher menu consumes an over-long line
+        # Launcher menu consumes an over-long line
         # whole; the '5' in its tail is not the next choice.
         # The following real '5' line then quits (exit 1).
         inp = "x" * 63 + "5\n5\n"

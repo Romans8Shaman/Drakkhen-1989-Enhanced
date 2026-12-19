@@ -7,7 +7,7 @@
  *
  * Formats are documented in include/drakkhen/text.h and in
  * include/drakkhen/README.md. The font format below is new in
- * Stage 2b part 1 -- see the comment on dk_font_t.
+ *  -- see the comment on dk_font_t.
  */
 
 #ifndef DRAKKHEN_ASSETS_H
@@ -69,7 +69,7 @@ int dk_xt_entry_line_count(const dk_xt_t *xt, int index);
 /* ------------------------------------------------------------------ */
 /* The normal text font (character creator + engine).                  */
 /*                                                                     */
-/* CONFIRMED (Stage 2b part 1, from the creator decompile + the        */
+/* CONFIRMED (from the creator decompile + the        */
 /* decoded data -- see port/README.md "Font" for the evidence trail):  */
 /*                                                                     */
 /*   - The font lives in SPOC_VGA.6C0 (a bare .C0 BPE chunk). The      */
@@ -114,7 +114,7 @@ int dk_xt_entry_line_count(const dk_xt_t *xt, int index);
 /* The same format also describes the 5x5 RUNE font for spell/phial   */
 /* names in RESI_VGA.6C0 entry 3 (decoded offset 36208; see DK_RUNE_* */
 /* in text.h): header bytes 'A','Y',5,16, table end 88, so the glyph  */
-/* table starts at font+88 for 'A' and runs 25 entries.  Stage 2g     */
+/* table starts at font+88 for 'A' and runs 25 entries.       */
 /* generalised dk_font_t to the header fields (first/last char, row   */
 /* count, row stride, table end) after DOSBox comparison showed the   */
 /* port drawing spell names in Latin because 2e33:00df rejected the   */
@@ -162,7 +162,7 @@ bool dk_font_from_spoc_decoded(const uint8_t *decoded, size_t len,
  * This is what 2e33:00df needs.  (dk_font_from_spoc_decoded
  * requires the SPOC pointer-table preamble first; raw fonts have
  * none, so 00df using it silently never installed the font —
- * Stage 2c fix, 2026-11-28.) */
+ * Fix, 2026-11-28.) */
 bool dk_font_from_raw(const uint8_t *font, size_t len,
                       dk_font_t *out);
 

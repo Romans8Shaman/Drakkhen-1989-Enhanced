@@ -1,5 +1,5 @@
 /*
- * combat.c -- Drakkhen engine combat subsystem (Stage 2b part 2).
+ * combat.c -- Drakkhen engine combat subsystem ().
  *
  * Movement / hit-testing (191b), the party tick (1564), damage
  * (1a4a:0646), loot / XP / attacks (1c82) and the knockback tick
@@ -67,7 +67,7 @@ unsigned int dk_eng_FUN_191b_0000(dk_engine_state_t *st,
                     while ((dk_eng_FUN_1f9d_0ba3(
                                 st, mon, (hit & 0xFF) + 4) & 0xFF) == 0 &&
                            ++tries < 100000)
-                        ; /* Stage47: original hangs if arena full */
+                        ; /* Original hangs if arena full */
                 }
             }
         } else {
@@ -399,7 +399,7 @@ uint16_t dk_eng_FUN_191b_06b2(dk_engine_state_t *st,
             {
                 /* DAT_676C scratch rect: copy through the DGROUP
                  * word accessors rather than casting the packed
-                 * state bytes to int16_t * (Stage 2v). */
+                 * state bytes to int16_t *. */
                 int16_t rect[5];
                 int i;
 
@@ -425,7 +425,7 @@ uint16_t dk_eng_FUN_191b_06b2(dk_engine_state_t *st,
         }
         /* Blocked paths only: the original re-inits the mover
          * (04b2) here; the clear path returns without it, so the
-         * Bresenham accumulator carries across steps (Stage 2l
+         * Bresenham accumulator carries across steps (
          * timing disassembly). */
         dk_eng_FUN_191b_04b2(st, mover);
     }
@@ -663,9 +663,9 @@ unsigned int dk_eng_FUN_191b_0ef9(dk_engine_state_t *st, int16_t *rect,
  * Returns 0x4000 on a hit, 0 otherwise.  QUIRK: on a kind-test
  * failure the entry pointer has advanced by only one word, so the
  * loop re-reads the packed word as the next index -- faithful to
- * the original.  Stage 2k: the NPC table and unk_677c (inte
+ * the original.  The NPC table and unk_677c (inte
  * entry 1) are heap blobs in production, so both resolve through
- * the renderer blob registry.  Stage 51: the walk is bounded by
+ * the renderer blob registry.  The walk is bounded by
  * the resolved length for every segment kind (the old form
  * treated a DGROUP/VGA table or file as unbounded and formed
  * the entry/record pointers before checking them). */
@@ -673,7 +673,7 @@ uint16_t dk_eng_FUN_191b_1056(dk_engine_state_t *st, int16_t *rect,
                               int param_3, int param_4)
 {
     dk_farptr_t fp;
-    if (param_4 < 0 || param_4 >= 32) return 0; /* Stage 41 */
+    if (param_4 < 0 || param_4 >= 32) return 0; 
     fp = st->npc_record_ptrs[param_4];
     size_t table_len = 0;
     size_t file_len = 0;
@@ -809,7 +809,7 @@ int dk_eng_FUN_191b_11a8(dk_engine_state_t *st, int x0, int y0, int x1,
  * whose effect-flags LOW word does not have bit 0x400 set, step
  * its mover (0a22) and update its direction bytes (0x3C old,
  * 0x3D new).  When the mover reports direction 0, the
- * effect-flags high bit 0x80 is cleared.  (Stage 2u: the gate
+ * effect-flags high bit 0x80 is cleared.  (the gate
  * is the dword & 0x400 -- disassembly and/low, high and 0 --
  * not the high-word 0x0400 used by 20a6; this copy previously
  * tested 0x04000000.  Keep in sync with main's
@@ -898,7 +898,7 @@ void dk_eng_FUN_1564_12ad(dk_engine_state_t *st, dk_char_record_t *rec,
                 int tries = 0;
                 while (dk_eng_FUN_1f9d_0ba3(st, rec, idx) == 0 &&
                        ++tries < 100000)
-                    ; /* Stage47 bounded deployment */
+                    ; /* Bounded deployment */
             }
             new_x = mover->cur_x;
             new_y = mover->cur_y;
@@ -994,7 +994,7 @@ unsigned int dk_eng_FUN_1c82_000a(dk_engine_state_t *st,
     int wid;
     unsigned int sound = 0;
 
-    /* Stage 8: held_weapon_slot is save-persisted; values 8..254
+    /* Held_weapon_slot is save-persisted; values 8..254
      * (other than the 0x7F empty-hand marker) used to index past
      * the 8-entry items[] array.  Treat them as empty-handed. */
     if (rec->held_weapon_slot == 0x7F ||
@@ -1073,7 +1073,7 @@ void dk_eng_loot_monster(dk_engine_state_t *st, dk_char_record_t *attacker,
          * "record" to 03c7, which copies the name from it -- here
          * the decimal string itself (see NOTES.md).  The name
          * variant does the same without the record type pun
-         * (Stage 2w). */
+         *. */
         dk_eng_FUN_1a4a_03c7_name(st, num,
                              dk_combat_msg_string(st, 32), 0xDC);
     }
@@ -1146,7 +1146,7 @@ void dk_eng_loot_monster(dk_engine_state_t *st, dk_char_record_t *attacker,
     }
 }
 
-/* QoL 19 friendly-target protection (Stage 41): identity-keyed
+/* QoL 19 friendly-target protection: identity-keyed
  * (slot + record identity fields, so a reused slot does not
  * inherit a confirmation) and two-phase.  The pre-armour check
  * runs at armour absorption / spell entry, so a blocked first
@@ -1377,7 +1377,7 @@ void dk_eng_attack(dk_engine_state_t *st, dk_char_record_t *attacker,
     hit_chance += dk_eng_FUN_1c82_0506(st, &st->unk_1da8[0], attacker);
     if ((attacker->effect_flags & 0x00002000u) != 0)
         hit_chance += 0x14;
-    /* Stage 8: held_weapon_slot >= 8 (save-persisted, other than
+    /* Held_weapon_slot >= 8 (save-persisted, other than
      * the 0x7F empty-hand marker) used to read past items[8]. */
     if (attacker->held_weapon_slot != 0x7F &&
         attacker->held_weapon_slot < DK_ITEM_SLOTS) {
@@ -1438,7 +1438,7 @@ static void combat_0b9b_weapon(dk_engine_state_t *st,
         *qty_out = (int)*(const uint8_t *)dk_eng_dgroup_ptr_c(
             st, (uint16_t)(rec_off + 0x363));
     } else if (slot >= DK_ITEM_SLOTS) {
-        /* Stage 8: a save-persisted slot 8..254 is not the
+        /* A save-persisted slot 8..254 is not the
          * original's 0x7F empty-hand read; report no weapon
          * instead of reading past items[8]. */
         *power_out = 0;
@@ -1598,7 +1598,7 @@ void dk_eng_FUN_1c82_16f2(dk_engine_state_t *st, dk_char_record_t *recs_a,
             continue;
         }
         {
-            /* Stage 42: target-link byte is save-persisted; guard
+            /* Target-link byte is save-persisted; guard
              * corrupt index >3 (was wild dereference). */
             dk_char_record_t *target =
                 (dk_combat_rec_tgt_5f(rec) & 0x7F) <= 3

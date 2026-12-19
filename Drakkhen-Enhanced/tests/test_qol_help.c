@@ -35,7 +35,7 @@ int main(void)
     qol_wait_result_t w=qol_wait_advance(8,9,limits,3);
     CHECK(w.clock_a==0 && w.clock_tick==1 && w.hours_crossed==1);
     w=qol_wait_advance(0,0,limits,0); CHECK(w.clock_a==0&&w.hours_crossed==0);
-    /* Stage 40: manual wording, wait normalisation, guard key. */
+    /* Manual wording, wait normalisation, guard key. */
     CHECK(strstr(qol_manual_page_body(1),"over 2 levels")!=NULL);
     CHECK(strstr(qol_manual_page_body(1),"2+ levels")==NULL);
     CHECK(strstr(qol_manual_page_body(4),"any key stops")==NULL);
@@ -47,7 +47,7 @@ int main(void)
     qol_settings_t s; qol_settings_defaults(&s);
     CHECK(s.help.breakage_percent==100 && s.help.wait_ticks==60);
     CHECK(s.help.auto_pause);
-    /* Stage 41 durability scaling: 50% warns below 10, 200%
+    /* Durability scaling: 50% warns below 10, 200%
      * below 42, 0% suppresses warning and repair. */
     memset(&rec,0,sizeof rec); rec.jades=100;
     rec.items[0].id=1; rec.items[0].flags=0x80|0x40;
@@ -60,8 +60,8 @@ int main(void)
     CHECK(qol_durability_warning_count_ex(&rec,0)==0);
     CHECK(qol_repair_worn_armour_ex(&rec,&cost,0)==0 && cost==0 &&
           rec.jades==100 && rec.items[0].power==30);
-    CHECK(strstr(qol_manual_page_body(4),"A: save slots")!=NULL); /* Stage 48 wired */
-    /* Stage 41 friendly identity + two-phase pre/apply. */
+    CHECK(strstr(qol_manual_page_body(4),"A: save slots")!=NULL); /* Wired */
+    /* Friendly identity + two-phase pre/apply. */
     {
         dk_char_record_t a,b;
         memset(&a,0,sizeof a); memset(&b,0,sizeof b);

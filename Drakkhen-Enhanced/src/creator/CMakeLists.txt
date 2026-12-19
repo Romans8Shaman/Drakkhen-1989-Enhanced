@@ -42,7 +42,7 @@ if(DRAKKHEN_BUILD_TESTS)
       "${DRAKKHEN_REFERENCE_SAVE}"
       "${DRAKKHEN_GAME_DIR}"
   )
-  # Stage 55: corrupt-input CLI parser regressions (creator
+  # Corrupt-input CLI parser regressions (creator
   # script tokens/over-long lines, launcher menu over-long line).
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
@@ -52,7 +52,7 @@ if(DRAKKHEN_BUILD_TESTS)
         "$<TARGET_FILE:creator>"
         "$<TARGET_FILE:drakkhen>")
   else()
-    # Stage 62: never silently drop the test (a no-Python
+    # Never silently drop the test (a no-Python
     # configure with a manually decoded reference save used
     # to report 19/19 instead of 21 with two tests missing).
     # Register a failing placeholder so the count and the

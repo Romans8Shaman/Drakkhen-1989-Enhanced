@@ -64,7 +64,7 @@ DK_STATIC_ASSERT(offsetof(dk_quest_counter_t, count) == 0, "quest count");
 /* ------------------------------------------------------------------ */
 /* dk_perso_save_t — the whole decoded PERSO.SAV, 1994 bytes.          */
 /* After dk_save_decode(), memcpy the image into a local of this type  */
-/* before field access (Stage 2w: no packed-struct overlay on a        */
+/* before field access (no packed-struct overlay on a        */
 /* malloc'd/stack byte buffer).  The checksum field holds the stored   */
 /* checksum word (it is not part of the XOR region, never decoded).    */
 /* ------------------------------------------------------------------ */

@@ -21,7 +21,7 @@
  * to their owner at Wave 3 -- see NOTES.md):
  *   - FUN_1564_02be (combat-owned): the party facing/stance update.
  * FUN_2435_0bd2 (scripts-owned event/hazard tick) is only a
- * forwarder here since Stage 2k: the canonical implementation is
+ * forwarder here since the canonical implementation is
  * scripts' dk_eng_event_tick (the duplicate stopgap body was
  * removed after a disassembly check).
  *
@@ -71,7 +71,7 @@ void dk_engine_set_force_speaker(int force);
  * main.h re-exports them for its existing callers. */
 #include "drakkhen/engine_run.h"
 
-/* Headless auto-input + input-wait watchdog (Stage 2i).
+/* Headless auto-input + input-wait watchdog.
  * Enabled only by the executable for `--headless --frames N`
  * deterministic runs; interactive play never enables it.
  *
@@ -98,7 +98,7 @@ void dk_engine_set_force_speaker(int force);
  * itself and requests quit.
  *
  * Enabling also arms the scripts corrupt-REG guard with the same
- * abort (Stage 2l, scripts.h): a script that loops or recurses
+ * abort (scripts.h): a script that loops or recurses
  * forever never pumps, so only its record/depth budget can stop
  * it.  Disabling disarms both and resets their counters. */
 typedef void (*dk_engine_headless_abort_fn)(void *ctx);
@@ -108,7 +108,7 @@ void dk_engine_set_headless_auto_input(
 /* How many auto-input taps have been injected since enabling. */
 int dk_engine_headless_auto_input_count(void);
 
-/* Test-only allocation fault injection (Stage 2m): the next
+/* Test-only allocation fault injection: the next
  * `count` allocations of this module's own heap buffers (the
  * 13ad:1205 0x83D6 scratch buffer, the 13ad:14d9 portrait
  * buffers) fail as if malloc returned NULL.  Production code
@@ -149,7 +149,7 @@ void dk_engine_reset_frame_order(void);
 
 void dk_input_pump(dk_engine_state_t *st);
 
-/* Passive pump (Stage 2q): deliver pending events and refresh
+/* Passive pump: deliver pending events and refresh
  * level state like dk_input_pump, but without advancing the
  * scripted pump counter or the headless auto-input schedule.
  * For loops that only poll input state the original's ISR
@@ -198,7 +198,7 @@ int dk_engine_write_save_file(dk_engine_state_t *st, const char *path);
 void dk_engine_resume_init(dk_engine_state_t *st);
 
 /* Load OBJET/ACTIV script state for the resume path.  Call after
- * 1205 (see main.c, Stage 2q).  Returns 0 on success, -1 on
+ * 1205 (see main.c).  Returns 0 on success, -1 on
  * failure. */
 int dk_engine_resume_load_script_state(dk_engine_state_t *st);
 
@@ -221,7 +221,7 @@ void dk_eng_FUN_1055_031a(dk_engine_state_t *st);
 uint16_t dk_eng_FUN_1055_0395(dk_engine_state_t *st);
 /* 1055:040b -- decode one scene item into `out` (15 items); returns
  * the end pointer.  `data` is the loaded scene blob; both lengths
- * are the real allocation lengths (Stage 49: no fake 64 KiB). */
+ * are the real allocation lengths (no fake 64 KiB). */
 uint8_t *dk_eng_FUN_1055_040b(dk_engine_state_t *st, int zone,
                               const uint8_t *data, size_t data_len,
                               uint8_t *out, size_t out_len);
@@ -326,7 +326,7 @@ bool dk_eng_FUN_2e52_003f(dk_engine_state_t *st, uint16_t off,
  * they move to their owner at Wave 3. */
 /* ------------------------------------------------------------------ */
 
-/* 2435:0bd2 -- forwarder to scripts' dk_eng_event_tick (Stage 2k
+/* 2435:0bd2 -- forwarder to scripts' dk_eng_event_tick (
  * dedup; world.c calls this FUN name). */
 void dk_eng_FUN_2435_0bd2(dk_engine_state_t *st);
 /* 1564:02be -- party facing/combat-stance update (combat). */
@@ -353,7 +353,7 @@ int dk_engine_run_frames(dk_engine_state_t *st, int n);
 /* The launcher itself is engine_main.c's main() plus its static
  * read_config / verify_chunk / launcher_menu helpers; the
  * joystick calibration lives in launcher_calibration.h/.c
- * (Stage 2t extraction, so tests can drive it).  (Stage 2j
+ * (extraction, so tests can drive it).  (
  * coverage audit removed the
  * dk_launcher_read_config / dk_launcher_load_engine /
  * dk_launcher_run declarations that stood here: declaration-only,

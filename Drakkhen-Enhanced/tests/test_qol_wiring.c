@@ -1,4 +1,4 @@
-/* Stage 48 QoL wiring regression tests. */
+/*  QoL wiring regression tests. */
 #include <stdio.h>
 #include <string.h>
 
@@ -102,7 +102,7 @@ int main(void)
                                "armour +23") == lines[0] &&
               strstr(lines[1], "sword: no worn item") == lines[1],
               "compare lines for cuirass and sword");
-        /* Stage 53: shield vs worn sword (shared hand group)
+        /* Shield vs worn sword (shared hand group)
          * says "replaces it", not a delta vs zero armour. */
         memset(&rec, 0, sizeof(rec));
         rec.items[0] = dk_item_catalog[40]; /* sword, worn */
@@ -134,7 +134,7 @@ int main(void)
         monsters[2].hp_cur = 0;     /* dead: never picked */
         monsters[2].sprite_x = 105;
         monsters[3].sprite_x = 200;
-        /* Stage 53: pointer is screen coords, sprite_x/y are
+        /* Pointer is screen coords, sprite_x/y are
          * offset by (0x40, 3) -- monster 1 at sprite (104,80)
          * is under screen (168,83). */
         check(qol_enemy_hover_pick(monsters, 169, 83) == 1,
@@ -190,7 +190,7 @@ int main(void)
               "pending original save consumed once");
     }
 
-    /* Stage 53: a load supersedes an earlier original-save
+    /* A load supersedes an earlier original-save
      * note; a save noted after the load still counts. */
     {
         char dir[64];
@@ -207,7 +207,7 @@ int main(void)
               "stage53 save after load still counts");
     }
 
-    /* Stage 56: a game dir longer than 511 chars survives
+    /* A game dir longer than 511 chars survives
      * the pending-load note intact (was truncated at 512). */
     {
         static char long_dir[700];
@@ -220,7 +220,7 @@ int main(void)
               "stage56 pending load keeps 699-char dir");
     }
 
-    /* Stage 53: modal panel button suppression until release. */
+    /* Modal panel button suppression until release. */
     {
         uint16_t suppressed = 0;
         check(qol_panel_button_suppress(&suppressed, true, 2) == 0 &&
@@ -239,7 +239,7 @@ int main(void)
               "stage53 per-bit release");
     }
 
-    /* Stage 53: per-slot fog sidecar paths. */
+    /* Per-slot fog sidecar paths. */
     {
         char path[256];
         check(dk_qol_saves_slot_fog_path("game", dk_qol_slot_manual(1),
@@ -275,7 +275,7 @@ int main(void)
         (void)remove("qol_wiring_test.cfg");
     }
 
-    /* Log capture trims dialogue padding (Stage 48). */
+    /* Log capture trims dialogue padding. */
     dk_qol_log_clear(dk_qol_log_global());
     check(dk_qol_log_capture("        Load Adventure Ok   ") == 1 &&
           strcmp(dk_qol_log_get_recent(dk_qol_log_global(), 0),

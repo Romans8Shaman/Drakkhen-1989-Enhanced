@@ -120,7 +120,7 @@ typedef struct {
 const dk_qol_spell_info_t *dk_qol_spell_info(int index);
 
 /* Duration in ticks at a caster level, using the QoL/enhanced
- * rule (Stage 32): per-level durations saturate at 0xFFF instead
+ * rule: per-level durations saturate at 0xFFF instead
  * of wrapping (faithful INVISIB at level 13 would wrap to 64).
  * Fixed durations ignore the level.  Level < 1 is treated as 1
  * for per-level spells.  Returns -1 for a NULL info pointer. */

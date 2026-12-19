@@ -181,7 +181,7 @@ int main(void)
         check(dk_qol_map_load_file(&map2, path) == -1 &&
               dk_qol_map_tile_visited(&map2, 11, 19),
               "missing sidecar is error, fog kept");
-        /* Stage 55: trailing bytes after a valid sidecar are
+        /* Trailing bytes after a valid sidecar are
          * corruption, not ignored junk. */
         check(dk_qol_map_save_file(&map, path) == 0,
               "stage55 sidecar rewritten for trailing-byte test");
@@ -229,7 +229,7 @@ int main(void)
         dk_qol_fb_text(tiny, 4, 4, -3, -3, "HELLO", 15, 2);
         check(1, "clipping / NULL draw calls survive");
     }
-    /* Stage 57: punctuation used by QoL strings must not
+    /* Punctuation used by QoL strings must not
      * fall back to the '?' glyph. */
     {
         static const char punct[] = "_[]=!*;<>";
@@ -367,7 +367,7 @@ int main(void)
         check(1, "NULL hover calls survive");
     }
 
-    /* Stage 41: atomic sidecar (no .tmp left, overwrite ok),
+    /* Atomic sidecar (no.tmp left, overwrite ok),
      * framebuffer overflow clamps, corrupt party tile. */
     {
         const char *path = "test_qol_map_atomic.bin";

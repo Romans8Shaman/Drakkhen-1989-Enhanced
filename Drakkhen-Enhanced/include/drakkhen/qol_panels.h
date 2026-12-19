@@ -109,7 +109,7 @@ typedef struct {
 } qol_inventory_panel_t;
 
 void qol_inventory_panel_init(qol_inventory_panel_t *panel, int member);
-/* Stage 41: closing the pack panel invalidates drop undo, so
+/* Closing the pack panel invalidates drop undo, so
  * undo cannot be used after intervening play.  Callers must
  * call this on every close/switch away from the panel. */
 void qol_inventory_panel_close(qol_inventory_panel_t *panel);

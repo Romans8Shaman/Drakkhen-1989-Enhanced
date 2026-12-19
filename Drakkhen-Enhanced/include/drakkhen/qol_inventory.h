@@ -28,7 +28,7 @@ typedef struct {
     uint8_t held_weapon_slot;
     uint8_t unk_3f[3];
     uint32_t effect_flags;
-    /* Stage 41: exact post-drop state.  Undo is refused (and
+    /* Exact post-drop state.  Undo is refused (and
      * the snapshot consumed) unless the record still matches
      * this, so an intervening equip/transfer/repair/loot/load
      * cannot be overwritten or duplicated by a stale undo. */

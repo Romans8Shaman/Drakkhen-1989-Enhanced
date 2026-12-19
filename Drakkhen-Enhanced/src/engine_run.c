@@ -1,8 +1,8 @@
 /* engine_run.c -- engine run-control state (quit flag, frame cap/count).
  *
  * Single instance of the state declared in drakkhen/engine_run.h.
- * Moved here from main.c in the Stage 8 verification fix
- * (2026-12-06): screens.c's Stage 8 R5 quit/frame-cap checks in
+ * Moved here from main.c in the verification fix
+ * (2026-12-06): screens.c's  R5 quit/frame-cap checks in
  * the 11dc:0ebe interior and shop loops need these symbols, but
  * the subsystem test executables link the subsystem libraries
  * without drakkhen_engine_main, where the state used to live, so

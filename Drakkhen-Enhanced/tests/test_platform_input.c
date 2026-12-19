@@ -1,5 +1,5 @@
 /* test_platform_input.c -- platform input/window behaviour
- * (Stage 2p).
+ *.
  *
  * Runs in both builds.  The stub build checks the scripted-input
  * path and the no-op contract; the SDL2 build additionally
@@ -7,9 +7,9 @@
  * drak_platform_set_headless) into the production platform layer
  * and checks the keyboard mapping, mouse scaling/letterbox,
  * focus-loss synthetic releases, fullscreen-key consumption, and
- * the presented pixels themselves (Stage 2v: palette -> RGBA8888
+ * the presented pixels themselves (palette -> RGBA8888
  * texture -> renderer readback under the dummy/software renderer,
- * the check whose absence let the Stage 2u RGBA32 texture-format
+ * the check whose absence let the  RGBA32 texture-format
  * bug ship).  What this cannot check -- a real display/GPU,
  * real focus changes, actual fullscreen -- stays on the human
  * checklist.
@@ -99,7 +99,7 @@ static void push_window(Uint8 what)
 }
 
 /* Read one presented pixel back from the renderer in `format`
- * (Stage 2v).  Only meaningful under the dummy video driver +
+ *.  Only meaningful under the dummy video driver +
  * software renderer, whose back buffer survives
  * SDL_RenderPresent; the caller checks that precondition. */
 static int read_pixel(SDL_Renderer *ren, int x, int y, Uint32 format,
@@ -116,7 +116,7 @@ static int read_pixel(SDL_Renderer *ren, int x, int y, Uint32 format,
 #endif /* DRAKKHEN_TEST_HAVE_SDL2 */
 
 
-/* Stage 50: HiDPI mouse mapping + AZERTY label keys (pure
+/* HiDPI mouse mapping + AZERTY label keys (pure
  * helpers, both builds). */
 static void check_stage50_helpers(void)
 {
@@ -158,7 +158,7 @@ static void check_stage50_helpers(void)
 }
 
 
-/* Stage 54: extreme helper inputs overflowed int arithmetic
+/* Extreme helper inputs overflowed int arithmetic
  * (UBSan); palette negative-first pointer adjustment. */
 static void check_stage54_helpers(void)
 {
@@ -238,7 +238,7 @@ int main(void)
         CHECK(drak_ticks_ms() >= t0);
     }
 
-    /* Input-wait sleep (Stage 2r): no-op while headless or while
+    /* Input-wait sleep: no-op while headless or while
      * scripted input is active (pump-counted schedules must not
      * sleep), a real sleep otherwise. */
     {
@@ -262,7 +262,7 @@ int main(void)
     }
 
 #ifdef DRAKKHEN_TEST_HAVE_SDL2
-    /* Keyboard mapping, incl. the Stage 2p additions: keypad
+    /* Keyboard mapping, incl. the additions: keypad
      * Enter/digits, '-' and '.' (creator name entry).  Unmapped
      * keys and key repeats produce no event at all. */
     push_key(SDL_SCANCODE_A, 1, 0, 0);
@@ -417,16 +417,16 @@ int main(void)
         }
     }
 
-    /* Presented-pixel readback (Stage 2v): the palette ->
+    /* Presented-pixel readback: the palette ->
      * packed-RGBA8888 -> streaming-texture -> RenderCopy ->
      * RenderPresent path, read back with SDL_RenderReadPixels.
-     * This is the coverage whose absence let the Stage 2u bug
+     * This is the coverage whose absence let the bug
      * ship (texture created as SDL_PIXELFORMAT_RGBA32, i.e.
      * ABGR8888 on little-endian, while pixels are packed
      * R<<24|G<<16|B<<8|A: index 1 below would have read back
      * 0xFF5634FF instead of 0x123456FF).
      *
-     * drak_present() is a no-op while headless (Stage 2i
+     * drak_present() is a no-op while headless (
      * pacing), so clear the flag for this section only: the
      * dummy video/audio drivers were already selected at init,
      * so the window/renderer stay dummy/software and no display
@@ -483,7 +483,7 @@ int main(void)
             CHECK(read_pixel(ren, 4, 1, SDL_PIXELFORMAT_ABGR8888,
                              &px));
             CHECK(px == 0xFF563412u);
-            /* Unchanged present (cached-upload path, Stage 2r)
+            /* Unchanged present (cached-upload path)
              * still redraws the resident texture. */
             drak_present();
             CHECK(read_pixel(ren, 4, 1, SDL_PIXELFORMAT_RGBA8888,
@@ -537,7 +537,7 @@ int main(void)
     }
 #endif /* DRAKKHEN_TEST_HAVE_SDL2 */
 
-    /* Joystick (Stage 2q): calibration validation/storage,
+    /* Joystick: calibration validation/storage,
      * axis deadzone mapping, scripted level poll.  Runs in
      * both builds; the SDL2 build adds a virtual stick. */
     {
@@ -598,7 +598,7 @@ int main(void)
         CHECK(!drak_joystick_get_calibration(&got));
     }
 
-    /* Scheduled joystick levels (Stage 2s): press-hold-release
+    /* Scheduled joystick levels: press-hold-release
      * by pump count.  This unit test drives the pump counter
      * directly; the engine/creator tests drive it through
      * their pumps.  Level assertions go through
@@ -694,7 +694,7 @@ int main(void)
         drak_script_clear();
         CHECK(!drak_script_input_active());
 
-        /* Stage 52: an event delay that would overflow the pump
+        /* An event delay that would overflow the pump
          * counter is refused (signed-overflow UB pre-fix, UBSan),
          * mirroring the joystick scheduler. */
         {
@@ -743,7 +743,7 @@ int main(void)
 #endif
 #endif
 
-    /* Stage 54: scripted mouse updates mouse state in both
+    /* Scripted mouse updates mouse state in both
      * builds (SDL used to leave it stale), and re-init resets
      * it (stub used to keep it). */
     {
@@ -772,7 +772,7 @@ int main(void)
         CHECK(mx == 0 && my == 0 && buttons == 0u);
     }
 #ifndef _WIN32
-    /* Stage 54: backslash is a filename character on POSIX;
+    /* Backslash is a filename character on POSIX;
      * case-insensitive resolution must find "A\B.SAV" when
      * asked for "a\b.sav" instead of scanning directory "a". */
     {

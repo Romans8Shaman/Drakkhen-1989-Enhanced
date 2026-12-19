@@ -4,7 +4,7 @@
 # Run from the repo root (or anywhere; paths are root-relative)
 # after the the MinGW-w64 build build.
 # Never bundles game files: game/ gets only the placeholder.
-# Stage 39 hardening: every input is checked before anything is
+# Hardening: every input is checked before anything is
 # touched, the old package folder is removed first (stale files
 # -- including any game files a previous run or a manual copy
 # left in build-win/package/game -- cannot leak into a new

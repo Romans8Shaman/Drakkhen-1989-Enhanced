@@ -94,9 +94,9 @@ int main(void)
     s.controls.gamepad_button2 = 5;
     s.controls.gamepad_deadzone = 6000;
     s.controls.key_binding[QOL_ACTION_UP] = 'w';
-    s.controls.key_binding[QOL_ACTION_DOWN] = 'z'; /* Stage53: s reserved */
+    s.controls.key_binding[QOL_ACTION_DOWN] = 'z'; /* S reserved */
     s.controls.key_binding[QOL_ACTION_CONFIRM] = 'x';
-    s.controls.key_binding[QOL_ACTION_BUTTON1] = 'b' /* Stage42: F9 reserved original mute */;
+    s.controls.key_binding[QOL_ACTION_BUTTON1] = 'b' /* F9 reserved original mute */;
     CHECK(qol_settings_save(k_path, &s));
     CHECK(qol_settings_load(k_path, &loaded));
     CHECK(loaded.window_scale == 4);
@@ -116,7 +116,7 @@ int main(void)
     CHECK(loaded.controls.key_binding[QOL_ACTION_DOWN] == 'z');
     CHECK(loaded.controls.key_binding[QOL_ACTION_CONFIRM] == 'x');
     CHECK(loaded.controls.key_binding[QOL_ACTION_BUTTON1] ==
-          'b' /* Stage42: F9 reserved original mute */);
+          'b' /* F9 reserved original mute */);
     CHECK(loaded.controls.key_binding[QOL_ACTION_LEFT] ==
           DRAK_KEY_LEFT);
 
@@ -187,7 +187,7 @@ int main(void)
     CHECK(loaded.controls.key_binding[QOL_ACTION_DOWN] ==
           DRAK_KEY_DOWN);
 
-    /* Stage 40: an over-long line is skipped whole; its tail
+    /* An over-long line is skipped whole; its tail
      * must not parse as a fresh key=value. */
     {
         FILE *f = fopen(k_path, "w");
@@ -212,7 +212,7 @@ int main(void)
     CHECK(s.controls.key_binding[QOL_ACTION_DOWN] == DRAK_KEY_DOWN);
     CHECK(s.controls.key_binding[QOL_ACTION_LEFT] == DRAK_KEY_LEFT);
 
-    /* Stage 41: duplicates always distinct, QoL keys reserved. */
+    /* Duplicates always distinct, QoL keys reserved. */
     qol_settings_defaults(&s);
     s.controls.key_binding[QOL_ACTION_UP] = DRAK_KEY_DOWN;
     s.controls.key_binding[QOL_ACTION_DOWN] = DRAK_KEY_DOWN;
@@ -244,7 +244,7 @@ int main(void)
     CHECK(qol_controls_key_reserved('p') &&
           qol_controls_key_reserved(DRAK_KEY_F12) &&
           !qol_controls_key_reserved('w'));
-    /* Stage 53: save-panel S/L/Q are reserved too, so a
+    /* Save-panel S/L/Q are reserved too, so a
      * remap cannot steal them (binding reverts to default). */
     CHECK(qol_controls_key_reserved('s') &&
           qol_controls_key_reserved('l') &&
@@ -271,7 +271,7 @@ int main(void)
                     distinct = 0;
         CHECK(distinct);
     }
-    /* Stage 41 calibration independence. */
+    /* Calibration independence. */
     {
         drak_joystick_calibration_t stick = { -100, -90, 5, 6, 200, 210 };
         drak_joystick_calibration_t got;
@@ -282,7 +282,7 @@ int main(void)
               got.min_x == -100 && got.max_y == 210);
         CHECK(!qol_controls_calibration_for(false, &stick, false, &got));
     }
-    /* Stage 41 BOM + inline comments + unknown preserved +
+    /*  BOM + inline comments + unknown preserved +
      * atomic save (tmp blocked leaves original intact). */
     {
         FILE *f = fopen(k_path, "wb");
@@ -315,7 +315,7 @@ int main(void)
               loaded.help.wait_ticks == 42);
     }
 
-    /* Stage 56: a pre-existing "<cfg>.tmp" user file is
+    /* A pre-existing "<cfg>.tmp" user file is
      * neither clobbered nor deleted by a settings save. */
     {
         FILE *f = fopen("test_qol_settings.cfg.tmp", "wb");
