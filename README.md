@@ -19,6 +19,23 @@ Copy your game files into the `game\` folder of a built package
 `DRAKM.CC1` and `DRAKTJ.CC1` sit directly in `game\`.
 Saves are written alongside them, as in the original game.
 
+## Playing on Windows
+
+Prebuilt Windows packages for all three versions are available on
+the [Releases page](https://github.com/Romans8Shaman/Drakkhen-1989-Enhanced/releases):
+`Drakkhen-Port-windows.zip`,
+`Drakkhen-Port-OG-bug-fixes-windows.zip`, and
+`Drakkhen-Enhanced-windows.zip`. Download the version you want and
+unzip it. Copy your own legally obtained game files into the
+extracted package's `game\` folder, so that files such as
+`DRAKM.CC1` sit directly in `game\`. Then double-click
+`Play Drakkhen.bat` to play, or `Character Creator.bat` to create
+a party.
+
+The Windows packages are cross-built with MinGW-w64 and have not
+yet been run on a real Windows machine; the first such run is the
+smoke test.
+
 ## Building
 
 Each version builds independently with CMake and SDL2:
