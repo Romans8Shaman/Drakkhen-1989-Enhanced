@@ -83,13 +83,15 @@ static int fmt_done(const fmt_t *f)
 
 int dk_qol_percent(int cur, int max)
 {
-    long pct;
+    long long pct;
 
     if (max <= 0 || cur <= 0)
         return 0;
     if (cur >= max)
         return 100;
-    pct = (long)cur * 100L / (long)max;
+    /* long long: long is 32-bit on Windows and cur * 100
+     * overflowed there for large pools. */
+    pct = (long long)cur * 100LL / (long long)max;
     return (int)pct;
 }
 

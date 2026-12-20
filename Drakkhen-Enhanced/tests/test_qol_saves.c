@@ -574,6 +574,69 @@ static void test_saves(const char *parent)
               sizeof(buf)),
               "format_time YYYY-MM-DD HH:MM, 0 rejected");
     }
+    /* A negative sequence in META.TXT is corrupt, not the
+     * newest possible sequence. */
+    {
+        FILE *f;
+        (void)snprintf(path, sizeof(path), "%s/slot2/META.TXT", base);
+        f = fopen(path, "w");
+        check(f != NULL, "rewrite META for sequence check");
+        if (f) {
+            fputs("timestamp=1700000000\nsequence=-1\n", f);
+            fclose(f);
+        }
+        check(dk_qol_saves_meta(base, dk_qol_slot_manual(2),
+                                &meta) == DK_QOL_SAVE_OK &&
+                  meta.sequence == 0,
+              "negative META sequence rejected");
+        check(dk_qol_saves_write(base, dk_qol_slot_manual(2),
+                                 &g_data, "neg", (time_t)-1) ==
+                  DK_QOL_SAVE_ERR_INVALID,
+              "negative write timestamp rejected");
+    }
+#ifndef _WIN32
+    /* Lowercase stock trio is slot 1; a symlinked member is
+     * written through; a read-only member blocks the write
+     * before any member changes. */
+    {
+        char lower[640], cmd[2048];
+        (void)snprintf(lower, sizeof(lower), "%s_lower", base);
+        make_data(9, "LOWER", 500, 1);
+        check(dk_qol_saves_write(lower, dk_qol_slot_manual(1),
+                                 &g_data, "lower", t0) ==
+                  DK_QOL_SAVE_OK,
+              "write trio for lowercase check");
+        (void)snprintf(cmd, sizeof(cmd),
+                       "cd %s && mv PERSO.SAV perso.sav && "
+                       "mv OBJET.SAV objet.sav && "
+                       "mv ACTIV.SAV activ.sav && rm META.TXT",
+                       lower);
+        check(system(cmd) == 0, "rename trio to lowercase");
+        check(dk_qol_saves_meta(lower, dk_qol_slot_manual(1),
+                                &meta) == DK_QOL_SAVE_OK &&
+                  meta.exists && meta.trio_complete,
+              "lowercase stock trio is slot 1");
+        check(dk_qol_saves_read(lower, dk_qol_slot_manual(1),
+                                &g_back, NULL) == DK_QOL_SAVE_OK &&
+                  memcmp(&g_data, &g_back, sizeof(g_data)) == 0,
+              "lowercase stock trio reads back");
+        (void)snprintf(cmd, sizeof(cmd), "chmod 444 %s/objet.sav",
+                       lower);
+        check(system(cmd) == 0, "make objet read-only");
+        make_data(10, "LOWER", 600, 1);
+        check(dk_qol_saves_write(lower, dk_qol_slot_manual(1),
+                                 &g_data, "blocked", t0) ==
+                  DK_QOL_SAVE_ERR_IO,
+              "read-only member blocks slot write");
+        (void)snprintf(cmd, sizeof(cmd), "chmod 644 %s/objet.sav",
+                       lower);
+        (void)system(cmd);
+        check(dk_qol_saves_read(lower, dk_qol_slot_manual(1),
+                                &g_back, NULL) == DK_QOL_SAVE_OK &&
+                  g_back.objet[0] == 9,
+              "blocked write left previous trio untouched");
+    }
+#endif
     printf("  (test data left in %s and %s)\n", base, base2);
 }
 

@@ -122,6 +122,14 @@ int qol_inventory_drop_all_unequipped(dk_char_record_t *rec,
     }
     if (dropped > 0) {
         rec->effect_flags |= DK_EFF_RECUPERATION;
+        /* The selected item may have been dropped above; its
+         * slot is empty now, which the helper cannot tell from
+         * a marker that was already stale, so decide from the
+         * pre-drop snapshot instead. */
+        if (before.unk_3f[2] != 0 &&
+            item_unequipped(
+                &before.magic_items[before.unk_3f[2] & 0x07u]))
+            rec->unk_3f[2] = 0;
         sort_record(rec);
         memcpy(before.post_items, rec->items,
                sizeof(before.post_items));
@@ -190,6 +198,15 @@ int qol_inventory_transfer_all_unequipped(dk_char_record_t *src,
     moved = transfer_array(src->items, dst->items);
     moved += transfer_array(src->magic_items, dst->magic_items);
     if (moved > 0) {
+        /* If the selected magic item itself transferred, its
+         * slot is empty now: clear the marker instead of
+         * tracking the vacated slot through the sort, which
+         * left it pointing at an empty slot.  Decided after
+         * the transfer so a full destination (item stays)
+         * keeps its marker. */
+        if (src->unk_3f[2] != 0 &&
+            src->magic_items[src->unk_3f[2] & 0x07u].id == 0)
+            src->unk_3f[2] = 0;
         src->effect_flags |= DK_EFF_RECUPERATION;
         dst->effect_flags |= DK_EFF_RECUPERATION;
         if (src->held_weapon_slot < DK_ITEM_SLOTS &&

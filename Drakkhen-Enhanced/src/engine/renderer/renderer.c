@@ -1756,6 +1756,18 @@ static void display_list_draw(dk_engine_state_t *st, int idx, int x,
     int count, r;
     if (idx < 0)
         return;
+    /* Clamp the origin: record offsets and points are
+     * 16-bit, so anything this far out draws nothing on a
+     * 320x200 screen, and bx/by plus a point cannot overflow
+     * int (an extreme origin used to overflow bx = x + xoff). */
+    if (x < -100000)
+        x = -100000;
+    if (x > 100000)
+        x = 100000;
+    if (y < -100000)
+        y = -100000;
+    if (y > 100000)
+        y = 100000;
     base = resolve_farptr_len(st, blob, &blob_len);
     if (!base || blob_len < 0x20)
         return;
@@ -1838,8 +1850,12 @@ static void display_list_draw(dk_engine_state_t *st, int idx, int x,
             int rx = dk_eng_read_i16(sub + hdr + i * 4);
             int ry = dk_eng_read_i16(sub + hdr + i * 4 + 2);
             if (scaled) {
-                int32_t px = (int32_t)(rx + xoff) * scale_param;
-                int32_t py = (int32_t)(ry + yoff) * scale_param;
+                /* int64: a 16-bit offset sum times a
+                 * 16-bit scale word overflows int32.  The
+                 * >> 8 and 16-bit mask below are unchanged,
+                 * so every in-range result is identical. */
+                int64_t px = (int64_t)(rx + xoff) * scale_param;
+                int64_t py = (int64_t)(ry + yoff) * scale_param;
                 pts[i * 2] = (int16_t)((px >> 8) & 0xFFFF);
                 pts[i * 2 + 1] = (int16_t)((py >> 8) & 0xFFFF);
             } else {
@@ -2101,11 +2117,18 @@ void dk_eng_FUN_2df2_000e(dk_engine_state_t *st, int x0, int y0,
     if (!points || count < 3 || count > DK_POLY_MAX)
         return;
     n = count;
-    xmin = xmax = (int16_t)(points[0] + x0);
-    ymin = ymax = (int16_t)(points[1] + y0);
+    /* The origin add wraps at 16 bits (the original's
+     * word arithmetic); compute it in unsigned so an extreme
+     * origin cannot overflow int before the cast. */
+    xmin = xmax = (int16_t)(uint16_t)((uint32_t)points[0] +
+                                      (uint32_t)x0);
+    ymin = ymax = (int16_t)(uint16_t)((uint32_t)points[1] +
+                                      (uint32_t)y0);
     for (i = 0; i < count; i++) {
-        int px = (int16_t)(points[i * 2] + x0);
-        int py = (int16_t)(points[i * 2 + 1] + y0);
+        int px = (int16_t)(uint16_t)((uint32_t)points[i * 2] +
+                                     (uint32_t)x0);
+        int py = (int16_t)(uint16_t)((uint32_t)points[i * 2 + 1] +
+                                     (uint32_t)y0);
         g_poly_mem[DK_POLY_BUF0 + 2 * i] = (int16_t)px;
         g_poly_mem[DK_POLY_BUF0 + 2 * i + 1] = (int16_t)py;
         if (px < xmin)
@@ -2213,6 +2236,16 @@ void dk_eng_FUN_2df2_000e(dk_engine_state_t *st, int x0, int y0,
         ey0 = g_poly_mem[cur_base + 2 * i + 1];
         ex1 = g_poly_mem[cur_base + 2 * i + 2];
         ey1 = g_poly_mem[cur_base + 2 * i + 3];
+        /* Edge writes into the idle buffer can spill
+         * into the point buffer being read (modelled aliasing,
+         * above) when rows reach past 200, replacing a later
+         * point's y with an x value far outside the guard
+         * band; indexing the edge table with it then wrote
+         * outside the modelled slice.  Skip such an edge: its
+         * rows lie outside every row the fill can show. */
+        if (ey0 < -DK_POLY_GUARD || ey0 >= DK_POLY_GUARD ||
+            ey1 < -DK_POLY_GUARD || ey1 >= DK_POLY_GUARD)
+            continue;
         int x_min, x_max, y_xmin, y_xmax, dy, dxr, dir, ax, err, k;
         if (ey1 == ey0)
             continue;

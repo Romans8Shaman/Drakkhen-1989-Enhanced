@@ -101,6 +101,10 @@ void qol_view_rect(const qol_graphics_settings_t *settings,
 
 static uint8_t scale_channel(int v, int percent)
 {
+    /* Clamp to the documented brightness range here as well as
+     * in sanitize: an unsanitised percent near INT_MAX overflowed
+     * the multiplication below. */
+    percent = clamp_int(percent, 50, 150);
     v = v * percent / 100;
     return (uint8_t)clamp_int(v, 0, 255);
 }
@@ -231,8 +235,9 @@ void qol_audio_process(int16_t *samples, int frames,
     ceiling = 32767 * clamp_int(settings->limiter_ceiling_percent,
                                 10, 100) / 100;
     for (i = 0; i < frames; i++) {
-        int l = samples[i * 2];
-        int r = samples[i * 2 + 1];
+        size_t idx = (size_t)i * 2u;
+        int l = samples[idx];
+        int r = samples[idx + 1];
         if (settings->mono) {
             int m = (l + r) / 2;
             l = m; r = m;
@@ -243,7 +248,7 @@ void qol_audio_process(int16_t *samples, int frames,
             l = limit_sample(l, ceiling);
             r = limit_sample(r, ceiling);
         }
-        samples[i * 2] = (int16_t)clamp_int(l, -32768, 32767);
-        samples[i * 2 + 1] = (int16_t)clamp_int(r, -32768, 32767);
+        samples[idx] = (int16_t)clamp_int(l, -32768, 32767);
+        samples[idx + 1] = (int16_t)clamp_int(r, -32768, 32767);
     }
 }

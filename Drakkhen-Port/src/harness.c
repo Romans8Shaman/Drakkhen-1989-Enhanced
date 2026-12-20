@@ -105,6 +105,26 @@ int main(int argc, char **argv) {
     char default_path[DRAK_PATH_MAX];
     const char *cc1_path = NULL;
 
+    if (argc > 2 ||
+        (argc == 2 && argv[1][0] == '-' && argv[1][1] == '-' &&
+         strcmp(argv[1], "--help") != 0) ||
+        (argc == 2 && strcmp(argv[1], "-h") != 0 &&
+         argv[1][0] == '-' && argv[1][1] != '\0' &&
+         argv[1][2] == '\0')) {
+        /* Extra or unknown arguments used to be silently
+         * ignored, so a mistyped invocation still reported
+         * PASS for a file the user did not name.  A path
+         * beginning with a dash must be spelled with a
+         * directory prefix (e.g. ./-file). */
+        fprintf(stderr, "Usage: %s [path/to/DRAKM.CC1]\n", argv[0]);
+        return 2;
+    }
+    if (argc == 2 &&
+        (strcmp(argv[1], "--help") == 0 ||
+         strcmp(argv[1], "-h") == 0)) {
+        printf("Usage: %s [path/to/DRAKM.CC1]\n", argv[0]);
+        return 0;
+    }
     if (argc > 1) {
         cc1_path = argv[1];
     } else {

@@ -3092,6 +3092,38 @@ static void test_stage61_bounds(void)
     reset_all();
 }
 
+static void test_extreme_display_list_polygon(void)
+{
+    dk_farptr_t dl;
+    int16_t shape[18];
+    int i;
+    /* Extreme origin plus a full-range 16-bit scale word:
+     * bx = x + xoff and (raw + off) * scale both overflowed
+     * int.  Both draws must simply return. */
+    reset_all();
+    dl = make_dl_blob(3, 30000, 30000);
+    dk_eng_FUN_2d99_02b8(&g_st, 0, INT_MAX, INT_MIN, dl);
+    dk_eng_FUN_2d99_01c0(&g_st, 0, INT_MAX, INT_MIN, dl, 65535);
+    dk_eng_FUN_2d99_01c0(&g_st, 0, 100, 50, dl, 65535);
+    CHECK(true, "display list: extreme origin/scale return");
+
+    /* Extreme polygon origin (the 16-bit wrap must not
+     * overflow int first) and a tall polygon under a clip
+     * rect reaching past row 200, where edge-table writes
+     * spill into the point buffer being read. */
+    reset_all();
+    for (i = 0; i < 9; i++) {
+        shape[i * 2] = (int16_t)(10 + i * 30);
+        shape[i * 2 + 1] = (int16_t)((i % 2) * 300);
+    }
+    dk_eng_FUN_2df2_000e(&g_st, INT_MAX, INT_MIN, shape, 9, 6);
+    dk_eng_FUN_2ca0_016a(0, 0x13F);
+    dk_eng_FUN_2ca0_017d(0, 400);
+    dk_eng_FUN_2df2_000e(&g_st, 0, 0, shape, 9, 6);
+    CHECK(true, "polygon: extreme origin/tall clip return");
+    reset_all();
+}
+
 int main(int argc, char **argv)
 {
     dk_test_touch_unasserted_recorders();
@@ -3118,6 +3150,7 @@ int main(int argc, char **argv)
     test_stage51_bounds();
     test_stage60_blob_generation();
     test_stage61_bounds();
+    test_extreme_display_list_polygon();
     printf("renderer: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

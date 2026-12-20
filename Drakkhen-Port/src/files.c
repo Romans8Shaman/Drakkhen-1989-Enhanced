@@ -762,6 +762,69 @@ static FILE *open_temp_beside(const char *target, char *tmp_out,
     return NULL;
 }
 
+int drak_path_replace_state_utf8(const char *path) {
+    char resolved[DRAK_RESOLVED_PATH_MAX];
+    const char *target = path;
+    if (!path || !path[0])
+        return 2;
+    if (resolve_path(path, resolved, sizeof(resolved)) ==
+        RESOLVE_FOUND)
+        target = resolved;
+#ifdef _WIN32
+    {
+        wchar_t *wp = wide_path(target);
+        DWORD attrs = wp ? GetFileAttributesW(wp)
+                         : INVALID_FILE_ATTRIBUTES;
+        int state = 0;
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            DWORD err = GetLastError();
+            free(wp);
+            return (err == ERROR_FILE_NOT_FOUND ||
+                    err == ERROR_PATH_NOT_FOUND)
+                       ? 0
+                       : 2;
+        }
+        if (attrs & FILE_ATTRIBUTE_DIRECTORY)
+            state = 2;
+        else if (attrs & FILE_ATTRIBUTE_READONLY)
+            state = 2;
+        else if (attrs & FILE_ATTRIBUTE_REPARSE_POINT)
+            state = 1;
+        else {
+            HANDLE h = CreateFileW(wp, FILE_READ_ATTRIBUTES,
+                                   FILE_SHARE_READ |
+                                       FILE_SHARE_WRITE |
+                                       FILE_SHARE_DELETE,
+                                   NULL, OPEN_EXISTING, 0, NULL);
+            if (h != INVALID_HANDLE_VALUE) {
+                BY_HANDLE_FILE_INFORMATION info;
+                if (GetFileInformationByHandle(h, &info) &&
+                    info.nNumberOfLinks > 1)
+                    state = 1;
+                CloseHandle(h);
+            }
+        }
+        free(wp);
+        return state;
+    }
+#else
+    {
+        struct stat st;
+        if (lstat(target, &st) != 0)
+            return (errno == ENOENT || errno == ENOTDIR) ? 0 : 2;
+        if (S_ISLNK(st.st_mode))
+            return 1;
+        if (!S_ISREG(st.st_mode))
+            return 2;
+        if ((st.st_mode & 0222) == 0)
+            return 2;
+        if (st.st_nlink > 1)
+            return 1;
+        return 0;
+    }
+#endif
+}
+
 bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
     char resolved[DRAK_RESOLVED_PATH_MAX];
     char tmp_path[DRAK_RESOLVED_PATH_MAX + 64];

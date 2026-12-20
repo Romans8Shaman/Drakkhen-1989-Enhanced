@@ -449,6 +449,19 @@ void drak_read_file_fail_alloc_for_test(int skip, int count);
  * path is created.  Ambiguous mixed-case spellings fail. */
 bool drak_write_file(const char *path, const uint8_t *data, size_t len);
 
+/* Classify an existing write target for writers that stage
+ * several files and rename them into place themselves:
+ * 0 = absent, or a plain writable regular
+ * file an atomic replace may overwrite; 1 = a symlink or
+ * hard-linked file, which must be written through in place
+ * (drak_write_file does this) so the link is preserved
+ * instead of being replaced by a new regular file; 2 =
+ * blocked (a directory, a non-regular file, or a read-only
+ * file an atomic replace would silently overwrite where a
+ * truncating write would have failed).  The basename is
+ * resolved case-insensitively first, as in drak_write_file. */
+int drak_path_replace_state_utf8(const char *path);
+
 /* ---- timer ---- */
 
 /* Milliseconds since an arbitrary epoch (init time). Wraps after ~49 days. */

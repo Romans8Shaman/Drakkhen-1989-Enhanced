@@ -1,6 +1,7 @@
 /*  QoL wiring regression tests. */
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
 
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_log.h"
@@ -285,6 +286,13 @@ int main(void)
           "trimmed duplicate still dropped");
     dk_qol_log_clear(dk_qol_log_global());
 
+    /* Hostile pointer coordinates must not overflow. */
+    {
+        dk_char_record_t monsters[4];
+        memset(monsters, 0, sizeof(monsters));
+        check(qol_enemy_hover_pick(monsters, INT_MIN, INT_MIN) == -1,
+              "hover pick extreme pointer survives");
+    }
     printf("qol_wiring: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

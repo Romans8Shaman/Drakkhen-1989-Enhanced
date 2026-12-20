@@ -4613,9 +4613,12 @@ void dk_eng_conversation_handler(dk_engine_state_t *st)
         price = dk_scr_shop_price(st, shop_idx);
         /* The first strcpy's source is lost in the decompile; the
          * item name (via the shop entry's name index) is the
-         * reconstruction -- see NOTES.md. */
-        dk_eng_FUN_2f04_000c(
-            buf,
+         * reconstruction -- see NOTES.md.  Bounded to the
+         * buffer: a corrupt/overlong DGROUP item name ran the
+         * unbounded strcpy past buf (shipped names fit, so
+         * live text is unchanged). */
+        dk_scr_copy_bounded(
+            buf, sizeof(buf),
             dk_scr_farptr_str(
                 st, dk_scr_base_farptr(st, st->item_names_ptr, entry[4])));
         if (magic) {
@@ -4648,7 +4651,8 @@ void dk_eng_conversation_handler(dk_engine_state_t *st)
                 price = (uint16_t)(price + (uint16_t)qty * 0x32u);
             }
         } else {
-            dk_eng_FUN_2efc_000c(buf, dk_eng_FUN_1b20_0768(st, qty));
+            dk_scr_append_bounded(buf, sizeof(buf),
+                                  dk_eng_FUN_1b20_0768(st, qty));
             price = (uint16_t)((uint16_t)(qty + 1u) * (uint16_t)(qty + 1u) *
                                price);
         }
@@ -4663,10 +4667,10 @@ void dk_eng_conversation_handler(dk_engine_state_t *st)
         {
             const char *price_str =
                 dk_eng_FUN_1a4a_0730(st, price, 0);
-            dk_eng_FUN_2efc_000c(buf, price_str);
+            dk_scr_append_bounded(buf, sizeof(buf), price_str);
             /* QUIRK: the original appends the same formatted
              * string a second time. */
-            dk_eng_FUN_2efc_000c(buf, price_str);
+            dk_scr_append_bounded(buf, sizeof(buf), price_str);
         }
         /* The 001d call's y argument is lost in the decompile;
          * 0x96 (the price-line row) is the reconstruction. */
@@ -5118,8 +5122,11 @@ void dk_eng_FUN_2743_0fb6(dk_engine_state_t *st)
             y = 0x7C - (int)(int8_t)dk_scr_dgroup_u8(
                           st, (uint16_t)(0x340A + st->unk_6de0.offset * 2));
             dk_eng_FUN_11dc_0756(st, entry[0], x, y);
-            dk_eng_FUN_2f04_000c(
-                buf,
+            /* Bounded to the 30-byte buffer, as in the
+             * conversation handler: an overlong DGROUP item
+             * name overflowed it via the unbounded strcpy. */
+            dk_scr_copy_bounded(
+                buf, sizeof(buf),
                 dk_scr_farptr_str(
                     st, dk_scr_base_farptr(st, st->item_names_ptr, entry[4])));
         }
@@ -5141,18 +5148,20 @@ void dk_eng_FUN_2743_0fb6(dk_engine_state_t *st)
             dk_eng_FUN_11dc_073f(st, 1);
         }
         if (st->unk_6df2 != 0) {
-            dk_eng_FUN_2efc_000c(
-                buf, dk_eng_FUN_1b20_0768(st, (int)st->unk_6e00));
+            dk_scr_append_bounded(
+                buf, sizeof(buf),
+                dk_eng_FUN_1b20_0768(st, (int)st->unk_6e00));
         }
         dk_text_draw(0x5F, 0x96, buf);
         buf[0] = '\0';
-        dk_eng_FUN_2efc_000c(
-            buf,
+        dk_scr_append_bounded(
+            buf, sizeof(buf),
             dk_eng_FUN_1a4a_0730(st, (int)st->unk_6de0.segment,
                                  (int)st->unk_6de0.segment >> 15));
         dk_text_draw(0x5F, 0xA0, buf);
-        dk_eng_FUN_2f04_000c(
-            buf, dk_eng_FUN_1a4a_0730(st, (int)st->unk_6dfc, 0));
+        dk_scr_copy_bounded(
+            buf, sizeof(buf),
+            dk_eng_FUN_1a4a_0730(st, (int)st->unk_6dfc, 0));
         if (st->unk_6de4 == 0) {
             if (st->boot_flag == 3) {
                 dk_text_draw(0xC0, 0xA0, buf);

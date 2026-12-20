@@ -357,7 +357,11 @@ void qol_pointer_apply(const qol_controls_t *controls,
                        qol_pointer_state_t *state,
                        int raw_x, int raw_y, int *out_x, int *out_y)
 {
-    int speed = controls ? controls->pointer_speed_percent : 100;
+    /* Clamp to the documented range: an unsanitised speed near
+     * INT_MAX overflowed the scaled-delta multiplication. */
+    int speed = controls
+                    ? clamp_int(controls->pointer_speed_percent, 50, 200)
+                    : 100;
     raw_x = clamp_int(raw_x, 0, DRAK_VIDEO_W - 1);
     raw_y = clamp_int(raw_y, 0, DRAK_VIDEO_H - 1);
     if (!state || speed == 100) {
@@ -423,12 +427,19 @@ bool qol_controls_map_gamepad(const qol_controls_t *controls,
     if (axes && controls->gamepad_axis_y >= 0 &&
         controls->gamepad_axis_y < axis_count)
         out->axis_y = axes[controls->gamepad_axis_y];
-    if (out->axis_x > -controls->gamepad_deadzone &&
-        out->axis_x < controls->gamepad_deadzone)
-        out->axis_x = 0;
-    if (out->axis_y > -controls->gamepad_deadzone &&
-        out->axis_y < controls->gamepad_deadzone)
-        out->axis_y = 0;
+    {
+        /* Clamp first: negating an unsanitised INT_MIN deadzone
+         * was signed overflow. */
+        int deadzone = controls->gamepad_deadzone;
+        if (deadzone < 0)
+            deadzone = 0;
+        if (deadzone > 32767)
+            deadzone = 32767;
+        if (out->axis_x > -deadzone && out->axis_x < deadzone)
+            out->axis_x = 0;
+        if (out->axis_y > -deadzone && out->axis_y < deadzone)
+            out->axis_y = 0;
+    }
     if (buttons && controls->gamepad_button1 >= 0 &&
         controls->gamepad_button1 < button_count &&
         buttons[controls->gamepad_button1])

@@ -110,12 +110,16 @@ const char *qol_manual_page_body(int page)
 
 int qol_breakage_limit(int limit, int percent)
 {
-    long v;
+    long long v;
     if (limit <= 0) return limit;
     if (percent < 0) percent = 0;
     if (percent > 400) percent = 400;
-    v = (long)limit * percent / 100;
+    /* long long with an int-range clamp: the old long product
+     * overflowed on Windows (32-bit long) and the cast back to
+     * int wrapped to a negative limit for large inputs. */
+    v = (long long)limit * percent / 100;
     if (percent > 0 && v < 1) v = 1;
+    if (v > 2147483647LL) v = 2147483647LL;
     return (int)v;
 }
 bool qol_item_durability_warning_ex(const dk_item_t *item,
@@ -278,8 +282,12 @@ qol_friendly_guard_t *qol_friendly_guard_global(void)
 }
 int qol_friendly_key(int attacker_index, int target_key)
 {
+    /* Clamp both fields so the packing cannot overflow; real
+     * attacker indices and target keys are far below these. */
     if (attacker_index < 0) attacker_index = 0;
+    if (attacker_index > 1000000) attacker_index = 1000000;
     if (target_key < 0) target_key = 0;
+    if (target_key > 999) target_key = 999;
     return attacker_index * 1000 + target_key;
 }
 int qol_friendly_identity_key(int attacker_index, int slot,
@@ -306,13 +314,41 @@ qol_wait_result_t qol_wait_advance(int clock_a, int clock_tick,
                                    const int limits[9], int ticks)
 {
     qol_wait_result_t r;
+    long long remaining = ticks;
+    long long cycle = 0;
+    int i;
     r.clock_a = clock_a; r.clock_tick = clock_tick; r.hours_crossed = 0;
     if (r.clock_a < 0 || r.clock_a > 8) r.clock_a = 0;
     if (r.clock_tick < 0) r.clock_tick = 0;
     if (!limits || ticks <= 0) return r;
-    while (ticks-- > 0) {
+    /* One full clock cycle is sum(limit + 1) ticks and crosses
+     * nine hours, returning to the same phase and tick.  Skip
+     * whole cycles arithmetically: a hostile tick count near
+     * INT_MAX used to loop for billions of iterations.  The
+     * skip is only valid once the tick is inside its phase
+     * limit, so first step tick by tick until it is (at most
+     * a few steps: an over-limit tick crosses on the next
+     * step and resets to zero). */
+    for (i = 0; i < 9; i++)
+        cycle += (long long)(limits[i] < 0 ? 0 : limits[i]) + 1;
+    while (remaining > 0) {
+        int limit = limits[r.clock_a] < 0 ? 0 : limits[r.clock_a];
+        if (r.clock_tick <= limit &&
+            remaining <= (long long)limit - r.clock_tick) {
+            /* No hour boundary inside the remaining ticks. */
+            r.clock_tick += (int)remaining;
+            remaining = 0;
+            break;
+        }
+        if (r.clock_tick <= limit && remaining >= cycle) {
+            long long cycles = remaining / cycle;
+            remaining -= cycles * cycle;
+            r.hours_crossed += (int)(cycles * 9);
+            continue;
+        }
+        remaining--;
         r.clock_tick++;
-        if (r.clock_tick > limits[r.clock_a]) {
+        if (r.clock_tick > limit) {
             r.clock_tick = 0;
             r.clock_a = r.clock_a >= 8 ? 0 : r.clock_a + 1;
             r.hours_crossed++;
