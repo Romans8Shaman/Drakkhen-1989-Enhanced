@@ -2075,6 +2075,25 @@ static void test_0fb6(dk_engine_state_t *st)
     check(fb_text_matches(dg_base_str(st, st->shop_table_ptr, 6),
                           0x5F, 0xAC),
           "0fb6: can't-afford line (entry 6) at (0x5F, 0xAC)");
+
+    /* An overlong DGROUP item name must truncate into the
+     * 30-byte display buffer, not overflow it (the unbounded
+     * strcpy wrote past the stack buffer). */
+    reset_state(st);
+    install_shop_pointers(st);
+    dk_eng_FUN_2743_02cf(st);
+    st->message_table.entry[0] = (dk_farptr_t){ 0x1000, DK_DGROUP_SEG };
+    memset((uint8_t *)st + 0x1000, 'A', 100);
+    ((uint8_t *)st)[0x1000 + 100] = 0;
+    st->unk_6de4 = 1;
+    st->unk_6de0.offset = 3;
+    st->unk_6df2 = 1;
+    st->unk_6e00 = 2;
+    dg_set_u16(st, 0x6DDE, 0);
+    reset_clip_full();
+    clear_fb();
+    dk_eng_FUN_2743_0fb6(st);
+    check(true, "0fb6: overlong item name truncates and returns");
 }
 
 /* ------------------------------------------------------------------ */

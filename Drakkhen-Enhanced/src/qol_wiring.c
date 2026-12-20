@@ -131,6 +131,12 @@ int qol_enemy_hover_pick(const dk_char_record_t monsters[4],
      * before comparing against sprite_x/y, and sprite drawing
      * adds 0x40 back.  Comparing the raw pointer against
      * sprite_x/y put the hover box 64px left of the monster. */
+    /* Screen coordinates: clamp before subtracting so a
+     * hostile INT_MIN pointer cannot overflow. */
+    if (ptr_x < -10000) ptr_x = -10000;
+    if (ptr_x > 10000) ptr_x = 10000;
+    if (ptr_y < -10000) ptr_y = -10000;
+    if (ptr_y > 10000) ptr_y = 10000;
     ptr_x -= 0x40;
     ptr_y -= 3;
     for (i = 0; i < 4; i++) {

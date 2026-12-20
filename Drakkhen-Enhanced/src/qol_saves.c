@@ -102,6 +102,24 @@ static bool join_path(char *buf, size_t buf_len, const char *dir,
     return n >= 0 && (size_t)n < buf_len;
 }
 
+/* Join a slot member name, resolving an existing entry under
+ * a different case spelling (a lowercase stock save in the
+ * base directory is slot 1, exactly as the engine loaders
+ * resolve it; the exact-name join used to report that slot
+ * empty and a save created a second trio beside it). */
+static bool member_path(char *buf, size_t buf_len, const char *dir,
+                        const char *name)
+{
+    char resolved[DK_QOL_PATH_MAX];
+    if (!join_path(buf, buf_len, dir, name))
+        return false;
+    if (drak_resolve_path_case_insensitive(buf, resolved,
+                                           sizeof(resolved)) &&
+        strlen(resolved) < buf_len)
+        memcpy(buf, resolved, strlen(resolved) + 1);
+    return true;
+}
+
 dk_qol_save_result_t dk_qol_saves_slot_dir(const char *base_dir,
                                            dk_qol_slot_t slot,
                                            char *buf, size_t buf_len)
@@ -139,7 +157,7 @@ dk_qol_save_result_t dk_qol_saves_slot_fog_path(
         return r;
     if (!buf || buf_len == 0)
         return DK_QOL_SAVE_ERR_INVALID;
-    if (!join_path(buf, buf_len, dir, "PERSO.SAV.qol-map.bin"))
+    if (!member_path(buf, buf_len, dir, "PERSO.SAV.qol-map.bin"))
         return DK_QOL_SAVE_ERR_PATH_TOO_LONG;
     return DK_QOL_SAVE_OK;
 }
@@ -306,10 +324,13 @@ static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
             long long v;
             errno = 0;
             v = strtoll(line + 10, &end, 10);
+            /* Require a leading digit: a sign is not a
+             * timestamp this writer produces. */
             /* An overflowing literal saturates in
              * strtoll; reject it instead of recording LLONG_MAX
              * as a real timestamp. */
-            if (errno != ERANGE && v > 0 && end &&
+            if (errno != ERANGE && line[10] >= '0' &&
+                line[10] <= '9' && v > 0 && end &&
                 (*end == '\n' || *end == '\r' || *end == '\0')) {
                 meta->timestamp = (time_t)v;
                 meta->has_meta_file = true;
@@ -319,7 +340,11 @@ static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
             unsigned long long v;
             errno = 0;
             v = strtoull(line + 9, &end, 10);
-            if (errno != ERANGE && end && end != line + 9 &&
+            /* Require a leading digit: strtoull("-1") wraps to
+             * UINT64_MAX, which recorded a corrupt sequence as
+             * the newest possible and poisoned rotation. */
+            if (errno != ERANGE && line[9] >= '0' &&
+                line[9] <= '9' && end && end != line + 9 &&
                 (*end == '\n' || *end == '\r' || *end == '\0')) {
                 meta->sequence = (uint64_t)v;
                 meta->has_meta_file = true;
@@ -352,7 +377,7 @@ dk_qol_save_result_t dk_qol_saves_meta(const char *base_dir,
     r = dk_qol_saves_slot_dir(base_dir, slot, dir, sizeof(dir));
     if (r != DK_QOL_SAVE_OK)
         return r;
-    if (!join_path(path, sizeof(path), dir, k_perso))
+    if (!member_path(path, sizeof(path), dir, k_perso))
         return DK_QOL_SAVE_ERR_PATH_TOO_LONG;
     r = read_exact(path, perso, DK_PERSO_SIZE);
     if (r == DK_QOL_SAVE_ERR_NOT_FOUND)
@@ -364,12 +389,12 @@ dk_qol_save_result_t dk_qol_saves_meta(const char *base_dir,
     parse_perso_meta(perso, meta_out);
     if (drak_stat_utf8(path, NULL, NULL, &mtime))
         meta_out->timestamp = (time_t)mtime; /* legacy fallback */
-    if (join_path(path, sizeof(path), dir, k_objet) &&
+    if (member_path(path, sizeof(path), dir, k_objet) &&
         file_exact_size(path, DK_OBJET_SIZE) &&
-        join_path(path, sizeof(path), dir, k_activ) &&
+        member_path(path, sizeof(path), dir, k_activ) &&
         file_exact_size(path, DK_ACTIV_SIZE))
         meta_out->trio_complete = true;
-    if (join_path(path, sizeof(path), dir, k_meta))
+    if (member_path(path, sizeof(path), dir, k_meta))
         read_meta_file(path, meta_out);
     return DK_QOL_SAVE_OK;
 }
@@ -413,10 +438,11 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
     struct trio_member members[4];
     char tmp_paths[4][DK_QOL_PATH_MAX];
     char final_paths[4][DK_QOL_PATH_MAX];
+    int replace_state[4];
     dk_qol_save_result_t r;
     int i, n;
 
-    if (!data)
+    if (!data || when < 0)
         return DK_QOL_SAVE_ERR_INVALID;
     r = dk_qol_saves_slot_dir(base_dir, slot, dir, sizeof(dir));
     if (r != DK_QOL_SAVE_OK)
@@ -487,9 +513,20 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
 
     for (i = 0; i < 4; i++) {
         tmp_paths[i][0] = '\0';
-        if (!join_path(final_paths[i], DK_QOL_PATH_MAX, dir,
-                       members[i].name))
+        if (!member_path(final_paths[i], DK_QOL_PATH_MAX, dir,
+                         members[i].name))
             return DK_QOL_SAVE_ERR_PATH_TOO_LONG;
+        /* A blocked member (directory, non-regular or
+         * read-only file) fails the whole write before any
+         * member is touched: renaming over a read-only save
+         * used to succeed silently, and a blocked PERSO was
+         * only discovered after OBJET/ACTIV/META had already
+         * been replaced.  A linked member is written through
+         * in phase 2 instead of being replaced. */
+        replace_state[i] =
+            drak_path_replace_state_utf8(final_paths[i]);
+        if (replace_state[i] == 2)
+            return DK_QOL_SAVE_ERR_IO;
     }
     /* Phase 1: every tmp fully written and closed.  A failure
      * here leaves the previous slot completely untouched, and
@@ -497,12 +534,15 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
      * it used to delete all four fixed ".tmp" names, including
      * pre-existing user files it had not written yet). */
     for (i = 0; i < 4; i++) {
+        if (replace_state[i] == 1)
+            continue; /* linked: written through in phase 2 */
         if (!write_all_tmp(final_paths[i], tmp_paths[i],
                            DK_QOL_PATH_MAX, members[i].data,
                            members[i].size)) {
             int j;
             for (j = 0; j < i; j++)
-                (void)drak_remove_utf8(tmp_paths[j]);
+                if (tmp_paths[j][0])
+                    (void)drak_remove_utf8(tmp_paths[j]);
             return DK_QOL_SAVE_ERR_IO;
         }
     }
@@ -510,10 +550,17 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
      * can leave OBJET/ACTIV newer than PERSO, but never a
      * half-written file, and PERSO still names the old save. */
     for (i = 0; i < 4; i++) {
-        if (!rename_replace(tmp_paths[i], final_paths[i])) {
+        bool placed = replace_state[i] == 1
+                          ? drak_write_file(final_paths[i],
+                                            members[i].data,
+                                            members[i].size)
+                          : rename_replace(tmp_paths[i],
+                                           final_paths[i]);
+        if (!placed) {
             int j;
             for (j = i; j < 4; j++)
-                (void)drak_remove_utf8(tmp_paths[j]);
+                if (tmp_paths[j][0])
+                    (void)drak_remove_utf8(tmp_paths[j]);
             return DK_QOL_SAVE_ERR_IO;
         }
     }
@@ -550,7 +597,7 @@ dk_qol_save_result_t dk_qol_saves_read(const char *base_dir,
     members[2].data = data_out->activ;
     members[2].size = DK_ACTIV_SIZE;
     for (i = 0; i < 3; i++) {
-        if (!join_path(path, sizeof(path), dir, members[i].name))
+        if (!member_path(path, sizeof(path), dir, members[i].name))
             return DK_QOL_SAVE_ERR_PATH_TOO_LONG;
         r = read_exact(path, members[i].data, members[i].size);
         if (r != DK_QOL_SAVE_OK)

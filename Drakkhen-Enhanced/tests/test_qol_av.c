@@ -1,6 +1,7 @@
 /* QoL items 12-13 regression tests. */
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
 
 #include "drakkhen/qol_av.h"
 
@@ -147,6 +148,13 @@ int main(void)
     s.music_volume_percent = 999;
     qol_sound_sanitize(&s);
     check(s.music_volume_percent == 100, "sound sanitize clamps");
+
+    /* Unsanitised extreme brightness must clamp, not overflow. */
+    qol_graphics_defaults(&g);
+    g.brightness_percent = INT_MAX;
+    out = qol_transform_colour(&g, in);
+    check(out.r == 150 && out.g == 75 && out.b == 255,
+          "extreme brightness clamped to 150 percent");
 
     printf("qol_av: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

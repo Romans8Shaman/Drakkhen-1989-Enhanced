@@ -473,6 +473,11 @@ int dk_creator_write_side_saves(const char *game_dir, const char *out_dir)
                                       sizeof(out_path[i]), out_dir,
                                       outputs[i]))
                 goto done;
+            /* A blocked output (directory, non-regular or
+             * read-only file) must fail before either side
+             * save is written, not after the first one. */
+            if (drak_path_replace_state_utf8(out_path[i]) == 2)
+                goto done;
         }
         for (i = 0; i < 2; i++) {
             if (!drak_write_file(out_path[i], data[i], sizes[i]))

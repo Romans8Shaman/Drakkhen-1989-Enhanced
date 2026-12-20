@@ -3,7 +3,7 @@
 # Produces 64-bit Windows binaries from a Linux (or macOS) host.
 # Tested 2026-11-28 with Ubuntu 24.04's gcc-mingw-w64-x86-64-posix
 # (GCC 13.2) extracted without root into a local prefix, plus the
-# official SDL2-devel-2.30.0-mingw.tar.gz. See the top-level README.md
+# official SDL2-devel-2.30.0-mingw.tar.gz. See docs/WINDOWS_BUILD.md
 # for the full steps.
 #
 # Usage (from the repo root):
@@ -27,7 +27,7 @@ set(CMAKE_SYSTEM_PROCESSOR x86_64)
 
 set(MINGW_TRIPLE x86_64-w64-mingw32 CACHE STRING
   "MinGW-w64 target triple")
-set(MINGW_PREFIX "" CACHE PATH
+set(MINGW_PREFIX "" CACHE STRING
   "Prefix holding bin/<triple>-gcc (e.g. /usr, or a local .deb extraction)")
 
 if(MINGW_PREFIX)

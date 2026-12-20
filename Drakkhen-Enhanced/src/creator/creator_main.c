@@ -384,6 +384,16 @@ int dk_creator_save_flow(dk_creator_state_t *st)
      * write-protected" box, 1da9 disk check) is skipped: the port
      * is a hard-disk install and every choice maps to out_dir. */
     (void)choice;
+    /* Preflight PERSO.SAV before the side saves, as in the
+     * scripted path: a blocked target must not leave fresh
+     * side saves behind a failed save flow. */
+    {
+        char perso_path[DRAK_PATH_MAX];
+        if (!dk_creator_join_path(perso_path, sizeof(perso_path),
+                                  st->out_dir, "PERSO.SAV") ||
+            drak_path_replace_state_utf8(perso_path) == 2)
+            goto done;
+    }
     /* Write objet.sav / activ.sav (1549:0000).  The templates
      * were already verified above; this re-reads them from the
      * game dir (small files, harmless). */
@@ -556,6 +566,15 @@ int dk_creator_run_scripted(const char *game_dir, const char *out_dir,
     if (dk_creator_build_party(script, st.party) != 0)
         return -1;
 
+    /* Preflight the PERSO.SAV target before writing anything:
+     * a blocked target (for example a directory of that name)
+     * used to be discovered only after the side saves had
+     * already overwritten the previous OBJET/ACTIV.SAV. */
+    if (!dk_creator_join_path(save_path, sizeof(save_path),
+                              st.out_dir, "PERSO.SAV") ||
+        drak_path_replace_state_utf8(save_path) == 2)
+        return -1;
+
     /* Side saves first, then PERSO.SAV -- the original 1283:0154
      * order.  The scripted path previously wrote
      * PERSO.SAV first, so a missing/truncated.1sr template left
@@ -563,10 +582,6 @@ int dk_creator_run_scripted(const char *game_dir, const char *out_dir,
     if (dk_creator_write_side_saves(st.game_dir, st.out_dir) != 0)
         return -1;
 
-    /* Write PERSO.SAV directly (no retry loop headless). */
-    if (!dk_creator_join_path(save_path, sizeof(save_path),
-                              st.out_dir, "PERSO.SAV"))
-        return -1;
     if (dk_creator_write_save(st.party, save_path) != 0)
         return -1;
     return 0;

@@ -1,6 +1,6 @@
 # Drakkhen port -- CMake build.
 #
-# Windows 11 (first target), Linux, macOS. See the top-level README.md
+# Windows 11 (first target), Linux, macOS. See docs/PORT_README.md
 # for the step-by-step build instructions per platform.
 #
 # Options:
@@ -117,10 +117,22 @@ endif()
 # next to this repo checkout; override both for any other layout
 # (tests write saves, so point DRAKKHEN_GAME_DIR at a writable
 # copy, never at the read-only originals):
+# CACHE STRING, not PATH: a PATH cache entry splits a value
+# containing a semicolon (legal in POSIX and Windows directory
+# names) into a list and absolutises each piece, silently
+# turning one directory into a different, wrong path.  A
+# relative value is made absolute against the source tree
+# here instead, preserving semicolons.
 set(DRAKKHEN_GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Drakkhen/game"
-    CACHE PATH "Directory holding the original Drakkhen game files")
+    CACHE STRING "Directory holding the original Drakkhen game files")
 set(DRAKKHEN_UNPACKED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../unpacked"
-    CACHE PATH "Directory holding Stage 1 unpacked reference files")
+    CACHE STRING "Directory holding unpacked reference files")
+foreach(_dk_dir_var DRAKKHEN_GAME_DIR DRAKKHEN_UNPACKED_DIR)
+  if(NOT IS_ABSOLUTE "${${_dk_dir_var}}")
+    get_filename_component(${_dk_dir_var} "${${_dk_dir_var}}"
+      ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
+endforeach()
 
 # Reference save fixture: stored base64-encoded in the repo
 # (tests/data/PERSO.SAV.b64) so no binary save is committed
@@ -139,7 +151,7 @@ if(DRAKKHEN_BUILD_TESTS)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests/data")
     execute_process(
       COMMAND "${Python3_EXECUTABLE}" -c
-        "import base64,sys; d=base64.b64decode(open(sys.argv[1],'rb').read()); assert len(d)==1994, len(d); open(sys.argv[2],'wb').write(d)"
+        "import base64,sys; raw=b''.join(open(sys.argv[1],'rb').read().split()); d=base64.b64decode(raw,validate=True); assert len(d)==1994, len(d); open(sys.argv[2],'wb').write(d)"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/PERSO.SAV.b64"
         "${DRAKKHEN_REFERENCE_SAVE}"
       RESULT_VARIABLE _dk_b64_result)
@@ -213,6 +225,16 @@ else()
   # (Windows build, 2026-11-28.)
   set(SDL2_NO_MWINDOWS ON)
   find_package(SDL2 CONFIG QUIET)
+  if(SDL2_FOUND AND NOT TARGET SDL2::SDL2 AND NOT SDL2_LIBRARIES)
+    # A config package that exports neither the target nor
+    # library variables cannot be linked or included; treating
+    # it as found configured successfully and then failed the
+    # build with a missing SDL.h.  Fall through to the other
+    # discovery steps (and the clean not-found error).
+    message(STATUS
+      "SDL2 config package exports no target/libraries; ignoring")
+    set(SDL2_FOUND FALSE)
+  endif()
   if(SDL2_FOUND)
     message(STATUS "Platform: SDL2 via CMake config package (vcpkg)")
   else()
@@ -250,7 +272,7 @@ else()
 
   if(NOT SDL2_FOUND)
     message(FATAL_ERROR
-      "SDL2 not found. Either install it (see the top-level README.md -- "
+      "SDL2 not found. Either install it (see docs/PORT_README.md -- "
       "vcpkg on Windows, libsdl2-dev on Linux, SDL2 via Homebrew "
       "on macOS), or configure with -DDRAKKHEN_USE_STUB=ON for a "
       "headless build with no dependencies.")
@@ -408,7 +430,7 @@ endforeach()
 # Main-stubs archive: one definition per name no single subsystem
 # owns under the caller's name (main-module functions, DOS/platform
 # calls, unowned loaders, forwarding adapters -- see
-# the main_stubs sources for the four entry classes).
+# src/engine/main_stubs/README.md for the four entry classes).
 # One file per entry, so the archive pulls only what a link needs:
 # a test-local recording stub shadows its entry without colliding
 # with the rest.  This archive IS linked into the production
@@ -479,3 +501,5 @@ target_include_directories(drakkhen_engine_main_stubs PRIVATE
 )
 target_link_libraries(drakkhen_engine_main_stubs PUBLIC drakkhen_core)
 
+# Mechanics smart script (mathematical model + solver +
+# differential probe against the real engine functions).

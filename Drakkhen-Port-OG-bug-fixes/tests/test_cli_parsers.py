@@ -81,6 +81,20 @@ def main():
         assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
         assert r.stdout.count("Choice:") == 2, r.stdout
         assert "Choose 1-5." in r.stdout, r.stdout
+        # A blocked PERSO.SAV target fails before the side
+        # saves are touched (no partial trio behind a failure).
+        with open(os.path.join(game, "objet.1sr"), "wb") as fh:
+            fh.write(b"\x11" * 210)
+        with open(os.path.join(game, "activ.1sr"), "wb") as fh:
+            fh.write(b"\x22" * 360)
+        os.mkdir(os.path.join(out, "PERSO.SAV"))
+        for name in ("OBJET.SAV", "ACTIV.SAV"):
+            with open(os.path.join(out, name), "wb") as fh:
+                fh.write(b"OLD")
+        assert run_creator(creator, game, out, GOOD) == 3
+        for name in ("OBJET.SAV", "ACTIV.SAV"):
+            with open(os.path.join(out, name), "rb") as fh:
+                assert fh.read() == b"OLD", name
     print("cli_parsers PASS")
     return 0
 

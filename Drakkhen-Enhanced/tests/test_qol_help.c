@@ -3,6 +3,7 @@
 #include "drakkhen/qol_settings.h"
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
 static int fails, checks;
 #define CHECK(c) do{checks++; if(!(c)){fails++; printf("FAIL %d %s\n",__LINE__,#c);}}while(0)
 int main(void)
@@ -81,6 +82,17 @@ int main(void)
         CHECK(qol_friendly_guard_check_apply(&g,k,true,true));
         CHECK(!qol_friendly_guard_check_apply(&g,k,true,true));
     }
+    /* Extreme arguments: no overflow, no billion-step loop. */
+    CHECK(qol_breakage_limit(INT_MAX,400)==INT_MAX);
+    CHECK(qol_friendly_key(INT_MAX,INT_MAX)==1000000999);
+    { int lim[9]={60,70,80,40,40,40,40,40,40};
+      qol_wait_result_t big=qol_wait_advance(0,0,lim,INT_MAX);
+      qol_wait_result_t cyc=qol_wait_advance(0,0,lim,459);
+      CHECK(cyc.clock_a==0 && cyc.clock_tick==0 && cyc.hours_crossed==9);
+      CHECK(big.hours_crossed>4000000 && big.clock_a>=0 && big.clock_a<=8);
+      int huge[9]={INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX};
+      qol_wait_result_t hw=qol_wait_advance(0,0,huge,INT_MAX);
+      CHECK(hw.clock_tick==INT_MAX && hw.hours_crossed==0); }
     printf("qol_help %d checks %d fails\n",checks,fails);
     return fails?1:0;
 }

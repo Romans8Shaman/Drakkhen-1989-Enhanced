@@ -23,9 +23,39 @@ void dk_qol_log_clear(dk_qol_log_t *log)
     dk_qol_log_init(log);
 }
 
+/* A hand-built or corrupt log struct must not index outside
+ * the ring: normalise head/count into range before use. */
+static void log_normalise(dk_qol_log_t *log)
+{
+    log->head %= DK_QOL_LOG_LINES;
+    if (log->head < 0)
+        log->head += DK_QOL_LOG_LINES;
+    if (log->count < 0)
+        log->count = 0;
+    if (log->count > DK_QOL_LOG_LINES)
+        log->count = DK_QOL_LOG_LINES;
+}
+
+static int log_head(const dk_qol_log_t *log)
+{
+    int head = log->head % DK_QOL_LOG_LINES;
+    return head < 0 ? head + DK_QOL_LOG_LINES : head;
+}
+
+static int log_count_clamped(const dk_qol_log_t *log)
+{
+    if (log->count < 0)
+        return 0;
+    if (log->count > DK_QOL_LOG_LINES)
+        return DK_QOL_LOG_LINES;
+    return log->count;
+}
+
 static void store_line(dk_qol_log_t *log, const char *text, size_t len)
 {
     int idx;
+
+    log_normalise(log);
 
     if (len > DK_QOL_LOG_WIDTH)
         len = DK_QOL_LOG_WIDTH;
@@ -180,7 +210,7 @@ int dk_qol_log_pushf(dk_qol_log_t *log, const char *fmt, ...)
 
 int dk_qol_log_count(const dk_qol_log_t *log)
 {
-    return log ? log->count : 0;
+    return log ? log_count_clamped(log) : 0;
 }
 
 uint32_t dk_qol_log_total(const dk_qol_log_t *log)
@@ -190,16 +220,18 @@ uint32_t dk_qol_log_total(const dk_qol_log_t *log)
 
 const char *dk_qol_log_get(const dk_qol_log_t *log, int index)
 {
-    if (log == NULL || index < 0 || index >= log->count)
+    if (log == NULL || index < 0 ||
+        index >= log_count_clamped(log))
         return NULL;
-    return log->lines[(log->head + index) % DK_QOL_LOG_LINES];
+    return log->lines[(log_head(log) + index) % DK_QOL_LOG_LINES];
 }
 
 const char *dk_qol_log_get_recent(const dk_qol_log_t *log, int back)
 {
-    if (log == NULL || back < 0 || back >= log->count)
+    if (log == NULL || back < 0 ||
+        back >= log_count_clamped(log))
         return NULL;
-    return dk_qol_log_get(log, log->count - 1 - back);
+    return dk_qol_log_get(log, log_count_clamped(log) - 1 - back);
 }
 
 dk_qol_log_t *dk_qol_log_global(void)

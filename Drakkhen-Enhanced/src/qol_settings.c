@@ -4,6 +4,7 @@
 #include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -278,6 +279,7 @@ static void strip_inline_comment(char *value)
 bool qol_settings_load(const char *path, qol_settings_t *out)
 {
     char line[512];
+    char resolved[DRAK_PATH_MAX];
     FILE *f;
     if (!out)
         return false;
@@ -285,6 +287,11 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
     path = resolve_path(path);
     if (!path[0])
         return false; /* disabled */
+    /* An existing file under a different case spelling is the
+     * settings file, as with the save trio. */
+    if (drak_resolve_path_case_insensitive(path, resolved,
+                                           sizeof(resolved)))
+        path = resolved;
     f = drak_fopen_utf8(path, "r");
     if (!f)
         return false;
@@ -310,6 +317,13 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
         strip_inline_comment(eq + 1);
         (void)apply_pair(out, trim(text), trim(eq + 1));
     }
+    if (ferror(f)) {
+        /* A directory opens successfully on POSIX and then
+         * fails every read: that is not a settings file read. */
+        fclose(f);
+        qol_settings_defaults(out);
+        return false;
+    }
     fclose(f);
     qol_settings_sanitize(out);
     return true;
@@ -318,8 +332,12 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
 /* Collect unknown key=value lines from the existing
  * file so a save does not delete future/hand-added settings.
  * Known keys are rewritten from the struct; comments and blank
- * lines are not preserved.  Bounded: 64 lines, 511 chars each. */
-#define QOL_PRESERVED_MAX 64
+ * lines are not preserved.  Bounded: 1024 lines, 511 chars
+ * each; exceeding the bound (or an over-long unknown line, or
+ * an existing file that cannot be read) returns -1 so the
+ * save fails and leaves the file untouched instead of
+ * silently deleting the settings it could not preserve. */
+#define QOL_PRESERVED_MAX 1024
 static int collect_unknown_lines(const char *path,
                                  char lines[][512])
 {
@@ -327,17 +345,37 @@ static int collect_unknown_lines(const char *path,
     FILE *f = drak_fopen_utf8(path, "r");
     int n = 0;
     if (!f)
-        return 0;
-    while (n < QOL_PRESERVED_MAX && fgets(line, sizeof(line), f)) {
+        return drak_stat_utf8(path, NULL, NULL, NULL) ? -1 : 0;
+    while (fgets(line, sizeof(line), f)) {
         char copy[512];
         char *text, *eq;
         qol_settings_t probe;
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
+            char *text2, *eq2;
+            qol_settings_t probe2;
+            bool known = false;
+            /* Decide from the first chunk whether this
+             * over-long line is a known key (rewritten from
+             * the struct, safe to skip) or an unknown one
+             * (cannot be preserved whole: fail the save). */
+            memcpy(copy, line, sizeof(copy));
+            text2 = trim(skip_bom(trim(copy)));
+            if (!text2[0] || text2[0] == '#' || text2[0] == ';')
+                known = true;
+            else if ((eq2 = strchr(text2, '=')) != NULL) {
+                *eq2 = '\0';
+                qol_settings_defaults(&probe2);
+                known = apply_pair(&probe2, trim(text2), "");
+            }
             do {
                 ch = fgetc(f);
             } while (ch != EOF && ch != '\n');
-            continue; /* over-long: skip whole */
+            if (!known) {
+                fclose(f);
+                return -1;
+            }
+            continue; /* over-long known/comment: skip whole */
         }
         memcpy(copy, line, sizeof(copy));
         text = trim(skip_bom(trim(copy)));
@@ -351,6 +389,10 @@ static int collect_unknown_lines(const char *path,
         qol_settings_defaults(&probe);
         if (apply_pair(&probe, trim(text), trim(eq + 1)))
             continue; /* known key: rewritten from struct */
+        if (n >= QOL_PRESERVED_MAX) {
+            fclose(f);
+            return -1;
+        }
         /* Preserve the original line verbatim (minus newline). */
         {
             size_t len = strlen(line);
@@ -363,57 +405,86 @@ static int collect_unknown_lines(const char *path,
                 n++;
         }
     }
+    if (ferror(f)) {
+        fclose(f);
+        return -1;
+    }
     fclose(f);
     return n;
+}
+
+/* Growable text buffer for building the settings file in
+ * memory, so the write itself can go through the central
+ * atomic writer (which preserves symlinks/hard links, keeps
+ * permissions, refuses read-only targets and reuses an
+ * existing case spelling -- the old private tmp+rename here
+ * broke a symlinked settings file and silently replaced a
+ * read-only one). */
+typedef struct {
+    char *data;
+    size_t len;
+    size_t cap;
+} text_buf_t;
+
+static bool buf_appendf(text_buf_t *buf, const char *fmt, ...)
+{
+    va_list ap;
+    int need;
+    va_start(ap, fmt);
+    need = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (need < 0)
+        return false;
+    if (buf->len + (size_t)need + 1 > buf->cap) {
+        size_t cap = buf->cap ? buf->cap : 4096;
+        char *grown;
+        while (cap < buf->len + (size_t)need + 1)
+            cap *= 2;
+        grown = (char *)realloc(buf->data, cap);
+        if (!grown)
+            return false;
+        buf->data = grown;
+        buf->cap = cap;
+    }
+    va_start(ap, fmt);
+    (void)vsnprintf(buf->data + buf->len, buf->cap - buf->len,
+                    fmt, ap);
+    va_end(ap);
+    buf->len += (size_t)need;
+    return true;
 }
 
 bool qol_settings_save(const char *path,
                        const qol_settings_t *settings)
 {
     qol_settings_t s;
-    FILE *f;
-    int i, preserved_count, tmp_len;
+    int i, preserved_count;
     bool ok;
-    char *tmp_path;
-    static char preserved[QOL_PRESERVED_MAX][512];
+    char resolved[DRAK_PATH_MAX];
+    char (*preserved)[512];
+    text_buf_t out = { NULL, 0, 0 };
     if (!settings)
         return false;
     path = resolve_path(path);
     if (!path[0])
         return false; /* disabled */
+    if (drak_resolve_path_case_insensitive(path, resolved,
+                                           sizeof(resolved)))
+        path = resolved;
     s = *settings;
     qol_settings_sanitize(&s);
+    preserved = (char (*)[512])malloc(
+        (size_t)QOL_PRESERVED_MAX * sizeof(*preserved));
+    if (!preserved)
+        return false;
     preserved_count = collect_unknown_lines(path, preserved);
-    /* Atomic write: temp file then rename, so a
-     * crash/full disk cannot truncate the existing settings.
-     * Dynamically sized temp name (a long config
-     * path no longer fails at 1024) in the same directory.
-     * The temp is created exclusively ("wx") under
-     * a unique name -- the fixed "<path>.tmp" opened with "w"
-     * clobbered a pre-existing user file of that name and
-     * followed a planted symlink, overwriting its target
-     * (proven; same shape qol_map fixed in).  An
-     * existing name is skipped for "<path>.tmp.1", ".2",...
-     * and never touched. */
-    tmp_path = (char *)malloc(strlen(path) + 16);
-    if (!tmp_path)
-        return false;
-    f = NULL;
-    for (i = 0; i < 100 && !f; i++) {
-        tmp_len = i == 0
-                      ? snprintf(tmp_path, strlen(path) + 16,
-                                 "%s.tmp", path)
-                      : snprintf(tmp_path, strlen(path) + 16,
-                                 "%s.tmp.%d", path, i);
-        if (tmp_len < 0)
-            break;
-        f = drak_fopen_utf8(tmp_path, "wx");
-    }
-    if (!f) {
-        free(tmp_path);
+    if (preserved_count < 0) {
+        /* Unknown settings exist that cannot be preserved;
+         * fail rather than delete them. */
+        free(preserved);
         return false;
     }
-    ok = fprintf(f,
+    ok = buf_appendf(&out,
         "# Drakkhen QoL settings (outside the save-game format).\n"
         "# key=value; unknown keys are preserved on save.\n"
         "window_scale=%d\n"      /* 0 = caller's scale (3) */
@@ -436,9 +507,9 @@ bool qol_settings_save(const char *path,
         s.controls.gamepad_use_controller ? 1 : 0,
         s.controls.gamepad_axis_x, s.controls.gamepad_axis_y,
         s.controls.gamepad_button1, s.controls.gamepad_button2,
-        s.controls.gamepad_deadzone) >= 0;
+        s.controls.gamepad_deadzone);
     if (ok)
-        ok = fprintf(f,
+        ok = buf_appendf(&out,
             "aspect_mode=%d\n" /* 0 int square,1 int 4:3,2 fit,3 fit 4:3,4 stretch */
             "linear_filter=%d\n"
             "brightness_percent=%d\n" /* 50..150 */
@@ -510,38 +581,28 @@ bool qol_settings_save(const char *path,
             s.help.friendly_protection ? 1 : 0,
             s.help.wait_ticks,
             s.help.auto_pause ? 1 : 0,
-            s.help.autosave_enabled ? 1 : 0) >= 0;
+            s.help.autosave_enabled ? 1 : 0);
     for (i = 0; ok && i < QOL_ACTION_COUNT; i++) {
         char name[16];
         if (!qol_controls_key_name(s.controls.key_binding[i],
                                    name, sizeof(name)))
             ok = false;
         else
-            ok = fprintf(f, "key_%s=%s\n",
+            ok = buf_appendf(&out, "key_%s=%s\n",
                          qol_controls_action_name(
                              (qol_action_t)i),
-                         name) >= 0;
+                         name);
     }
     if (ok && preserved_count > 0) {
-        ok = fprintf(f, "# Preserved unknown settings:\n") >= 0;
+        ok = buf_appendf(&out, "# Preserved unknown settings:\n");
         for (i = 0; ok && i < preserved_count; i++)
-            ok = fprintf(f, "%s\n", preserved[i]) >= 0;
+            ok = buf_appendf(&out, "%s\n", preserved[i]);
     }
-    if (fflush(f) != 0)
-        ok = false;
-    if (fclose(f) != 0)
-        ok = false;
-    if (!ok) {
-        (void)drak_remove_utf8(tmp_path);
-        free(tmp_path);
-        return false;
-    }
-    /* Atomic replace on Windows too (MoveFileExW),
-     * no remove-then-rename window. */
-    ok = drak_replace_utf8(tmp_path, path);
-    if (!ok)
-        (void)drak_remove_utf8(tmp_path);
-    free(tmp_path);
+    free(preserved);
+    if (ok)
+        ok = drak_write_file(path, (const uint8_t *)out.data,
+                             out.len);
+    free(out.data);
     return ok;
 }
 

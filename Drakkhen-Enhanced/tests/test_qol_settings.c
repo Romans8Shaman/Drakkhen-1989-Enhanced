@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_settings.h"
@@ -453,6 +454,62 @@ int main(void)
         CHECK(qol_settings_current()->master_volume == 100);
     drak_platform_shutdown();
     CHECK(!file_exists(QOL_SETTINGS_DEFAULT_PATH));
+
+    /* Unsanitised extreme pointer speed/deadzone clamp. */
+    {
+        qol_controls_t c;
+        qol_pointer_state_t st;
+        int axes[2] = {100, -100};
+        bool buttons[2] = {false, false};
+        drak_joystick_state_t joy;
+        int px, py;
+        qol_controls_defaults(&c);
+        c.pointer_speed_percent = INT_MAX;
+        qol_pointer_reset(&st);
+        qol_pointer_apply(&c, &st, 0, 0, &px, &py);
+        qol_pointer_apply(&c, &st, 319, 199, &px, &py);
+        CHECK(px == 319 && py == 199);
+        c.gamepad_deadzone = INT_MIN;
+        CHECK(qol_controls_map_gamepad(&c, axes, 2, buttons, 2, &joy) &&
+              joy.axis_x == 100 && joy.axis_y == -100);
+    }
+    /* More unknown settings than the old preservation bound
+     * survive a save; an over-long unknown line fails the
+     * save and leaves the file untouched. */
+    {
+        FILE *f = fopen(k_path, "w");
+        int i2;
+        CHECK(f != NULL);
+        if (f) {
+            for (i2 = 0; i2 < 70; i2++)
+                fprintf(f, "future_%d=%d\n", i2, i2);
+            fclose(f);
+        }
+        qol_settings_defaults(&s);
+        CHECK(qol_settings_save(k_path, &s));
+        f = fopen(k_path, "r");
+        CHECK(f != NULL);
+        if (f) {
+            char buf2[8192];
+            size_t got = fread(buf2, 1, sizeof(buf2) - 1, f);
+            buf2[got] = '\0';
+            fclose(f);
+            CHECK(strstr(buf2, "future_69=69") != NULL);
+        }
+        f = fopen(k_path, "w");
+        CHECK(f != NULL);
+        if (f) {
+            int i3;
+            fputs("future_long=", f);
+            for (i3 = 0; i3 < 600; i3++)
+                fputc('x', f);
+            fputc('\n', f);
+            fclose(f);
+        }
+        CHECK(!qol_settings_save(k_path, &s));
+    }
+    /* Loading a directory is not a successful read. */
+    CHECK(!qol_settings_load(".", &s));
 
     remove(k_path);
     printf("test_qol_settings: %d checks, %d failures\n",

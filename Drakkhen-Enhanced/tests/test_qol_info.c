@@ -7,6 +7,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
+#include <stdlib.h>
 
 #include "drakkhen/qol_info.h"
 #include "drakkhen/qol_log.h"
@@ -27,7 +29,7 @@ static void check(int ok, const char *what)
     }
 }
 
-/* Binary-verified spell names/costs, slots 1..23. */
+/* SPELLS table: binary-verified names/costs, slots 1..23. */
 static const struct { const char *name; int mp; } k_expected[24] = {
     { "", 0 },
     { "HEALMIN", 4 }, { "CURE", 5 }, { "LIGHTNG", 4 },
@@ -361,6 +363,26 @@ int main(void)
     check(rng_before == rng_after,
           "RNG-neutral: LCG state unchanged by all QoL info/log calls");
 
+    /* Extreme duration and corrupt log ring state. */
+    {
+        dk_qol_spell_info_t info;
+        dk_qol_log_t *log = (dk_qol_log_t *)calloc(1, sizeof(*log));
+        memset(&info, 0, sizeof(info));
+        info.duration_per_level = 1;
+        info.duration_ticks = INT_MAX;
+        check(dk_qol_spell_duration_ticks(&info, INT_MAX) == 0xFFF,
+              "extreme spell duration saturates");
+        check(log != NULL, "log allocation");
+        if (log) {
+            log->count = DK_QOL_LOG_LINES + 50;
+            log->head = -5;
+            check(dk_qol_log_push(log, "hello") == 1 &&
+                      dk_qol_log_count(log) == DK_QOL_LOG_LINES &&
+                      dk_qol_log_get(log, 0) != NULL,
+                  "corrupt log head/count normalised");
+            free(log);
+        }
+    }
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

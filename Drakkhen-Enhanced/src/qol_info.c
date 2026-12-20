@@ -138,16 +138,20 @@ const dk_qol_spell_info_t *dk_qol_spell_info(int index)
 int dk_qol_spell_duration_ticks(const dk_qol_spell_info_t *info,
                                 int caster_level)
 {
-    long ticks;
+    long long ticks;
 
     if (info == NULL)
         return -1;
+    if (info->duration_ticks < 0)
+        return 0;
     if (!info->duration_per_level)
         return info->duration_ticks;
     if (caster_level < 1)
         caster_level = 1;
-    ticks = (long)info->duration_ticks * (long)caster_level;
-    if (ticks > 0xFFF) /* enhanced/QoL saturation,  */
+    /* long long: long is 32-bit on Windows and the product
+     * overflowed there before the saturation below could run. */
+    ticks = (long long)info->duration_ticks * (long long)caster_level;
+    if (ticks > 0xFFF) /* enhanced/QoL saturation */
         ticks = 0xFFF;
     return (int)ticks;
 }

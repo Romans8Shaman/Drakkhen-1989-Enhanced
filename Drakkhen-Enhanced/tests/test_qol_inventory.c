@@ -159,6 +159,29 @@ int main(void)
               rec.unk_3f[2] == (0x80 | 1),
               "stage62 present magic marker still tracked");
     }
+    /* Dropping/transferring the selected magic item itself
+     * clears the marker instead of pointing at the empty slot. */
+    {
+        dk_char_record_t rec, dst;
+        qol_inventory_snapshot_t snap2;
+        memset(&rec, 0, sizeof(rec));
+        memset(&dst, 0, sizeof(dst));
+        rec.hp_cur = dst.hp_cur = 10;
+        rec.held_weapon_slot = dst.held_weapon_slot = DK_HELD_EMPTY;
+        rec.magic_items[0] = item(0x06, 0x0F);
+        rec.magic_items[1] = item(0x07, 0x80 | 0x0F);
+        rec.unk_3f[2] = 0x80 | 0;
+        check(qol_inventory_drop_all_unequipped(&rec, 0, &snap2) == 1 &&
+                  rec.unk_3f[2] == 0,
+              "drop of selected magic item clears marker");
+        rec.magic_items[0] = item(0x06, 0x0F);
+        rec.magic_items[1] = item(0, 0);
+        rec.unk_3f[2] = 0x80 | 0;
+        check(qol_inventory_transfer_all_unequipped(&rec, &dst) == 1 &&
+                  rec.unk_3f[2] == 0 &&
+                  dst.magic_items[0].id == 0x06,
+              "transfer of selected magic item clears marker");
+    }
     printf("qol_inventory: %d checks, %d failures\n", checks,
            failures);
     return failures ? 1 : 0;
