@@ -1523,7 +1523,7 @@ static void check_scene(const uint8_t *blob0, size_t blob0_len)
                     break;
                 }
                 skip = out[w++];
-                count = out[w] | (out[w + 1] << 8);
+                count = (unsigned)out[w] | ((unsigned)out[w + 1] << 8);
                 w += 2;
                 lit = (count & 0xFF) * 4 + (count >> 8);
                 total += skip + lit;

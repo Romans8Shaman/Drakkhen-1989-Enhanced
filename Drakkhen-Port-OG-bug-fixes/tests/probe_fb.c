@@ -307,7 +307,7 @@ int main(int argc, char **argv)
                 (void)dk_engine_run_frames(st, 1);
                 {
                     dk_view_buffers_t b = dk_eng_view_buffers();
-                    int cnt = dg16(st, 0x0318);
+                    int cnt = (int)dg16(st, 0x0318);
                     int i;
                     printf("walk: frame %d x=%d 030A=0x%04x "
                            "point_count=%d clipped=%d\n", f,
