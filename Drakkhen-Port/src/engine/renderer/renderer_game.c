@@ -1644,7 +1644,7 @@ void dk_eng_FUN_1f9d_2fe9(dk_engine_state_t *st,
 void dk_eng_FUN_22db_0086(dk_engine_state_t *st)
 {
     int i, dead = 0;
-    if (!st || st->unk_58b8 == (uint16_t)-1)
+    if (!st || st->unk_58b8 == 0xFFFFu)
         return;
     for (i = 0; i < 20; i++) {
         uint8_t *e = st->unk_58c2 + (size_t)i * 8;
@@ -1663,7 +1663,7 @@ void dk_eng_FUN_22db_0086(dk_engine_state_t *st)
         dk_eng_write_u16(e + 2, (uint16_t)y);
         dk_eng_write_u16(e + 6, (uint16_t)dy);
         if (x < 0x41 || x > 0x13E || y < 4 || y > 0x81 || dy > 9) {
-            dk_eng_write_u16(e, (uint16_t)-1);
+            dk_eng_write_u16(e, 0xFFFFu);
         } else {
             int r1 = dk_eng_rand_n(2);
             int r2 = dk_eng_rand_n(2);
@@ -1674,7 +1674,7 @@ void dk_eng_FUN_22db_0086(dk_engine_state_t *st)
         }
     }
     if (dead == 0x13)
-        st->unk_58b8 = (uint16_t)-1;
+        st->unk_58b8 = 0xFFFFu;
 }
 
 /* 22db:035b -- rain/sparkle tick: the 10-entry drop tables at

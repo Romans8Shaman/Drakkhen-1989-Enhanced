@@ -555,7 +555,7 @@ static void test_000c(void)
     st.party_records[2].class_mask_monster = 4; /* wrong faction */
     st.party_records[2].unk_5d[1] = 100;
     st.party_records[3].class_mask_monster = 3;
-    st.party_records[3].unk_5d[1] = (uint8_t)-5; /* negative */
+    st.party_records[3].unk_5d[1] = 0xfbu; /* negative */
     dk_eng_FUN_1564_000c(&st);
     check(st.unk_6d82 == 17 && g_n_1055_00fe == 1 &&
               g_1055_00fe_fade == 17,
@@ -2969,7 +2969,7 @@ static void test_1f9d_timers(void)
     check(dg_r16(&st, 0x57FA) == 8 && rec->hp_cur == 10 &&
               st.unk_598e == 0,
           "097a: timer 10 -> 8, no despawn");
-    dg_w16(&st, 0x57FA, (uint16_t)-9);
+    dg_w16(&st, 0x57FA, 0xfff7u);
     rec->hp_cur = 10;
     st.unk_598e = 0;
     dk_eng_FUN_1f9d_097a(&st, rec);
@@ -2977,7 +2977,7 @@ static void test_1f9d_timers(void)
     check((int16_t)dg_r16(&st, 0x57FA) == -1 &&
               rec->hp_cur == 0 && st.unk_598e == 0xFFFF,
           "097a: timer -9 -> -11 despawns (timer -1)");
-    dg_w16(&st, 0x57FA, (uint16_t)-8);
+    dg_w16(&st, 0x57FA, 0xfff8u);
     rec->hp_cur = 10;
     st.unk_598e = 0;
     dk_eng_FUN_1f9d_097a(&st, rec);

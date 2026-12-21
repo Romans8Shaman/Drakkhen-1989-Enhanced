@@ -199,7 +199,7 @@ static int transfer_array(dk_item_t src[DK_ITEM_SLOTS],
             if (dst[slot].id == 0) break;
         if (slot == DK_ITEM_SLOTS) break;
         dst[slot] = src[i];
-        dst[slot].flags &= (uint8_t)~DK_ITEM_WORN;
+        dst[slot].flags &= 0x7Fu;
         memset(&src[i], 0, sizeof(src[i]));
         moved++;
     }
@@ -263,7 +263,7 @@ int qol_inventory_place_overflow(dk_char_record_t party[DK_PARTY_SIZE],
         if (slot == DK_ITEM_SLOTS) continue;
         clear_stale_pointers(rec);
         items[slot] = *item;
-        items[slot].flags &= (uint8_t)~DK_ITEM_WORN;
+        items[slot].flags &= 0x7Fu;
         rec->effect_flags |= DK_EFF_RECUPERATION;
         sort_record(rec);
         return member;

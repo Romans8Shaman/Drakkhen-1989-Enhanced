@@ -990,7 +990,7 @@ static void OPL3_ChannelWriteC0(opl3_channel *channel, uint8_t data)
     }
     else
     {
-        channel->cha = channel->chb = (uint16_t)~0;
+        channel->cha = channel->chb = 0xFFFFu;
         channel->chc = channel->chd = 0;
     }
 #if OPL_ENABLE_STEREOEXT

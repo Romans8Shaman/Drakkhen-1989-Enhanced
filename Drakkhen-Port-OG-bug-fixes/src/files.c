@@ -273,7 +273,7 @@ bool drak_stat_utf8(const char *path, bool *is_dir, uint64_t *size,
 #ifdef _WIN32
     {
         wchar_t *wp = wide_path(path);
-        struct _stat64 st;
+        struct _stat64 st = {0};
         bool ok = wp && _wstat64(wp, &st) == 0;
         free(wp);
         if (!ok)
@@ -514,7 +514,7 @@ have_dir:
 #ifdef _WIN32
     {
         char pattern[DRAK_RESOLVED_PATH_MAX + 4];
-        WIN32_FIND_DATAW fd;
+        WIN32_FIND_DATAW fd = {0};
         HANDLE h;
         wchar_t *wpattern;
         size_t dl = strlen(dir);
@@ -805,7 +805,7 @@ int drak_path_replace_state_utf8(const char *path) {
                                        FILE_SHARE_DELETE,
                                    NULL, OPEN_EXISTING, 0, NULL);
             if (h != INVALID_HANDLE_VALUE) {
-                BY_HANDLE_FILE_INFORMATION info;
+                BY_HANDLE_FILE_INFORMATION info = {0};
                 if (GetFileInformationByHandle(h, &info) &&
                     info.nNumberOfLinks > 1)
                     state = 1;
@@ -860,7 +860,7 @@ bool drak_paths_same_file_utf8(const char *a, const char *b) {
         wchar_t *wb = wide_path(target_b);
         HANDLE ha = INVALID_HANDLE_VALUE;
         HANDLE hb = INVALID_HANDLE_VALUE;
-        BY_HANDLE_FILE_INFORMATION ia, ib;
+        BY_HANDLE_FILE_INFORMATION ia = {0}, ib = {0};
         bool same = false;
         if (wa)
             ha = CreateFileW(wa, FILE_READ_ATTRIBUTES,
@@ -952,7 +952,7 @@ bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
                                            FILE_SHARE_DELETE,
                                        NULL, OPEN_EXISTING, 0, NULL);
                 if (h != INVALID_HANDLE_VALUE) {
-                    BY_HANDLE_FILE_INFORMATION info;
+                    BY_HANDLE_FILE_INFORMATION info = {0};
                     bool linked =
                         GetFileInformationByHandle(h, &info) &&
                         info.nNumberOfLinks > 1;

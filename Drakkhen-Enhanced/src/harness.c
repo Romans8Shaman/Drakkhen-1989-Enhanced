@@ -159,9 +159,9 @@ int main(int argc, char **argv) {
     } else {
         bool mz = engine_len >= 2 && engine[0] == 'M' && engine[1] == 'Z';
         bool size_ok = engine_len == EXPECTED_ENGINE_SIZE;
-        printf("chunk 1 (engine): %zu bytes in %d blocks, MZ=%s, size %s "
+        printf("chunk 1 (engine): %llu bytes in %d blocks, MZ=%s, size %s "
                "(expected %u)\n",
-               engine_len, engine_blocks,
+               (unsigned long long)engine_len, engine_blocks,
                mz ? "yes" : "NO", size_ok ? "OK" : "MISMATCH",
                EXPECTED_ENGINE_SIZE);
         if (!mz || !size_ok)
@@ -179,9 +179,9 @@ int main(int argc, char **argv) {
     } else {
         bool mz = creator_len >= 2 && creator[0] == 'M' && creator[1] == 'Z';
         bool size_ok = creator_len == EXPECTED_CREATOR_SIZE;
-        printf("chunk 0 (creator): %zu bytes in %d blocks, MZ=%s, size %s "
+        printf("chunk 0 (creator): %llu bytes in %d blocks, MZ=%s, size %s "
                "(expected %u)\n",
-               creator_len, creator_blocks,
+               (unsigned long long)creator_len, creator_blocks,
                mz ? "yes" : "NO", size_ok ? "OK" : "MISMATCH",
                EXPECTED_CREATOR_SIZE);
         if (!mz || !size_ok)

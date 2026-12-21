@@ -140,10 +140,12 @@ static void check_xt_text(const char *game_dir) {
         if (xt.len >= 0xBA)
             off = ((size_t)xt.data[0xB8] << 8) | xt.data[0xB9];
         check(xt.len >= 0xBA && off == 9586 && off < xt.len,
-              "credits: table[92] seek offset is 9586 (got %zu)", off);
+              "credits: table[92] seek offset is 9586 (got %llu)",
+              (unsigned long long)off);
         check(off < xt.len && xt.len - off == 1616,
-              "credits: 1616 bytes remain from entry 92 (got %zu)",
-              off < xt.len ? xt.len - off : (size_t)0);
+              "credits: 1616 bytes remain from entry 92 (got %llu)",
+              (unsigned long long)(off < xt.len ? xt.len - off
+                                                 : (size_t)0));
         check(off + 1 < xt.len && xt.data[off + 1] == 40 &&
                   (xt.data[off + 1] << 5) == 1280 &&
                   dk_xt_entry_line_count(&xt, 92) == 40,
@@ -400,8 +402,8 @@ static void check_bare_and_raw(const char *game_dir) {
         snprintf(path, sizeof(path), "%s/%s", game_dir, bare[i].file);
         decoded = bpe_load_bare_chunk(path, &len, NULL);
         check(decoded != NULL && len == bare[i].len,
-              "%s: bare chunk decodes to %zu", bare[i].file,
-              bare[i].len);
+              "%s: bare chunk decodes to %llu", bare[i].file,
+              (unsigned long long)bare[i].len);
         free(decoded);
     }
     for (i = 0; i < sizeof(raw) / sizeof(raw[0]); i++) {
@@ -411,7 +413,8 @@ static void check_bare_and_raw(const char *game_dir) {
         snprintf(path, sizeof(path), "%s/%s", game_dir, raw[i].file);
         data = drak_read_file(path, &len);
         check(data != NULL && len == raw[i].len,
-              "%s: raw file is %zu bytes", raw[i].file, raw[i].len);
+              "%s: raw file is %llu bytes", raw[i].file,
+              (unsigned long long)raw[i].len);
         free(data);
     }
 }

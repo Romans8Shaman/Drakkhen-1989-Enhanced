@@ -240,9 +240,9 @@ static int read_config(const char *game_dir)
         return -1;
     }
     if (len != 1526)
-        fprintf(stderr, "drakkhen: warning: CONFIG.TAT is %zu bytes "
+        fprintf(stderr, "drakkhen: warning: CONFIG.TAT is %llu bytes "
                         "(expected 1526)\n",
-                len);
+                (unsigned long long)len);
     else if (find_bytes_ci(data, len, "drdriver.6c1") == NULL ||
              find_bytes_ci(data, len, "drakm.cc1") == NULL)
         fprintf(stderr, "drakkhen: warning: CONFIG.TAT does not "
@@ -341,9 +341,10 @@ static uint8_t *verify_chunk(const char *game_dir, const char *file,
     }
     if (len != expect_len) {
         fprintf(stderr,
-                "drakkhen: %s chunk %d decoded to %zu bytes "
-                "(expected %zu)\n",
-                file, chunk, len, expect_len);
+                "drakkhen: %s chunk %d decoded to %llu bytes "
+                "(expected %llu)\n",
+                file, chunk, (unsigned long long)len,
+                (unsigned long long)expect_len);
         free(decoded);
         return NULL;
     }

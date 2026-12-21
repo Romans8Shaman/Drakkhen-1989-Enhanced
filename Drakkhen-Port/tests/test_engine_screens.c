@@ -1867,7 +1867,7 @@ static void test_0520_062d(dk_engine_state_t *st)
     st->unk_6dd0 = 0;
     st->unk_6dd2 = 0;
     dk_eng_FUN_2743_0520(st, 0);
-    check(dg_u16(st, 0x6DDE) == (uint16_t)-1,
+    check(dg_u16(st, 0x6DDE) == 0xffffu,
           "0520 (stepper, -1 byte): 6dde becomes -1");
     check(st->unk_6dfe == 0 && st->unk_6dd0 == 1 && st->unk_6dd2 == 1,
           "0520 (stepper, -1 byte): 6dfe cleared, 6dd0 and 6dd2 set");
@@ -3287,13 +3287,13 @@ static void test_stage2m(dk_engine_state_t *st, const char *game_dir)
     check(st->party_records[0].hp_cur == 0,
           "0004: arc INT16_MIN proceeds, threshold word 64 kills");
     setup_170f(st, 1, false);
-    st->save_globals.unk_f6 = (uint16_t)-8192;
+    st->save_globals.unk_f6 = 0xe000u;
     st->party_records[0].sprite_x = 0;
     dk_eng_FUN_11dc_0004(st);
     check(st->party_records[0].hp_cur == 0,
           "0004: arc -8192 threshold wraps to word 64, kills");
     setup_170f(st, 1, false);
-    st->save_globals.unk_f6 = (uint16_t)-4096;
+    st->save_globals.unk_f6 = 0xf000u;
     st->party_records[0].sprite_x = 0;
     dk_eng_FUN_11dc_0004(st);
     check(st->party_records[0].hp_cur == 0,

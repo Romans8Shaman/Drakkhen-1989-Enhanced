@@ -1074,8 +1074,8 @@ static void check_joystick_music(const char *game_dir)
             adlib_len = drak_sound_music_bank_len();
             check(st.sound_mode == DRAK_SOUND_ADLIB &&
                       adlib_len > 0 && st.music_muted == 0,
-                  "music: AdLib intro chunk 3 started (%zu bytes)",
-                  adlib_len);
+                  "music: AdLib intro chunk 3 started (%llu bytes)",
+                  (unsigned long long)adlib_len);
             drak_script_clear();
             inject_key(DRAK_KEY_F9, 1, 1);
             inject_key(DRAK_KEY_F9, 0, 2);
@@ -1095,8 +1095,8 @@ static void check_joystick_music(const char *game_dir)
                       st.sound_mode == DRAK_SOUND_SPEAKER &&
                       drak_sound_music_bank_len() > 0 &&
                       drak_sound_music_bank_len() != adlib_len,
-                  "music: speaker intro chunk 1 started (%zu bytes)",
-                  drak_sound_music_bank_len());
+                  "music: speaker intro chunk 1 started (%llu bytes)",
+                  (unsigned long long)drak_sound_music_bank_len());
             dk_creator_music_stop(&st);
             drak_sound_set_driver(DRAK_SOUND_ADLIB);
         } else {
@@ -1664,7 +1664,8 @@ static void check_assets(const char *game_dir)
     check(spoc != NULL, "assets: SPOC_VGA.6C0 decodes");
     if (!spoc)
         return;
-    check(len == 56080, "assets: SPOC is 56080 bytes (%zu)", len);
+    check(len == 56080, "assets: SPOC is 56080 bytes (%llu)",
+          (unsigned long long)len);
     memset(&st, 0, sizeof(st));
     st.spoc = spoc;
     st.spoc_len = len;

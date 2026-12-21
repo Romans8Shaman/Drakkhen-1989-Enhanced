@@ -4541,7 +4541,7 @@ void dk_eng_FUN_2743_0520(dk_engine_state_t *st, int mode)
         c = (int)(int8_t)dk_scr_farptr_str(st, fp)[0];
         if (c < 0) {
             if (c == -1) {
-                dk_scr_dgroup_set_u16(st, 0x6DDE, (uint16_t)(int16_t)-1);
+                dk_scr_dgroup_set_u16(st, 0x6DDE, 0xFFFFu);
                 if (st->unk_6dfe != 0) {
                     st->unk_6dfe = 0;
                     st->unk_6dd0 = 1;
