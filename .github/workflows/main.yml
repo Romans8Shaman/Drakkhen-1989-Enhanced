@@ -1,0 +1,71 @@
+name: Update project files
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check counts only, without pushing"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply update package
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          test -f public-changed.zip
+          echo "archive_sha256=$(sha256sum public-changed.zip | cut -d' ' -f1)"
+          if unzip -Z1 public-changed.zip | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "unsafe path in package"
+            exit 1
+          fi
+          echo "package_prefixes:"
+          unzip -Z1 public-changed.zip | grep -v '/$' | cut -d/ -f1 | sort | uniq -c
+          package_files=$(unzip -Z1 public-changed.zip | grep -vc '/$')
+          echo "package_files=$package_files"
+          test "$package_files" = "194"
+          before_total=$(git ls-files | wc -l)
+          echo "before_total=$before_total"
+          unzip -q -o public-changed.zip
+          rm public-changed.zip .github/workflows/main.yml
+          git add -A
+          after_total=$(git ls-files | wc -l)
+          echo "after_total=$after_total"
+          test "$after_total" = "520"
+          github_files=$(git ls-files .github | wc -l)
+          echo "github_files=$github_files"
+          test "$github_files" = "0"
+          for folder in Drakkhen-Port Drakkhen-Port-OG-bug-fixes Drakkhen-Enhanced; do
+            echo "folder=$folder files=$(git ls-files "$folder" | wc -l)"
+          done
+          echo "main_added=$(git diff --cached --name-only --diff-filter=A | wc -l)"
+          echo "main_modified=$(git diff --cached --name-only --diff-filter=M | wc -l)"
+          echo "main_deleted:"
+          git diff --cached --name-only --diff-filter=D
+          deleted_count=$(git diff --cached --name-only --diff-filter=D | wc -l)
+          test "$deleted_count" = "2"
+          git diff --cached --stat | tail -n 5
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "dry_run=true"
+            exit 0
+          fi
+          git commit -m "Update project files"
+          main_sha=$(git rev-parse HEAD)
+          echo "main_sha=$main_sha"
+          git push origin HEAD:main
+          git tag -f drakkhen-unified "$main_sha"
+          git push -f origin refs/tags/drakkhen-unified
+          echo "done main_sha=$main_sha"
