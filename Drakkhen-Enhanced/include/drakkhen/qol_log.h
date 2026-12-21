@@ -57,6 +57,9 @@ int dk_qol_log_push(dk_qol_log_t *log, const char *msg);
 /* printf-style capture; the formatted text (up to 255 chars,
  * longer is truncated before wrapping) goes through
  * dk_qol_log_push.  Same return convention. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
 int dk_qol_log_pushf(dk_qol_log_t *log, const char *fmt, ...);
 
 /* Lines currently retained (0..200) and lines ever pushed.

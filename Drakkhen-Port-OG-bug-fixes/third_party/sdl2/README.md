@@ -20,4 +20,4 @@ rm -rf <repo-root>/third_party/sdl2/usr/share/doc \
 The CMake build only uses this prefix as a last resort, after a CMake
 config package (vcpkg) and pkg-config. On Windows and macOS this
 directory is ignored entirely -- install SDL2 there as described in the
-the top-level README.md.
+docs/PORT_README.md.

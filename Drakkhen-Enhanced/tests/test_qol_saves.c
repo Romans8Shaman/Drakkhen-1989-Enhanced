@@ -630,7 +630,16 @@ static void test_saves(const char *parent)
               "read-only member blocks slot write");
         (void)snprintf(cmd, sizeof(cmd), "chmod 644 %s/objet.sav",
                        lower);
-        (void)system(cmd);
+        /* Assign, do not cast to void: glibc marks system()
+         * warn_unused_result, and under fortification (the
+         * Release -O3 build) a (void) cast does not suppress
+         * it, so this line failed the Release build.  The
+         * restore is best-effort; the read-back check below
+         * is what proves the trio survived. */
+        {
+            int rc = system(cmd);
+            (void)rc;
+        }
         check(dk_qol_saves_read(lower, dk_qol_slot_manual(1),
                                 &g_back, NULL) == DK_QOL_SAVE_OK &&
                   g_back.objet[0] == 9,

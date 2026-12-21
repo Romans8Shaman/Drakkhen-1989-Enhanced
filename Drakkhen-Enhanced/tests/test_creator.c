@@ -66,6 +66,7 @@
 #endif
 
 #include "drakkhen/bpe.h"
+#include <limits.h>
 #include "drakkhen/creator.h"
 #include "drakkhen/platform.h"
 #include "drakkhen/rng.h"
@@ -1406,6 +1407,27 @@ static void check_pointer_timing(void)
               st.ptr_x == 112,
           "timing: step after release is single again");
 
+    /* A huge elapsed time (suspend / tick wrap)
+     * fast-forwards in closed form: exact step count, pointer
+     * clamped, acceleration saturated -- no per-step hang. */
+    memset(&st, 0, sizeof(st));
+    st.dir_bits = 8;
+    st.ptr_x = 100;
+    st.ptr_y = 100;
+    n = dk_creator_pointer_advance_ms(&st, 4294967295u);
+    check(n == 234603445 && st.ptr_x == 310 && st.ptr_y == 100 &&
+              st.ptr_accel_shift == 2,
+          "timing: UINT32_MAX ms fast-forwards (n %d x %d)", n,
+          st.ptr_x);
+    memset(&st, 0, sizeof(st));
+    st.dir_bits = 5; /* up-left diagonal */
+    st.ptr_x = 100;
+    st.ptr_y = 100;
+    n = dk_creator_pointer_advance_ms(&st, 100000);
+    check(st.ptr_x == 0 && st.ptr_y == 0 &&
+              st.ptr_accel_shift == 2,
+          "timing: long diagonal clamps both axes");
+
     /* Bare pump waits step: scripted pumps advance one virtual
      * tick each, with no ui_tick/present involved.  Ten pumps
      * holding right = ten steps = x +11 with accel. */
@@ -2699,6 +2721,21 @@ static void check_stage2m_coverage(const char *game_dir)
     dk_creator_copy_rect(&st, st.fb_bg, 0, 0, st.fb_draw, 0, 0, 0, 1);
     dk_creator_copy_rect(&st, st.fb_bg, 0, 0, st.fb_draw, 0, 0, 1, 0);
     check(true, "stage2m creator: copy_rect rejects NULL/empty");
+    /* Extreme rectangle/origins must intersect, not
+     * walk billions of off-screen rows or overflow int
+     * (structured-fuzz hang). */
+    memset(st.fb_draw, 0, 64000);
+    dk_creator_copy_rect(&st, st.fb_bg, 0, 0, st.fb_draw, 0, 0,
+                         INT_MAX, INT_MAX);
+    check(memcmp(st.fb_draw, st.fb_bg, 64000) == 0,
+          "creator: copy_rect INT_MAX rect copies the screen");
+    memset(st.fb_draw, 0, 64000);
+    dk_creator_copy_rect(&st, st.fb_bg, INT_MIN, INT_MIN, st.fb_draw,
+                         INT_MAX, INT_MAX, INT_MAX, INT_MAX);
+    dk_creator_copy_rect(&st, st.fb_bg, INT_MAX, 0, st.fb_draw,
+                         0, INT_MIN, INT_MAX, INT_MAX);
+    check(st.fb_draw[0] == 0 && st.fb_draw[63999] == 0,
+          "creator: copy_rect extreme origins copy nothing");
 
     memset(st.fb_draw, 0, 64000);
     dk_creator_draw_line(&st, 0, 0, 10, 3, 11);
@@ -2762,6 +2799,20 @@ static void check_stage2m_coverage(const char *game_dir)
         dk_creator_draw_sprite_blob(&st, blob, 71, 1, 0, 10);
         blob[0] = 100; /* header past the blob end */
         dk_creator_draw_sprite_blob(&st, blob, 71, 0, 0, 10);
+        /* Extreme origin/clip must not overflow the
+         * clip arithmetic (structured-fuzz UBSan). */
+        blob[0] = 6;
+        memset(st.fb_draw, 0, 64000);
+        dk_creator_clip_x(INT_MIN, INT_MAX);
+        dk_creator_clip_y(INT_MIN, INT_MAX);
+        dk_creator_draw_sprite_blob(&st, blob, 71, 0, INT_MIN,
+                                    INT_MIN);
+        dk_creator_draw_sprite_blob(&st, blob, 71, 0, INT_MAX,
+                                    INT_MAX);
+        dk_creator_clip_x(0, 319);
+        dk_creator_clip_y(0, 199);
+        check(st.fb_draw[0] == 0 && st.fb_draw[63999] == 0,
+              "creator: sprite extreme origin/clip draws nothing");
         st.scene = NULL;
         dk_creator_draw_background(&st);
         dk_creator_draw_sprite(&st, 0x4000, 0, 199);
@@ -2868,6 +2919,16 @@ static void check_stage2m_coverage(const char *game_dir)
             dk_creator_draw_text_centered(&st, 20, "TEST");
             ok = ok && stage2m_count_color(st.fb_draw, 12) > 0;
             dk_creator_draw_text(&st, 0, 0, NULL);
+            /* Extreme origins must not overflow the
+             * advance (structured-fuzz UBSan); negatives draw
+             * with their sign. */
+            memset(st.fb_draw, 0, 64000);
+            dk_creator_draw_text(&st, INT_MAX - 1, INT_MAX, "HELLO");
+            dk_creator_draw_number_at(&st, INT_MAX - 1, 0, INT_MIN);
+            ok = ok && stage2m_count_color(st.fb_draw, 12) == 0;
+            memset(st.fb_draw, 0, 64000);
+            dk_creator_draw_number_at(&st, 0, 0, -123);
+            ok = ok && stage2m_count_color(st.fb_draw, 12) > 0;
             st.font_loaded = false;
             ok = ok && dk_creator_text_width(&st, "A") == 0;
             dk_creator_draw_text(&st, 0, 0, "A");

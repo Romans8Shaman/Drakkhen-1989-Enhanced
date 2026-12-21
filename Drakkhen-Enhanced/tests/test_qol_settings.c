@@ -429,6 +429,40 @@ int main(void)
     CHECK(qol_settings_current()->master_volume == 100);
     CHECK(qol_settings_current()->window_scale == 0);
 
+    /* Audio snapshot (the audio callback's view) tracks the
+     * setters field for field, including the -1 percents. */
+    {
+        qol_audio_settings_t audio;
+        qol_settings_defaults(&s);
+        s.master_volume = 37;
+        s.mute = true;
+        s.sound.music_volume_percent = 55;
+        s.sound.sfx_volume_percent = -1;
+        s.sound.mono = true;
+        s.sound.limiter = true;
+        s.sound.limiter_ceiling_percent = 42;
+        s.sound.captions_enabled = true;
+        s.sound.f9_restore_configured_volume = true;
+        qol_settings_set_current(&s);
+        qol_settings_audio_snapshot(&audio);
+        CHECK(audio.master_volume == 37 && audio.mute &&
+              audio.sound.music_volume_percent == 55 &&
+              audio.sound.sfx_volume_percent == -1 &&
+              audio.sound.mono && audio.sound.limiter &&
+              audio.sound.limiter_ceiling_percent == 42 &&
+              audio.sound.captions_enabled &&
+              audio.sound.f9_restore_configured_volume);
+        qol_settings_reset_current();
+        qol_settings_audio_snapshot(&audio);
+        CHECK(audio.master_volume == 100 && !audio.mute &&
+              audio.sound.music_volume_percent == -1 &&
+              audio.sound.sfx_volume_percent == -1 &&
+              !audio.sound.mono && !audio.sound.limiter &&
+              audio.sound.limiter_ceiling_percent == 90 &&
+              !audio.sound.captions_enabled &&
+              !audio.sound.f9_restore_configured_volume);
+    }
+
 #ifndef _WIN32
     /* Environment path override, empty disables. */
     CHECK(setenv(QOL_SETTINGS_ENV_PATH, k_path, 1) == 0);

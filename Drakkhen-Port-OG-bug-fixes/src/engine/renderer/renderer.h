@@ -132,9 +132,11 @@ const uint8_t *dk_eng_resolve_farptr_c(const dk_engine_state_t *st,
  * the number of bytes usable at the returned pointer: the
  * registered blob's remaining length, the DGROUP allocation
  * remainder (sizeof(state) - offset; the stack-alias tail is
- * inside the allocation), or the current draw target's length
- * for the VGA segment (whose offset the resolver ignores, as
- * before).  On failure the result is NULL and *len_out is 0.
+ * inside the allocation), or, for the VGA segment, the
+ * current draw target plus the offset with the remaining
+ * target length (production pointers are A000:0000; an
+ * offset at/past the target length fails).  On failure the
+ * result is NULL and *len_out is 0.
  * Consumers that read/write a fixed extent must check it
  * against *len_out instead of assuming the far pointer names a
  * full table/buffer/string. */

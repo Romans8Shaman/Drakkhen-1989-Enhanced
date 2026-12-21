@@ -196,40 +196,6 @@ static void clamp_pointer(dk_creator_state_t *st)
         st->ptr_y = 190;
 }
 
-/* 132f:0328 -- one pointer step from dir_bits, with the
- * original's dx/dy tables (DS:110E/111F, verbatim: opposing
- * directions cancel, including the three-bit entries) and
- * acceleration (shift 0..2, +1 every 10 steps while a direction
- * is held, reset on release; the 10th step already uses the
- * raised shift, and dir_bits 0x80 alone counts as released --
- * the step masks dir_bits to 0x0F). */
-static void creator_pointer_step(dk_creator_state_t *st)
-{
-    static const int8_t dx_table[16] = {
-        0, 0, 0, 0, -1, -1, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0
-    };
-    static const int8_t dy_table[16] = {
-        0, -1, 1, 0, 0, -1, 1, 0, 0, -1, 1, 0, 0, 0, 0, 0
-    };
-    int dir = st->dir_bits & 0x0F;
-
-    if (dir == 0) {
-        st->ptr_accel_shift = 0;
-        st->ptr_accel_count = 0;
-    } else {
-        st->ptr_accel_count++;
-        if (st->ptr_accel_count == 10) {
-            st->ptr_accel_count = 0;
-            st->ptr_accel_shift++;
-            if (st->ptr_accel_shift > 2)
-                st->ptr_accel_shift = 2;
-        }
-    }
-    st->ptr_x += dx_table[dir] * (1 << st->ptr_accel_shift);
-    st->ptr_y += dy_table[dir] * (1 << st->ptr_accel_shift);
-    clamp_pointer(st);
-}
-
 /* Pointer-step period, exact: PIT clock 1193182 Hz, divisor
  * 0x1555 = 5461 (DS:1A14), callbacks every 4th tick (reload
  * DS:1A16 = 3), so one step per 21844/1193182 s = 18.307 ms
@@ -244,15 +210,80 @@ static void creator_pointer_step(dk_creator_state_t *st)
 static int creator_pointer_advance_scaled(dk_creator_state_t *st,
                                           uint64_t scaled)
 {
-    int steps = 0;
+    /* Fast-forward the owed steps in closed form
+     * instead of stepping one by one: a huge elapsed time (a
+     * multi-week suspend, a tick-counter wrap) owed hundreds
+     * of millions of steps and hung the pump catching up.
+     * Direction is fixed for the whole advance, acceleration
+     * saturates at shift 2 after at most two raises, and the
+     * pointer clamps monotonically, so the result -- position,
+     * accel count/shift, remainder, step count -- is exactly
+     * the per-step loop's. */
+    static const int8_t dx_table[16] = {
+        0, 0, 0, 0, -1, -1, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0
+    };
+    static const int8_t dy_table[16] = {
+        0, -1, 1, 0, 0, -1, 1, 0, 0, -1, 1, 0, 0, 0, 0, 0
+    };
+    uint64_t total = st->ptr_step_accum + scaled;
+    uint64_t steps = total / DK_PTR_STEP_SCALED;
+    uint64_t left = steps;
+    uint64_t magnitude = 0;
+    int dir;
+    int64_t nx, ny;
 
-    st->ptr_step_accum += scaled;
-    while (st->ptr_step_accum >= DK_PTR_STEP_SCALED) {
-        st->ptr_step_accum -= DK_PTR_STEP_SCALED;
-        creator_pointer_step(st);
-        steps++;
+    st->ptr_step_accum = total % DK_PTR_STEP_SCALED;
+    if (steps == 0)
+        return 0;
+    dir = st->dir_bits & 0x0F;
+    if (dir == 0) {
+        st->ptr_accel_shift = 0;
+        st->ptr_accel_count = 0;
+    } else {
+        /* Sanitise the accel state to its invariant
+         * range (count 0..9, shift 0..2) before using it as a
+         * shift amount. */
+        if (st->ptr_accel_count < 0 || st->ptr_accel_count > 9)
+            st->ptr_accel_count = 0;
+        if (st->ptr_accel_shift < 0)
+            st->ptr_accel_shift = 0;
+        if (st->ptr_accel_shift > 2)
+            st->ptr_accel_shift = 2;
+        while (left > 0) {
+            uint64_t to_raise;
+            if (st->ptr_accel_shift >= 2) {
+                magnitude += left * 4u;
+                st->ptr_accel_count =
+                    (int)((st->ptr_accel_count + left) % 10u);
+                left = 0;
+                break;
+            }
+            to_raise = (uint64_t)(10 - st->ptr_accel_count);
+            if (left < to_raise) {
+                magnitude += left *
+                             (uint64_t)(1 << st->ptr_accel_shift);
+                st->ptr_accel_count += (int)left;
+                left = 0;
+            } else {
+                /* Steps before the raise use the old
+                 * shift; the raising step itself uses the new
+                 * one (the 10th step is already doubled). */
+                magnitude += (to_raise - 1) *
+                                 (uint64_t)(1 << st->ptr_accel_shift) +
+                             (uint64_t)(2 << st->ptr_accel_shift);
+                left -= to_raise;
+                st->ptr_accel_count = 0;
+                st->ptr_accel_shift++;
+            }
+        }
     }
-    return steps;
+    nx = (int64_t)st->ptr_x + (int64_t)dx_table[dir] *
+                                 (int64_t)magnitude;
+    ny = (int64_t)st->ptr_y + (int64_t)dy_table[dir] *
+                                 (int64_t)magnitude;
+    st->ptr_x = nx < 0 ? 0 : nx > 310 ? 310 : (int)nx;
+    st->ptr_y = ny < 0 ? 0 : ny > 190 ? 190 : (int)ny;
+    return steps > 2147483647u ? 2147483647 : (int)steps;
 }
 
 int dk_creator_pointer_advance_ms(dk_creator_state_t *st,

@@ -99,7 +99,19 @@ static bool g_blob_owned[DK_BLOB_SLOTS];
  * segment space is finite (16384 values), so a stale pointer
  * could alias again only after 16384 further new-base
  * registrations; same-base re-registration (static buffers on
- * every zone load) keeps its segment and consumes none. */
+ * every zone load) keeps its segment and consumes none.
+ * Accepted bound, decided on this evidence: the segment is a
+ * u16 in every stored far pointer, so any scheme reuses a
+ * value after at most 16384 distinct generations; widening
+ * into segment values below 0xC000 would let original-game
+ * segment values stored in state resolve into blobs, and
+ * refusing registration once the space is exhausted would
+ * break a long session outright.  A live blob's segment is
+ * never reused (alloc_blob_segment skips live values), so
+ * aliasing needs a stale pointer held across a full cycle,
+ * and even then resolution stays inside the new blob's
+ * registered length.  The wrap behaviour is pinned by a
+ * regression test that cycles the whole segment space. */
 static uint16_t g_blob_seg[DK_BLOB_SLOTS];
 static uint16_t g_next_blob_seg = DK_BLOB_SEG_BASE;
 
@@ -446,8 +458,20 @@ static const uint8_t *resolve_farptr_len(const dk_engine_state_t *st,
             *len_out = (size_t)(0x70F0u - fp.offset);
         return p;
     }
-    if (fp.segment == 0xA000u)
-        return NULL; /* VGA: the caller uses the draw target */
+    if (fp.segment == 0xA000u) {
+        /* VGA: the current draw target plus the offset, as
+         * in the original (A000:offset names framebuffer +
+         * offset).  Production far pointers are A000:0000,
+         * so this only changes corrupt-state pointers, which
+         * previously resolved to the target base with the
+         * offset silently dropped.  An offset at/past the
+         * target length fails closed. */
+        if ((size_t)fp.offset >= g_target_len)
+            return NULL;
+        if (len_out)
+            *len_out = g_target_len - fp.offset;
+        return g_target + fp.offset;
+    }
     slot = blob_slot_for_segment(fp.segment);
     if (slot >= 0) {
         if (fp.offset < g_blob_len[slot]) {
@@ -462,30 +486,22 @@ static const uint8_t *resolve_farptr_len(const dk_engine_state_t *st,
 
 uint8_t *dk_eng_resolve_farptr(dk_engine_state_t *st, dk_farptr_t fp)
 {
-    if (fp.segment == 0xA000u)
-        return g_target;
     /* A stored frame_buffer_ptr value (A000:0000, or a heap buffer
-     * the loader installed) resolves to the current target when
-     * its segment is VGA; DGROUP/registry pointers resolve below. */
+     * the loader installed) resolves to the current target plus
+     * its offset when its segment is VGA; DGROUP/registry
+     * pointers resolve in the shared helper. */
     return (uint8_t *)resolve_farptr_len(st, fp, NULL);
 }
 
 const uint8_t *dk_eng_resolve_farptr_c(const dk_engine_state_t *st,
                                        dk_farptr_t fp)
 {
-    if (fp.segment == 0xA000u)
-        return g_target;
     return resolve_farptr_len(st, fp, NULL);
 }
 
 uint8_t *dk_eng_resolve_farptr_len(dk_engine_state_t *st,
                                    dk_farptr_t fp, size_t *len_out)
 {
-    if (fp.segment == 0xA000u) {
-        if (len_out)
-            *len_out = g_target_len;
-        return g_target;
-    }
     return (uint8_t *)resolve_farptr_len(st, fp, len_out);
 }
 
@@ -493,11 +509,6 @@ const uint8_t *dk_eng_resolve_farptr_c_len(const dk_engine_state_t *st,
                                            dk_farptr_t fp,
                                            size_t *len_out)
 {
-    if (fp.segment == 0xA000u) {
-        if (len_out)
-            *len_out = g_target_len;
-        return g_target;
-    }
     return resolve_farptr_len(st, fp, len_out);
 }
 
@@ -1456,18 +1467,6 @@ static void blit_sprite_to(int id, int x, int bottom_y, uint8_t *dst,
     }
     if (rows <= 0)
         return;
-    if (0) {
-        int skip = 0;
-        int k;
-        for (k = 0; k < skip; k++) {
-            const uint8_t *next = sprite_skip_row(p, end);
-            if (!next)
-                return;
-            p = next;
-        }
-        (void)skip;
-    }
-
     /* X clip. */
     {
         int left = 0, visible = width;
@@ -1512,9 +1511,17 @@ void dk_eng_FUN_2ca0_0190(int mode, int x, int y, dk_farptr_t dst,
      * VGA frame buffer; any other resolved pointer is used as-is.
      * (Call sites pass st->frame_buffer_ptr, which is A000:0000 in
      * the file image and is swapped to a heap buffer at runtime.) */
-    if (dst.segment == 0xA000u || dst.segment == 0) {
+    if (dst.segment == 0) {
         dst_buf = g_target;
         dst_len = g_target_len;
+    } else if (dst.segment == 0xA000u) {
+        /* VGA destination: target plus offset, bounded like
+         * the resolver; an out-of-range offset draws nothing
+         * instead of drawing at the base. */
+        if ((size_t)dst.offset >= g_target_len)
+            return;
+        dst_buf = g_target + dst.offset;
+        dst_len = g_target_len - dst.offset;
     } else {
         dst_buf = (uint8_t *)resolve_farptr_len(NULL, dst, &dst_len);
         if (!dst_buf) {

@@ -185,8 +185,12 @@ static uint8_t *dk_scr_resolve_buf_len(dk_engine_state_t *st,
 
     *out_len = 0;
     if (fp.segment == 0xA000u) {
-        *out_len = dk_eng_renderer_target_len();
-        return dk_eng_renderer_target();
+        /* VGA: target plus offset, bounded (see renderer). */
+        size_t target_len = dk_eng_renderer_target_len();
+        if ((size_t)fp.offset >= target_len)
+            return NULL;
+        *out_len = target_len - fp.offset;
+        return dk_eng_renderer_target() + fp.offset;
     }
     base = dk_eng_renderer_registered_blob(fp);
     if (base != NULL) {

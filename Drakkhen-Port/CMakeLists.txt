@@ -1,7 +1,7 @@
 # Drakkhen port -- CMake build.
 #
-# Windows 11 (first target), Linux, macOS. See docs/PORT_README.md
-# for the step-by-step build instructions per platform.
+# Windows 11 (first target), Linux, macOS. See the top-level
+# README for the build instructions per platform.
 #
 # Options:
 #   DRAKKHEN_USE_STUB=ON   build with the no-op stub platform instead of
@@ -369,7 +369,7 @@ else()
 
   if(NOT SDL2_FOUND)
     message(FATAL_ERROR
-      "SDL2 not found. Either install it (see docs/PORT_README.md -- "
+      "SDL2 not found. Either install it ("
       "vcpkg on Windows, libsdl2-dev on Linux, SDL2 via Homebrew "
       "on macOS), or configure with -DDRAKKHEN_USE_STUB=ON for a "
       "headless build with no dependencies.")
@@ -516,6 +516,11 @@ add_subdirectory(src/engine/main)
 # cannot resolve that cycle, so each library PUBLIC-links the other six;
 # CMake repeats the cycle members on every link line as needed.  (This
 # is also what makes a future main executable link cleanly.)
+# Executables also wrap the cycle in -Wl,--start-group where the
+# linker supports it: GNU ld does, including MinGW (PLATFORM_ID is
+# Windows there, so keying the flag off the platform alone broke
+# the MinGW test links); MSVC and Apple ld64 do not, and rely on
+# the repetition above.
 foreach(_sub helpers combat screens renderer scripts spells world)
   foreach(_other helpers combat screens renderer scripts spells world)
     if(NOT _sub STREQUAL _other)
@@ -598,5 +603,3 @@ target_include_directories(drakkhen_engine_main_stubs PRIVATE
 )
 target_link_libraries(drakkhen_engine_main_stubs PUBLIC drakkhen_core)
 
-# Mechanics smart script (mathematical model + solver +
-# differential probe against the real engine functions).

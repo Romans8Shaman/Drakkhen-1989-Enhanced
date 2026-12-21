@@ -733,8 +733,14 @@ uint32_t drak_ticks_ms(void) {
 }
 
 void drak_sleep_ms(uint32_t ms) {
-    if (g_headless)
-        return; /* pacing only; see drak_platform_set_headless */
+    if (g_headless || drak_script_input_active())
+        return; /* pacing only; see drak_platform_set_headless.
+                 * Scripted runs are pump-counted and deterministic
+                 * (creator pointer timer, input-wait sleep), so
+                 * real-time pacing only made them slow and
+                 * load-dependent: test_creator took 135 s stub /
+                 * >300 s SDL2 under load. Real play has no scripted
+                 * input and still paces. */
     SDL_Delay(ms);
 }
 

@@ -978,7 +978,17 @@ void dk_eng_FUN_1564_1a02(dk_engine_state_t *st, int idx, uint16_t x,
 void dk_eng_damage(dk_engine_state_t *st, dk_char_record_t *rec,
                    int amount)
 {
-    int hp = (int)rec->hp_cur - amount;
+    int hp;
+    /* Damage contract: a negative amount is not healing.
+     * No caller passes one (attacks and spell damage are
+     * guarded positive, script fields are masked small), but
+     * an unguarded negative wrapped hp_cur through the u8
+     * cast below and INT_MIN overflowed the subtraction.
+     * Clamp to 0, preserving the existing zero-amount
+     * behaviour (flags set, death handling if already at 0). */
+    if (amount < 0)
+        amount = 0;
+    hp = (int)rec->hp_cur - amount;
 
     if (hp < 0)
         hp = 0;
@@ -1259,6 +1269,13 @@ void dk_eng_apply_damage(dk_engine_state_t *st, int damage,
 {
     int code;
 
+    /* Damage contract: non-positive damage is a no-op hit.
+     * Every caller already guards damage > 0; without this a
+     * negative amount took the non-lethal branch, awarded
+     * XP from the unsigned wrap of damage * xp_pool, and
+     * wrapped hp_cur upward. */
+    if (damage <= 0)
+        return;
     if (dk_combat_rec_state_22(target) != 0 || target->hp_cur == 0)
         return;
     if (!qol_friendly_allows(st, attacker, target, 0))

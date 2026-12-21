@@ -1,6 +1,10 @@
 Drakkhen port for Windows 11 -- README
 =====================================
 
+Version: Drakkhen Port
+Decompile-bug fixes only; original mechanics are preserved
+exactly, including original design bugs.
+
 This is a portable-C rewrite (from decompilation/disassembly of
 the original, not a clean-room reimplementation) of the 1989 PC
 game Drakkhen that runs on modern Windows. It contains NO game

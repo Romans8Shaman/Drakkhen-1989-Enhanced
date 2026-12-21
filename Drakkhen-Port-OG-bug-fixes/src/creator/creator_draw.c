@@ -121,31 +121,41 @@ void dk_creator_copy_rect(dk_creator_state_t *st,
                           uint8_t *dst, int dx, int dy,
                           int w, int h)
 {
-    int row;
+    /* Intersect the requested rectangle with both
+     * 320x200 buffers first, in 64-bit: the old row loop walked
+     * all h rows skipping off-screen ones (an extreme h hung
+     * the frame) and sy + row / sx + w overflowed int for
+     * extreme origins.  Off-screen pixels were never copied,
+     * so the intersection is exact. */
+    int64_t row_lo = 0, row_hi = h;
+    int64_t col_lo = 0, col_hi = w;
+    int64_t row;
     (void)st;
     if (!src || !dst || w <= 0 || h <= 0)
         return;
-    for (row = 0; row < h; row++) {
-        int syy = sy + row, dyy = dy + row;
-        if (syy < 0 || syy >= DRAK_VIDEO_H || dyy < 0 ||
-            dyy >= DRAK_VIDEO_H)
-            continue;
-        /* Clip the row horizontally to both buffers. */
-        {
-            int x0 = 0, x1 = w;
-            if (sx + x0 < 0)
-                x0 = -sx;
-            if (dx + x0 < 0)
-                x0 = -dx;
-            if (sx + x1 > DRAK_VIDEO_W)
-                x1 = DRAK_VIDEO_W - sx;
-            if (dx + x1 > DRAK_VIDEO_W)
-                x1 = DRAK_VIDEO_W - dx;
-            if (x0 < x1)
-                memcpy(dst + dyy * DRAK_VIDEO_W + dx + x0,
-                       src + syy * DRAK_VIDEO_W + sx + x0,
-                       (size_t)(x1 - x0));
-        }
+    if (row_lo < -(int64_t)sy)
+        row_lo = -(int64_t)sy;
+    if (row_lo < -(int64_t)dy)
+        row_lo = -(int64_t)dy;
+    if (row_hi > (int64_t)DRAK_VIDEO_H - sy)
+        row_hi = (int64_t)DRAK_VIDEO_H - sy;
+    if (row_hi > (int64_t)DRAK_VIDEO_H - dy)
+        row_hi = (int64_t)DRAK_VIDEO_H - dy;
+    if (col_lo < -(int64_t)sx)
+        col_lo = -(int64_t)sx;
+    if (col_lo < -(int64_t)dx)
+        col_lo = -(int64_t)dx;
+    if (col_hi > (int64_t)DRAK_VIDEO_W - sx)
+        col_hi = (int64_t)DRAK_VIDEO_W - sx;
+    if (col_hi > (int64_t)DRAK_VIDEO_W - dx)
+        col_hi = (int64_t)DRAK_VIDEO_W - dx;
+    if (row_lo >= row_hi || col_lo >= col_hi)
+        return;
+    for (row = row_lo; row < row_hi; row++) {
+        int syy = (int)(sy + row), dyy = (int)(dy + row);
+        memcpy(dst + dyy * DRAK_VIDEO_W + dx + (int)col_lo,
+               src + syy * DRAK_VIDEO_W + sx + (int)col_lo,
+               (size_t)(col_hi - col_lo));
     }
 }
 
@@ -420,6 +430,8 @@ int dk_creator_text_width(dk_creator_state_t *st, const char *text)
     for (p = (const unsigned char *)text; *p; p++) {
         int gw = dk_font_glyph_width(&st->font, *p);
         w += (gw == 0 ? 2 : gw) + 1;
+        if (w > 100000)
+            return w; /* Cap: a huge string must not overflow */
     }
     return w;
 }
@@ -434,9 +446,16 @@ void dk_creator_draw_text(dk_creator_state_t *st, int x, int y,
     int cx = x;
     if (!dst || !st->font_loaded || !text)
         return;
+    /* Glyphs only advance right from x and span
+     * y..y+6: wholly off-screen text drew nothing but an
+     * extreme x overflowed cx (structured-fuzz UBSan). */
+    if (x >= DRAK_VIDEO_W || y >= DRAK_VIDEO_H || y + 7 <= 0)
+        return;
     for (p = (const unsigned char *)text; *p; p++) {
         int gw = dk_font_glyph_width(&st->font, *p);
         int row, col;
+        if (cx >= DRAK_VIDEO_W)
+            break;
         if (gw == 0) {
             cx += 2;
         } else {
@@ -475,16 +494,23 @@ void dk_creator_draw_number_at(dk_creator_state_t *st, int x, int y,
     char buf[16];
     /* The original's itoa (1c6a:0000) handles negatives; the
      * creator only ever draws non-negative values here. */
-    int n = value, i = 0, j;
+    int i = 0, j;
     char tmp[16];
+    /* Unsigned magnitude so INT_MIN and other
+     * negatives format with their sign, as the original itoa
+     * did (the old loop drew an empty string for them). */
+    unsigned n = value < 0 ? 0u - (unsigned)value
+                           : (unsigned)value;
     if (n == 0) {
         dk_creator_draw_text(st, x, y, "0");
         return;
     }
     while (n > 0) {
-        tmp[i++] = (char)('0' + (n % 10));
-        n /= 10;
+        tmp[i++] = (char)('0' + (n % 10u));
+        n /= 10u;
     }
+    if (value < 0)
+        tmp[i++] = '-';
     for (j = 0; j < i; j++)
         buf[j] = tmp[i - 1 - j];
     buf[i] = '\0';
@@ -679,51 +705,62 @@ static void draw_sprite_to(int id, int x, int bottom_y, uint8_t *dst,
     end = blob_base + blob_len;
     p = hdr + 4;
 
-    /* Bottom-anchored: the top row is bottom_y - height + 1. */
-    top_y = bottom_y - height + 1;
-
-    /* Bottom clip: drop rows below the clip rectangle. */
-    rows = height;
-    if (top_y + rows - 1 > g_clip_y1)
-        rows = g_clip_y1 - top_y + 1;
-    if (rows <= 0)
-        return;
-    /* Top clip: skip whole rows above the clip rectangle. */
-    if (top_y < g_clip_y0) {
-        int skip = g_clip_y0 - top_y;
-        int k;
-        for (k = 0; k < skip; k++) {
-            const uint8_t *next = sprite_skip_row(p, end);
-            if (!next)
-                return;
-            p = next;
-        }
-        rows -= skip;
-        top_y = g_clip_y0;
-        if (rows <= 0)
-            return;
-    }
-
-    /* X clip. */
+    /* Clip in 64-bit: extreme origins/clip bounds
+     * overflowed the int arithmetic below (bottom_y - height,
+     * g_clip_x0 - x, x + width; structured-fuzz UBSan), and a
+     * huge top skip walked encoded rows past the sprite.
+     * The intersection is exact: off-clip/off-screen pixels
+     * were never written. */
     {
-        int left = 0, visible = width;
-        int dst_x = x;
-        if (x < g_clip_x0) {
-            left = g_clip_x0 - x;
-            dst_x = g_clip_x0;
-            visible -= left;
-        }
-        if (x + width > g_clip_x1 + 1)
-            visible -= (x + width) - (g_clip_x1 + 1);
-        if (visible <= 0)
+        int64_t top = (int64_t)bottom_y - height + 1;
+        int64_t rows64 = height;
+        int64_t left64 = 0, visible64 = width, dst_x64 = x;
+        if (top + rows64 - 1 > g_clip_y1)
+            rows64 = (int64_t)g_clip_y1 - top + 1;
+        if (rows64 <= 0)
             return;
-        for (row = 0; row < rows; row++) {
-            const uint8_t *next;
-            if (!sprite_decode_row(p, end, width, pix, trans, &next))
+        if (top < g_clip_y0) {
+            int64_t skip = (int64_t)g_clip_y0 - top;
+            int64_t k;
+            if (skip >= rows64)
                 return;
-            p = next;
-            sprite_blit_row(dst, dst_x, top_y + row, pix, trans,
-                            width, left, visible, opaque, flip);
+            for (k = 0; k < skip; k++) {
+                const uint8_t *next = sprite_skip_row(p, end);
+                if (!next)
+                    return;
+                p = next;
+            }
+            rows64 -= skip;
+            top = g_clip_y0;
+        }
+        if (x < g_clip_x0) {
+            left64 = (int64_t)g_clip_x0 - x;
+            dst_x64 = g_clip_x0;
+        }
+        visible64 = (int64_t)width - left64;
+        if ((int64_t)x + width > (int64_t)g_clip_x1 + 1)
+            visible64 -= (int64_t)x + width -
+                         ((int64_t)g_clip_x1 + 1);
+        if (visible64 <= 0 || dst_x64 >= DRAK_VIDEO_W ||
+            dst_x64 + visible64 <= 0 || top >= DRAK_VIDEO_H ||
+            top + rows64 <= 0)
+            return;
+        top_y = (int)top;
+        rows = (int)rows64;
+        /* X clip. */
+        {
+            int left = (int)left64, visible = (int)visible64;
+            int dst_x = (int)dst_x64;
+            for (row = 0; row < rows; row++) {
+                const uint8_t *next;
+                if (!sprite_decode_row(p, end, width, pix, trans,
+                                       &next))
+                    return;
+                p = next;
+                sprite_blit_row(dst, dst_x, top_y + row, pix,
+                                trans, width, left, visible,
+                                opaque, flip);
+            }
         }
     }
 }
@@ -737,11 +774,12 @@ void dk_creator_draw_sprite(dk_creator_state_t *st, int id, int x, int y)
     if (!dst)
         return;
     if ((id & 0x4000) != 0) {
-        if (st->scene)
+        if (st->scene && st->spoc && st->scene >= st->spoc &&
+            (size_t)(st->scene - st->spoc) < st->spoc_len)
             draw_sprite_to(id, x, y, dst, st->scene,
                            st->spoc_len - (size_t)(st->scene - st->spoc));
     } else {
-        if (st->sprites)
+        if (st->sprites && st->scene && st->scene > st->sprites)
             draw_sprite_to(id, x, y, dst, st->sprites,
                            (size_t)(st->scene - st->sprites));
     }
@@ -763,7 +801,9 @@ void dk_creator_draw_sprite_blob(dk_creator_state_t *st,
  * the background image goes onto the background buffer. */
 void dk_creator_draw_background(dk_creator_state_t *st)
 {
-    if (!st->fb_bg || !st->scene)
+    if (!st->fb_bg || !st->scene || !st->spoc ||
+        st->scene < st->spoc ||
+        (size_t)(st->scene - st->spoc) >= st->spoc_len)
         return;
     draw_sprite_to(0x4000, 0, DRAK_VIDEO_H - 1, st->fb_bg,
                    st->scene,

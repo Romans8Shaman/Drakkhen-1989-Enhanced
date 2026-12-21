@@ -690,7 +690,17 @@ static int s_ptr_clock_valid;
 #define DK_PTR_PIT_HZ 1193182u
 #define DK_PTR_STEP_SCALED (21844u * 1000u)
 
-static void engine_pointer_step(dk_engine_state_t *st)
+/* Fast-forward the owed steps in closed form
+ * instead of stepping one by one: a huge elapsed time (a
+ * multi-week suspend, a tick-counter wrap) owed hundreds of
+ * millions of steps and hung the pump catching up.  Direction
+ * is fixed for the whole advance, acceleration saturates at
+ * shift 2 after at most two raises, and the pointer clamps
+ * monotonically, so the result -- position, accel
+ * count/shift, remainder -- is exactly the per-step loop's
+ * (the creator's advance does the same). */
+static void engine_pointer_advance_scaled(dk_engine_state_t *st,
+                                          uint64_t scaled)
 {
     static const int8_t dx_table[16] = {
         0, 0, 0, 0, -1, -1, -1, 0, 1, 1, 1, 0, 0, 0, 0, 0
@@ -698,29 +708,59 @@ static void engine_pointer_step(dk_engine_state_t *st)
     static const int8_t dy_table[16] = {
         0, -1, 1, 0, 0, -1, 1, 0, 0, -1, 1, 0, 0, 0, 0, 0
     };
-    int dir = st->pointer_state.dir_bits & 0x0F;
-    int x, y;
+    uint64_t total = s_ptr_step_accum + scaled;
+    uint64_t left = total / DK_PTR_STEP_SCALED;
+    uint64_t magnitude = 0;
+    int dir;
+    int64_t nx, ny;
 
+    s_ptr_step_accum = total % DK_PTR_STEP_SCALED;
+    if (left == 0)
+        return;
+    dir = st->pointer_state.dir_bits & 0x0F;
     if (dir == 0) {
         s_ptr_accel_shift = 0;
         s_ptr_accel_count = 0;
     } else {
-        s_ptr_accel_count++;
-        if (s_ptr_accel_count == 10) {
+        if (s_ptr_accel_count < 0 || s_ptr_accel_count > 9)
             s_ptr_accel_count = 0;
-            s_ptr_accel_shift++;
-            if (s_ptr_accel_shift > 2)
-                s_ptr_accel_shift = 2;
+        if (s_ptr_accel_shift < 0)
+            s_ptr_accel_shift = 0;
+        if (s_ptr_accel_shift > 2)
+            s_ptr_accel_shift = 2;
+        while (left > 0) {
+            uint64_t to_raise;
+            if (s_ptr_accel_shift >= 2) {
+                magnitude += left * 4u;
+                s_ptr_accel_count =
+                    (int)((s_ptr_accel_count + left) % 10u);
+                left = 0;
+                break;
+            }
+            to_raise = (uint64_t)(10 - s_ptr_accel_count);
+            if (left < to_raise) {
+                magnitude += left *
+                             (uint64_t)(1 << s_ptr_accel_shift);
+                s_ptr_accel_count += (int)left;
+                left = 0;
+            } else {
+                magnitude += (to_raise - 1) *
+                                 (uint64_t)(1 << s_ptr_accel_shift) +
+                             (uint64_t)(2 << s_ptr_accel_shift);
+                left -= to_raise;
+                s_ptr_accel_count = 0;
+                s_ptr_accel_shift++;
+            }
         }
     }
-    x = (int)st->pointer_state.ptr_x +
-        dx_table[dir] * (1 << s_ptr_accel_shift);
-    y = (int)st->pointer_state.ptr_y +
-        dy_table[dir] * (1 << s_ptr_accel_shift);
+    nx = (int64_t)st->pointer_state.ptr_x +
+         (int64_t)dx_table[dir] * (int64_t)magnitude;
+    ny = (int64_t)st->pointer_state.ptr_y +
+         (int64_t)dy_table[dir] * (int64_t)magnitude;
     st->pointer_state.ptr_x =
-        (uint16_t)(x < 0 ? 0 : x > 310 ? 310 : x);
+        (uint16_t)(nx < 0 ? 0 : nx > 310 ? 310 : nx);
     st->pointer_state.ptr_y =
-        (uint16_t)(y < 0 ? 0 : y > 190 ? 190 : y);
+        (uint16_t)(ny < 0 ? 0 : ny > 190 ? 190 : ny);
 }
 
 static void engine_pointer_timer_update(dk_engine_state_t *st,
@@ -730,24 +770,14 @@ static void engine_pointer_timer_update(dk_engine_state_t *st,
 
     if (drak_script_input_active()) {
         s_ptr_clock_valid = 0;
-        if (!passive) {
-            s_ptr_step_accum += DK_PTR_STEP_SCALED;
-            while (s_ptr_step_accum >= DK_PTR_STEP_SCALED) {
-                s_ptr_step_accum -= DK_PTR_STEP_SCALED;
-                engine_pointer_step(st);
-            }
-        }
+        if (!passive)
+            engine_pointer_advance_scaled(st, DK_PTR_STEP_SCALED);
         return;
     }
     now = drak_ticks_ms();
-    if (s_ptr_clock_valid) {
-        s_ptr_step_accum +=
-            (uint64_t)(now - s_ptr_clock_ms) * DK_PTR_PIT_HZ;
-        while (s_ptr_step_accum >= DK_PTR_STEP_SCALED) {
-            s_ptr_step_accum -= DK_PTR_STEP_SCALED;
-            engine_pointer_step(st);
-        }
-    }
+    if (s_ptr_clock_valid)
+        engine_pointer_advance_scaled(
+            st, (uint64_t)(now - s_ptr_clock_ms) * DK_PTR_PIT_HZ);
     s_ptr_clock_ms = now;
     s_ptr_clock_valid = 1;
 }
@@ -2732,8 +2762,6 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     uint8_t *npc;
     size_t npc_len;
     int npc_count = 0;
-    uint8_t *cur;
-    uint8_t *end;
     dk_farptr_t npc_blob;
     int i;
     if (!st)
@@ -2914,8 +2942,13 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
      * fake {0,0} even though the chunk was already registered
      * for npc_record_ptrs. */
     st->unk_6778 = npc_blob;
-    cur = npc;
-    end = npc ? npc + npc_len : NULL;
+    /* The walk below advances a byte offset, not a pointer:
+     * stepping a pointer 6/18/2 bytes from a position the
+     * bounds check only proved 2 bytes readable formed a
+     * pointer past the chunk allocation, which is undefined
+     * behaviour even though it was never dereferenced there.
+     * An offset past the end is well-defined and every read
+     * stays behind the same bounds checks as before. */
     st->ui_char_flag = 0;
     /* Clear the record pointers before the walk.  On a
      * failed NPC load (or a zone with fewer records) the entries
@@ -2926,26 +2959,32 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
      * live data instead of failing cleanly. */
     for (i = 0; i < 32; i++)
         st->npc_record_ptrs[i] = (dk_farptr_t){ 0, 0 };
-    while (cur && cur + 2 <= end && dk_load_u16(cur) != 0) {
-        if (npc_count < 32) {
-            size_t byte_off = (size_t)(cur - npc);
-            st->npc_record_ptrs[npc_count].offset =
-                (uint16_t)(npc_blob.offset + byte_off);
-            st->npc_record_ptrs[npc_count].segment =
-                npc_blob.segment;
+    {
+        size_t pos = 0;
+        while (npc && pos + 2 <= npc_len &&
+               dk_load_u16(npc + pos) != 0) {
+            if (npc_count < 32) {
+                st->npc_record_ptrs[npc_count].offset =
+                    (uint16_t)(npc_blob.offset + pos);
+                st->npc_record_ptrs[npc_count].segment =
+                    npc_blob.segment;
+            }
+            npc_count++;
+            pos += 6;
+            while (pos + 2 <= npc_len &&
+                   dk_load_u16(npc + pos) != 0)
+                pos += 4;
+            pos += 18;
+            while (pos + 2 <= npc_len &&
+                   dk_load_u16(npc + pos) != 0)
+                pos += 4;
+            pos += 2;
         }
-        npc_count++;
-        cur += 6;
-        while (cur + 2 <= end && dk_load_u16(cur) != 0)
-            cur += 4;
-        cur += 18;
-        while (cur + 2 <= end && dk_load_u16(cur) != 0)
-            cur += 4;
-        cur += 2;
+        st->npc_record_count = (uint16_t)npc_count;
+        if (npc && pos + 4 <= npc_len)
+            st->ui_char_flag =
+                (uint8_t)dk_load_u16(npc + pos + 2);
     }
-    st->npc_record_count = (uint16_t)npc_count;
-    if (cur && cur + 4 <= end)
-        st->ui_char_flag = (uint8_t)dk_load_u16(cur + 2);
     /* Party-record initialisation: each member's 0x3A byte is the
      * NPC count, 0x3B is the zone's ui_char_flag, and the sprite
      * positions are (i*60+30, 0x7A). */
@@ -3409,8 +3448,12 @@ static uint8_t *resolve_buf_len(dk_engine_state_t *st, dk_farptr_t fp,
     const uint8_t *base;
     *out_len = 0;
     if (fp.segment == 0xA000u) {
-        *out_len = dk_eng_renderer_target_len();
-        return dk_eng_renderer_target();
+        /* VGA: target plus offset, bounded (see renderer). */
+        size_t target_len = dk_eng_renderer_target_len();
+        if ((size_t)fp.offset >= target_len)
+            return NULL;
+        *out_len = target_len - fp.offset;
+        return dk_eng_renderer_target() + fp.offset;
     }
     base = dk_eng_renderer_registered_blob(fp);
     if (base != NULL) {
