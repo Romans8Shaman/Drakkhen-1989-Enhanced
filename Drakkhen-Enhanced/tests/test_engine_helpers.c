@@ -50,6 +50,10 @@
 #include <unistd.h>
 #endif
 
+/* File-scope declaration: MSVC warns (C4210) on a function
+ * declaration given file scope from inside a block. */
+void dk_eng_FUN_2f44_0037(dk_engine_state_t *st, const char *text);
+
 /* mkdir() takes a mode on POSIX; Windows has _mkdir (direct.h)
  * with no mode.  (Windows-build fix, 2026-11-28; MSVC name
  * fixed  -- plain mkdir is only a MinGW/deprecated alias.) */
@@ -3095,8 +3099,6 @@ int main(int argc, char **argv) {
      * so the sink writes to stdout (exit banner/messages), it
      * does not discard.  Capture stdout to a file and verify. */
     {
-        extern void dk_eng_FUN_2f44_0037(dk_engine_state_t *st,
-                                         const char *text);
         const char *cap = "helpers_formatter_out.txt";
         char buf[64];
         FILE *f;
