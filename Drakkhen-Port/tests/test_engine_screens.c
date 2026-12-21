@@ -1037,6 +1037,9 @@ static void test_sound_contract(dk_engine_state_t *st)
      * no-op (00df returns early on a NULL state): the mode
      * stays 5. */
     dk_eng_screens_attach_state(NULL);
+    dk_eng_FUN_11dc_073f(NULL, 9);
+    check(dk_eng_renderer_font_mode() == 5,
+          "073f twin with NULL state is a no-op");
     dk_11dc_073f(9);
     check(dk_eng_renderer_font_mode() == 5 &&
               dk_eng_renderer_font_installed(),
@@ -1829,6 +1832,186 @@ static void test_0eb1_0e9c(dk_engine_state_t *st)
     st->unk_6df8 = 10;
     check(dk_eng_FUN_2743_0e9c(st) == 0,
           "0e9c: all-zero counters stop at 0");
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Shop buy/sell price differential (2743:0eb1 / 2743:0644).           */
+/*                                                                     */
+/* Exhaustive against the disassembly-derived formulas: every magic   */
+/* counter index 0..63 and regular counter index 0..203 at eleven     */
+/* haggle values (14,740 buy checks), and every item id 0..255 in     */
+/* both tables at four quantity/power patterns and four haggle        */
+/* values where the id (or id+1) is stocked, plus sampled not-found   */
+/* ids (4,804 sell checks).  All price arithmetic wraps at 16 bits;   */
+/* the discount subtracts ((price * haggle) & 0xFFFF) / 10.           */
+/* ------------------------------------------------------------------ */
+
+static void test_shop_differential(dk_engine_state_t *st)
+{
+    static const int haggles[] = { 0, 1, 2, 3, 5, 9, 10, 50, 255,
+                                   1000, 65535 };
+    static const int shaggles[] = { 0, 2, 10, 65535 };
+    long checks = 0;
+    long bad = 0;
+    size_t hi;
+    /* The sell handler's dialogue pacing sleeps are presentation
+     * only; headless makes them no-ops so 4,804 sells stay fast.
+     * Restored before returning so later tests see the default. */
+    drak_platform_set_headless(1);
+    int mode;
+    int idx;
+    int magic;
+    int id;
+    int q;
+
+    for (hi = 0; hi < sizeof(haggles) / sizeof(haggles[0]); hi++) {
+        for (mode = 0; mode < 2; mode++) {
+            int maxidx = (mode == 0) ? 64 : 204;
+            for (idx = 0; idx < maxidx; idx++) {
+                uint8_t *counters;
+                int entry;
+                int sub;
+                uint32_t price;
+                int r;
+                reset_state(st);
+                install_shop_pointers(st);
+                dk_eng_FUN_2743_02cf(st);
+                counters = (uint8_t *)st +
+                           ((mode == 0) ? 0x700C : 0x6F38);
+                if (mode == 0) {
+                    st->quest_counters_ptr =
+                        (dk_farptr_t){ 0x700C, DK_DGROUP_SEG };
+                }
+                memset(counters, 0, (mode == 0) ? 0x40 : 0xD4);
+                counters[idx] = 7;
+                st->unk_6df2 = (uint16_t)mode;
+                st->unk_6dfa = (uint16_t)idx;
+                st->unk_6dd0 = 0;
+                st->unk_7004 = 0;
+                st->unk_6df8 = 0x1FF;
+                st->unk_7054 = (uint16_t)haggles[hi];
+                r = dk_eng_FUN_2743_0eb1(st);
+                if (mode == 0) {
+                    entry = idx / 16;
+                    sub = idx % 16;
+                    price = shop_price(st, entry);
+                    if (entry == 2) {
+                        price += (uint32_t)sub * 10u + 600u;
+                    } else if (entry != 0) {
+                        price += (uint32_t)sub * 50u;
+                    }
+                } else {
+                    entry = idx / 4;
+                    sub = idx % 4;
+                    price = (uint32_t)(sub + 1) * (uint32_t)(sub + 1) *
+                            shop_price(st, entry);
+                }
+                price &= 0xFFFFu;
+                price = (price -
+                         ((price * (uint32_t)haggles[hi] & 0xFFFFu) /
+                          10u)) & 0xFFFFu;
+                checks += 5;
+                if (r != idx || st->unk_6de0.offset != entry ||
+                    st->unk_6e00 != sub || st->unk_6dfc != price ||
+                    st->unk_6de0.segment != 7) {
+                    bad++;
+                }
+            }
+        }
+    }
+    check(bad == 0 && checks == 14740,
+          "shop differential: %ld buy checks, %ld bad", checks, bad);
+
+    checks = 0;
+    bad = 0;
+    for (hi = 0; hi < sizeof(shaggles) / sizeof(shaggles[0]); hi++) {
+        for (magic = 0; magic < 2; magic++) {
+            for (id = 0; id < 256; id++) {
+                for (q = 0; q < 4; q++) {
+                    int variant = (id + q) % 24;
+                    int qty;
+                    int found = -1;
+                    int j;
+                    uint32_t expect = 100000u;
+                    reset_state(st);
+                    install_shop_pointers(st);
+                    dk_eng_FUN_2743_02cf(st);
+                    set_credit_rec(st, 0);
+                    st->party_records[0].jades = 100000u;
+                    st->haggle_modifier = (uint16_t)shaggles[hi];
+                    dg_set_u16(st, 0x6DCC, 145);
+                    dg_set_u16(st, 0x6DCE, 179);
+                    dg_set_u16(st, 0x6DDA, 2);
+                    if (magic) {
+                        st->party_records[0].magic_items[0].id =
+                            (uint8_t)id;
+                        st->party_records[0].magic_items[0].power =
+                            (uint8_t)(q * 5);
+                        st->party_records[0].magic_items[0].variant =
+                            (uint8_t)variant;
+                        st->unk_54f0 = 0x81;
+                        qty = (q * 5) & 0xF;
+                    } else {
+                        st->party_records[0].items[0].id = (uint8_t)id;
+                        st->party_records[0].items[0].qty =
+                            (uint8_t)(q + 4);
+                        st->unk_54f0 = 1;
+                        qty = (q + 4) & 3;
+                    }
+                    for (j = 0; j < 51 && found < 0; j++) {
+                        if (shop_entry(st, j)[0] == (uint8_t)id) {
+                            found = j;
+                        }
+                    }
+                    if (found < 0) {
+                        for (j = 0; j < 51 && found < 0; j++) {
+                            if (shop_entry(st, j)[0] ==
+                                (uint8_t)(id + 1)) {
+                                found = j;
+                            }
+                        }
+                    }
+                    if (found < 0 && !(hi == 0 && q == 0)) {
+                        continue;
+                    }
+                    dk_eng_conversation_handler(st);
+                    if (found >= 0) {
+                        uint32_t price = shop_price(st, found);
+                        if (magic) {
+                            int qq = qty;
+                            if (found == 2) {
+                                if (variant == 0) {
+                                    qq = 0;
+                                }
+                                price += (uint32_t)variant * 100u +
+                                         (uint32_t)qq * 10u;
+                            } else if (found != 0) {
+                                price += (uint32_t)qty * 50u;
+                            }
+                        } else {
+                            price *= (uint32_t)(qty + 1) *
+                                     (uint32_t)(qty + 1);
+                        }
+                        price &= 0xFFFFu;
+                        price = (price -
+                                 ((price *
+                                   (uint32_t)shaggles[hi] & 0xFFFFu) /
+                                  10u)) & 0xFFFFu;
+                        expect += price;
+                    }
+                    checks += 2;
+                    if (st->party_records[0].jades != expect ||
+                        st->unk_54f0 != 0) {
+                        bad++;
+                    }
+                }
+            }
+        }
+    }
+    drak_platform_set_headless(0);
+    check(bad == 0 && checks == 4804,
+          "shop differential: %ld sell checks, %ld bad", checks, bad);
 }
 
 /* ------------------------------------------------------------------ */
@@ -4076,6 +4259,45 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         dk_eng_FUN_11dc_1b81(st);
         check(st->unk_04b4 == 0x5E && st->save_globals.unk_eb == 41,
               "2n 1b81 101: cannot pay -> 0x5E, counter kept");
+        /* Signed/word semantics (11dc:1b81 disassembly): the quest
+         * counter is a signed byte.  0xC8 reads as -56, which is
+         * not past the table value 46, so the price is the
+         * sign-extended counter (0xFFC8) and the counter still
+         * increments.  Live counters (36..76) never reach this. */
+        reset_state(st);
+        st->save_globals.x = 8 * 0x200;
+        st->zone_sub = 0;
+        st->save_globals.unk_eb = 0xC8;
+        dk_eng_FUN_11dc_1b81(st);
+        check(st->unk_04b4 == 0xFFC8 &&
+              st->save_globals.unk_eb == 0xC9,
+              "2n 1b81 101: counter >= 0x80 compares signed");
+        /* zone_sub is the signed word at DS:0x67A0: a high byte of
+         * 0xFF makes it negative, so the 100 class yields
+         * zone_sub + 0x4C sign-extended, uncapped. */
+        reset_state(st);
+        st->save_globals.x = 0;
+        st->zone_sub = 0;
+        st->unk_67a1[0] = 0xFF;
+        dk_eng_FUN_11dc_1b81(st);
+        check(st->unk_04b4 == (uint16_t)(-256 + 0x4C),
+              "2n 1b81 100: zone_sub read as signed word");
+        /* The cost word sign-extends into the pay high word (cwd):
+         * a cost of 0x8000 is unaffordable at any live jade count,
+         * so the price falls back to 0x5E. */
+        reset_state(st);
+        st->save_globals.x = 8 * 0x200;
+        st->zone_sub = 1;
+        st->save_globals.unk_eb = 40;
+        dg_set_u16(st, 0x050C, 0x8000);
+        set_member(st, 0, 1, 10, 10, 100000);
+        set_member(st, 1, 1, 10, 10, 0);
+        set_member(st, 2, 1, 10, 10, 0);
+        set_member(st, 3, 1, 10, 10, 0);
+        dk_eng_FUN_11dc_1b81(st);
+        check(st->unk_04b4 == 0x5E &&
+              st->party_records[0].jades == 100000,
+              "2n 1b81 101: cost 0x8000 sign-extends, cannot pay");
     }
 
     /* ---- Interior chain 1c58 -> 1c88 -> 1856 ---- */
@@ -4414,6 +4636,8 @@ int main(int argc, char **argv)
     test_shop_table(&st);
     reset_state(&st);
     test_0eb1_0e9c(&st);
+    reset_state(&st);
+    test_shop_differential(&st);
     reset_state(&st);
     test_0520_062d(&st);
     reset_state(&st);

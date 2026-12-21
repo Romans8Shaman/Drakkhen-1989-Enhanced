@@ -255,7 +255,6 @@ static int creator_pointer_advance_scaled(dk_creator_state_t *st,
                 magnitude += left * 4u;
                 st->ptr_accel_count =
                     (int)((st->ptr_accel_count + left) % 10u);
-                left = 0;
                 break;
             }
             to_raise = (uint64_t)(10 - st->ptr_accel_count);

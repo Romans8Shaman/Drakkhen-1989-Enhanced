@@ -949,7 +949,14 @@ void dk_eng_FUN_11dc_06a6(dk_engine_state_t *st)
 /* 11dc:073f -- FUN_11dc_073f (state-taking twin) */
 void dk_eng_FUN_11dc_073f(dk_engine_state_t *st, int param)
 {
-    dk_eng_FUN_2e33_00df(st, dk_scr_farptr_at(st, 0x59D8), param);
+    dk_farptr_t font_fp;
+    if (st == NULL) {
+        font_fp.offset = 0;
+        font_fp.segment = 0;
+    } else {
+        font_fp = dk_scr_farptr_at(st, 0x59D8);
+    }
+    dk_eng_FUN_2e33_00df(st, font_fp, param);
 }
 
 /* 11dc:0756 -- FUN_11dc_0756 */
@@ -1895,13 +1902,22 @@ void dk_eng_FUN_11dc_1856(dk_engine_state_t *st, int code)
     }
 }
 
-/* 11dc:1b81 -- FUN_11dc_1b81: the building price code. */
+/* 11dc:1b81 -- FUN_11dc_1b81: the building price code.
+ * Disassembly-verified word/signed semantics: zone_sub is read as
+ * the signed 16-bit word at DS:0x67A0 (mov ax,0x67a0), the quest
+ * counter at DS:0x02EB is compared and sign-extended as a signed
+ * byte (cmp al,0x2eb / jl; mov al,0x2eb / cbw), and the cost word
+ * is sign-extended into the pay_richest high word (cwd).  Live
+ * values (zone_sub 0..14, counter 36..76, cost <= 4000) are
+ * unaffected; only crafted/corrupt save states diverge. */
 void dk_eng_FUN_11dc_1b81(dk_engine_state_t *st)
 {
     int price;
     int paid;
     int cost;
     int tx = (int)st->save_globals.x / 0x200;
+    int zone_sub_w = (int)(int16_t)(uint16_t)(
+        st->zone_sub | ((unsigned)st->unk_67a1[0] << 8));
     uint8_t flag = 0;
 
     price = (int)(int8_t)dk_scr_dgroup_u8(
@@ -1914,25 +1930,27 @@ void dk_eng_FUN_11dc_1b81(dk_engine_state_t *st)
         }
     }
     if (price == 100) {
-        price = (int)st->zone_sub + 0x4C;
+        price = zone_sub_w + 0x4C;
         if (price > 0x54) {
             price = 0x54;
         }
     }
     if (price == 0x65) {
         if ((int)(int8_t)dk_scr_dgroup_u8(
-                st, (uint16_t)(0x04D2 + 0x2A + st->zone_sub)) <
-            (int)st->save_globals.unk_eb) {
+                st, (uint16_t)(0x04FC + zone_sub_w)) <
+            (int)(int8_t)st->save_globals.unk_eb) {
             price = 0x5E;
         } else {
-            price = (int)st->save_globals.unk_eb;
+            price = (int)(int8_t)st->save_globals.unk_eb;
             st->save_globals.unk_eb =
                 (uint8_t)(st->save_globals.unk_eb + 1);
         }
         cost = (int)dk_scr_dgroup_u16(
-            st, (uint16_t)(0x050Au + (uint16_t)st->zone_sub * 2u));
-        paid = dk_eng_pay_richest(st, (uint16_t)cost,
-                                  (uint16_t)(cost >> 15));
+            st, (uint16_t)(0x050Au +
+                           ((uint16_t)zone_sub_w << 1)));
+        paid = dk_eng_pay_richest(
+            st, (uint16_t)cost,
+            (uint16_t)((cost & 0x8000) ? 0xFFFFu : 0u));
         if (paid == -1) {
             price = 0x5E;
         }
@@ -2030,7 +2048,7 @@ void dk_eng_FUN_13ad_0190(dk_engine_state_t *st, const char *msg)
     }
     st->frame_buffer_ptr = st->visible_page_ptr;
     dk_eng_FUN_13ad_0118(st, 100, 0x3F, 0xDE, 0x6E);
-    dk_11dc_073f(9);
+    dk_eng_FUN_11dc_073f(st, 9);
     if (msg == NULL) {
         line = dk_scr_farptr_str(st, st->msg_base_3[35]);
         w = dk_eng_FUN_2e33_0137(line);
@@ -2088,7 +2106,7 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
         }
         st->frame_buffer_ptr = st->visible_page_ptr;
-        dk_11dc_073f(9);
+        dk_eng_FUN_11dc_073f(st, 9);
         dk_eng_FUN_13ad_0118(st, 100, 0x3F, 0xDE, 0x6E);
         if (mode != 0) {
             y = 0x55;
@@ -2464,7 +2482,7 @@ void dk_eng_FUN_1a4a_02a7(dk_engine_state_t *st)
         if ((flags & 0x300u) != 0) {
             dk_scr_dgroup_set_u16(st, (uint16_t)(0x0C08u + (uint16_t)(i * 2)),
                                   (uint16_t)(flags - 0x100u));
-            dk_11dc_073f((int)(flags & 0xFFu));
+            dk_eng_FUN_11dc_073f(st, (int)(flags & 0xFFu));
             dk_eng_FUN_2d24_000a(0x57, i * 8 + 0x91, 0xE8, i * 8 + 0x99,
                                  0xD1);
             {
@@ -2660,9 +2678,9 @@ void dk_eng_FUN_1b20_0819(dk_engine_state_t *st, const dk_item_t *items,
         if ((slot->flags & 0x10u) != 0) {
             y = i * 8 + 0x1B;
             if ((slot->flags & 0x80u) == 0) {
-                dk_11dc_073f(7);
+                dk_eng_FUN_11dc_073f(st, 7);
             } else {
-                dk_11dc_073f(9);
+                dk_eng_FUN_11dc_073f(st, 9);
             }
             idx = (uint8_t)(dk_scr_dgroup_u8(st, (uint16_t)(0x1CB7u + slot->id)) &
                             0x7Fu);
@@ -2709,7 +2727,7 @@ void dk_eng_FUN_1b20_09bc(dk_engine_state_t *st)
     dk_char_record_t *rec = dk_scr_credit_rec(st);
     int total;
 
-    dk_11dc_073f(10);
+    dk_eng_FUN_11dc_073f(st, 10);
     if (rec == NULL) {
         return;
     }
@@ -2842,7 +2860,7 @@ void dk_eng_FUN_1b20_0ce4(dk_engine_state_t *st)
     }
     st->frame_buffer_ptr = st->unk_6766;
     saved_target = dk_scr_swap_target_to_fb(st, &saved_target_len);
-    dk_11dc_073f(5);
+    dk_eng_FUN_11dc_073f(st, 5);
     dk_eng_FUN_1b20_0bfe(st, 0x17);
     flags2 = (uint16_t)(dk_scr_rec_u16(rec, 0x0C) & 4u);
     /* class_index_map has 9 entries; a save class-mask nibble of
@@ -2856,7 +2874,7 @@ void dk_eng_FUN_1b20_0ce4(dk_engine_state_t *st)
     name = dk_scr_base_str(st, st->class_names_ptr, cls);
     dk_text_draw(0x58, 0x0F, name);
     dk_eng_FUN_1b20_0a21(st);
-    dk_11dc_073f(10);
+    dk_eng_FUN_11dc_073f(st, 10);
     dk_text_draw(0x8E, 0x0F, rec->name);
     dk_eng_FUN_1a4a_0261(st, 0xE6, 0x0F, (int)dk_scr_rec_u8(rec, 0x53));
     {
@@ -3446,7 +3464,7 @@ void dk_eng_FUN_1c82_0e5d(dk_engine_state_t *st, dk_char_record_t *rec,
                                    (uint16_t)dk_scr_rec_u8(rec, 0x55) * 0xEu)));
         dk_eng_FUN_2e33_00df(st, dk_scr_farptr_at(st, 0x6762), 0xDE);
         dk_scr_text_fb(st, x + 10, y + 5, str);
-        dk_11dc_073f(1);
+        dk_eng_FUN_11dc_073f(st, 1);
     } else {
         x = (int)dk_scr_dgroup_u16(st, 0x1E14);
         dk_eng_FUN_1c82_0e17(st, idx);
@@ -3645,7 +3663,7 @@ void dk_eng_FUN_2435_0f25(dk_engine_state_t *st, dk_char_record_t *rec,
         }
     }
     dk_eng_FUN_1b20_0bfe(st, 4);
-    dk_11dc_073f(5);
+    dk_eng_FUN_11dc_073f(st, 5);
     for (i = 0; i < (int)lines; i++) {
         /* Lines are NUL-separated strings at box+5 (4-byte header
          * + separator; original ptr walks +1,+1,+3).  Walk is
@@ -5396,7 +5414,7 @@ void dk_eng_shop_interior(dk_engine_state_t *st)
         dk_inventory_enter_save();
         dk_eng_FUN_2743_0000(st);
         dk_eng_FUN_11dc_07ac(st);
-        dk_11dc_073f(10);
+        dk_eng_FUN_11dc_073f(st, 10);
         dk_scr_dgroup_set_u16(st, 0x6DDA, st->pointer_state.buttons_b);
         dk_scr_dgroup_set_u16(st, 0x6DCC,
                               (uint16_t)st->pointer_state.ptr_x);

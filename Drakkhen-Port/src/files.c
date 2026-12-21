@@ -42,6 +42,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <direct.h>
+#include <fcntl.h>
 #include <io.h>
 #include <process.h>
 #include <shellapi.h>
@@ -192,6 +193,27 @@ static wchar_t *wide_path(const char *path) {
 }
 #endif /* _WIN32 */
 
+#ifdef _WIN32
+/* True when an existing file's ACL denies this user write
+ * access.  The read-only attribute alone missed that case:
+ * MoveFileExW replace needs only directory delete rights, so
+ * it silently replaced another user's save where a truncating
+ * write would have failed (the POSIX access(W_OK) twin).  A
+ * sharing violation is not a denial -- the replace itself
+ * will report it -- so only ERROR_ACCESS_DENIED counts. */
+static bool windows_write_denied(const wchar_t *wp) {
+    HANDLE h = CreateFileW(wp, GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE |
+                               FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        CloseHandle(h);
+        return false;
+    }
+    return GetLastError() == ERROR_ACCESS_DENIED;
+}
+#endif
+
 FILE *drak_fopen_utf8(const char *path, const char *mode) {
     if (!path || !mode)
         return NULL;
@@ -330,6 +352,89 @@ bool drak_is_regular_file_utf8(const char *path) {
 #endif
 }
 
+FILE *drak_fopen_regular_read_utf8(const char *path) {
+    if (!path)
+        return NULL;
+#ifdef _WIN32
+    {
+        wchar_t *wp = wide_path(path);
+        HANDLE h = wp ? CreateFileW(wp, GENERIC_READ,
+                                    FILE_SHARE_READ |
+                                        FILE_SHARE_WRITE |
+                                        FILE_SHARE_DELETE,
+                                    NULL, OPEN_EXISTING, 0, NULL)
+                      : INVALID_HANDLE_VALUE;
+        FILE *f = NULL;
+        free(wp);
+        if (h == INVALID_HANDLE_VALUE)
+            return NULL;
+        if (GetFileType(h) != FILE_TYPE_DISK) {
+            CloseHandle(h);
+            return NULL;
+        }
+        {
+            int fd = _open_osfhandle((intptr_t)h, _O_RDONLY);
+            if (fd >= 0)
+                f = _fdopen(fd, "rb");
+            if (!f) {
+                if (fd >= 0)
+                    _close(fd);
+                else
+                    CloseHandle(h);
+            }
+        }
+        return f;
+    }
+#else
+    {
+        /* O_NONBLOCK makes opening a FIFO succeed at once
+         * instead of waiting for a writer; fstat on the
+         * descriptor then decides, with no check/open race.
+         * It is cleared again for the (regular) file. */
+        int fd = open(path, O_RDONLY | O_NONBLOCK
+#ifdef O_CLOEXEC
+                                | O_CLOEXEC
+#endif
+                     );
+        struct stat st;
+        FILE *f;
+        int flags;
+        if (fd < 0)
+            return NULL;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+            close(fd);
+            return NULL;
+        }
+        flags = fcntl(fd, F_GETFL, 0);
+        if (flags >= 0)
+            (void)fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+        f = fdopen(fd, "rb");
+        if (!f)
+            close(fd);
+        return f;
+    }
+#endif
+}
+
+bool drak_path_exists_utf8(const char *path) {
+    if (!path)
+        return false;
+#ifdef _WIN32
+    {
+        wchar_t *wp = wide_path(path);
+        bool ok = wp && GetFileAttributesW(wp) !=
+                            INVALID_FILE_ATTRIBUTES;
+        free(wp);
+        return ok;
+    }
+#else
+    {
+        struct stat st;
+        return lstat(path, &st) == 0;
+    }
+#endif
+}
+
 bool drak_sync_file(FILE *fp) {
     if (!fp || fflush(fp) != 0)
         return false;
@@ -342,6 +447,44 @@ bool drak_sync_file(FILE *fp) {
     }
 #else
     return fsync(fileno(fp)) == 0;
+#endif
+}
+
+bool drak_sync_directory_utf8(const char *path) {
+    if (!path || !path[0])
+        return false;
+#ifdef _WIN32
+    {
+        wchar_t *wp = wide_path(path);
+        HANDLE h = wp ? CreateFileW(wp, GENERIC_WRITE,
+                                    FILE_SHARE_READ |
+                                        FILE_SHARE_WRITE |
+                                        FILE_SHARE_DELETE,
+                                    NULL, OPEN_EXISTING,
+                                    FILE_FLAG_BACKUP_SEMANTICS, NULL)
+                      : INVALID_HANDLE_VALUE;
+        bool ok = false;
+        free(wp);
+        if (h != INVALID_HANDLE_VALUE) {
+            ok = FlushFileBuffers(h) != 0;
+            CloseHandle(h);
+        }
+        return ok;
+    }
+#else
+    {
+        int fd = open(path, O_RDONLY
+#ifdef O_CLOEXEC
+                                | O_CLOEXEC
+#endif
+                     );
+        bool ok;
+        if (fd < 0)
+            return false;
+        ok = fsync(fd) == 0;
+        close(fd);
+        return ok;
+    }
 #endif
 }
 
@@ -624,44 +767,63 @@ bool drak_resolve_path_case_insensitive(const char *path, char *out,
 /* ---- whole-file read/write ---- */
 
 static uint8_t *read_open_file(FILE *f, size_t *out_len) {
-    int64_t size;
-    uint8_t *buf;
+    /* Read to EOF instead of trusting a seek-to-end size: a
+     * procfs/sysfs file reports size 0 but has content (it used
+     * to come back as an empty success), and a file that grows
+     * between sizing and reading was silently truncated to the
+     * old size.  The cap is enforced as bytes arrive, so an
+     * endless or oversized file still fails; growth goes
+     * through files_malloc so the allocation fault hook keeps
+     * counting every allocation. */
+    size_t cap = 8192;
     size_t got = 0;
-#ifdef _WIN32
-    if (_fseeki64(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        return NULL;
-    }
-    size = _ftelli64(f);
-#else
-    if (fseeko(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        return NULL;
-    }
-    size = (int64_t)ftello(f);
-#endif
-    if (size < 0 || (uint64_t)size > (uint64_t)DRAK_WHOLE_FILE_MAX) {
-        fclose(f);
-        return NULL;
-    }
-    rewind(f);
-    buf = (uint8_t *)files_malloc(size > 0 ? (size_t)size : 1);
+    uint8_t *buf = (uint8_t *)files_malloc(cap);
     if (!buf) {
         fclose(f);
         return NULL;
     }
-    while (got < (size_t)size) {
-        size_t n = fread(buf + got, 1, (size_t)size - got, f);
+    for (;;) {
+        size_t n;
+        if (got == cap) {
+            size_t new_cap = cap * 2;
+            uint8_t *grown;
+            if (new_cap > (size_t)DRAK_WHOLE_FILE_MAX + 1)
+                new_cap = (size_t)DRAK_WHOLE_FILE_MAX + 1;
+            if (new_cap == cap) {
+                free(buf);
+                fclose(f);
+                return NULL; /* over the whole-file cap */
+            }
+            grown = (uint8_t *)files_malloc(new_cap);
+            if (!grown) {
+                free(buf);
+                fclose(f);
+                return NULL;
+            }
+            memcpy(grown, buf, got);
+            free(buf);
+            buf = grown;
+            cap = new_cap;
+        }
+        n = fread(buf + got, 1, cap - got, f);
+        got += n;
         if (n == 0) {
+            if (ferror(f)) {
+                free(buf);
+                fclose(f);
+                return NULL;
+            }
+            break; /* EOF */
+        }
+        if (got > (size_t)DRAK_WHOLE_FILE_MAX) {
             free(buf);
             fclose(f);
             return NULL;
         }
-        got += n;
     }
     fclose(f);
     if (out_len)
-        *out_len = (size_t)size;
+        *out_len = got;
     return buf;
 }
 
@@ -681,7 +843,7 @@ uint8_t *drak_read_file(const char *path, size_t *out_len) {
         /* Absent (or a dangling link): try another spelling
          * below, as an unopenable exact path always has. */
     } else {
-        f = drak_fopen_utf8(path, "rb");
+        f = drak_fopen_regular_read_utf8(path);
         if (!f)
             return NULL; /* unreadable exact file: no fallback */
         return read_open_file(f, out_len);
@@ -697,9 +859,7 @@ uint8_t *drak_read_file(const char *path, size_t *out_len) {
                 RESOLVE_FOUND ||
             strcmp(resolved, path) == 0)
             return NULL;
-        if (!drak_is_regular_file_utf8(resolved))
-            return NULL;
-        f = drak_fopen_utf8(resolved, "rb");
+        f = drak_fopen_regular_read_utf8(resolved);
         if (!f)
             return NULL;
     }
@@ -721,11 +881,45 @@ static bool write_and_sync(FILE *f, const uint8_t *data, size_t len) {
  * written through so every name keeps seeing the new save. */
 static bool write_direct(const char *target, const uint8_t *data,
                          size_t len) {
+#ifndef _WIN32
+    {
+        /* Open without O_TRUNC, non-blocking, and check the
+         * descriptor: a link swapped to a FIFO/device between
+         * the caller's check and this open neither blocks nor
+         * is truncated.  A dangling link still creates its
+         * target, as before; only a regular file is then
+         * truncated, in place, so links keep seeing the save. */
+        int fd = open(target, O_WRONLY | O_CREAT | O_NONBLOCK
+#ifdef O_CLOEXEC
+                                  | O_CLOEXEC
+#endif
+                      ,
+                      0666);
+        struct stat st;
+        FILE *f;
+        int flags;
+        if (fd < 0)
+            return false;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+            ftruncate(fd, 0) != 0 || lseek(fd, 0, SEEK_SET) < 0) {
+            close(fd);
+            return false;
+        }
+        flags = fcntl(fd, F_GETFL, 0);
+        if (flags >= 0)
+            (void)fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+        f = fdopen(fd, "wb");
+        if (!f) {
+            close(fd);
+            return false;
+        }
+        return write_and_sync(f, data, len);
+    }
+#else
     FILE *f;
     /* A link whose target exists but is not a regular file
-     * (a FIFO above all) must not be opened for writing: the
-     * open blocks until a reader appears.  A dangling link
-     * still creates its target, as before. */
+     * must not be opened for writing.  A dangling link still
+     * creates its target, as before. */
     if (!drak_is_regular_file_utf8(target)) {
         bool is_dir;
         if (drak_stat_utf8(target, &is_dir, NULL, NULL))
@@ -735,6 +929,7 @@ static bool write_direct(const char *target, const uint8_t *data,
     if (!f)
         return false;
     return write_and_sync(f, data, len);
+#endif
 }
 
 /* Directory prefix of `target` including its separator ("" for a
@@ -864,6 +1059,9 @@ int drak_path_replace_state_utf8(const char *path) {
             state = 2;
         else if (attrs & FILE_ATTRIBUTE_READONLY)
             state = 2;
+        else if (!(attrs & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                 windows_write_denied(wp))
+            state = 2;
         else if (attrs & FILE_ATTRIBUTE_REPARSE_POINT)
             state = 1;
         else {
@@ -901,6 +1099,14 @@ int drak_path_replace_state_utf8(const char *path) {
         if (!S_ISREG(st.st_mode))
             return 2;
         if ((st.st_mode & 0222) == 0)
+            return 2;
+        /* A write bit for somebody is not write permission for
+         * this user: a save owned by another user (mode 0600)
+         * in a writable directory was reported writable and
+         * the atomic rename replaced it -- and, with the mode
+         * preserved, locked the owner out of their own save.
+         * A truncating write would have failed; so must this. */
+        if (access(target, W_OK) != 0)
             return 2;
         if (st.st_nlink > 1)
             return 1;
@@ -1016,6 +1222,11 @@ bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
                 free(wp);
                 return false;
             }
+            if (!(attrs & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                windows_write_denied(wp)) {
+                free(wp);
+                return false;
+            }
             if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
                 free(wp);
                 return write_direct(target, data, len);
@@ -1055,6 +1266,8 @@ bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
             return false;
         if ((st.st_mode & 0222) == 0)
             return false; /* read-only: old fopen("wb") failed */
+        if (access(target, W_OK) != 0)
+            return false; /* another user's save: see above */
         have_mode = true;
         keep_mode = st.st_mode & 07777;
     } else if (errno != ENOENT && errno != ENOTDIR) {
@@ -1091,28 +1304,32 @@ bool drak_write_file(const char *path, const uint8_t *data, size_t len) {
         (void)drak_remove_utf8(tmp_path);
         return false;
     }
-#ifndef _WIN32
     /* Best-effort directory sync so the rename itself is
      * durable; the replace has already happened, so a failure
      * here does not un-write the save. */
     {
         char dir[DRAK_RESOLVED_PATH_MAX];
         size_t prefix = target_dir_prefix(target);
-        int dfd;
         if (prefix == 0) {
             strcpy(dir, ".");
         } else if (prefix < sizeof(dir)) {
             memcpy(dir, target, prefix);
             dir[prefix] = '\0';
+#ifdef _WIN32
+            /* A drive-relative target ("C:PERSO.SAV") has the
+             * prefix "C:"; its directory is that drive's
+             * current directory, spelled "C:." for the sync
+             * (plain "C:" is not a directory path there). */
+            if (prefix == 2 && dir[1] == ':') {
+                dir[2] = '.';
+                dir[3] = '\0';
+            }
+#endif
         } else {
             dir[0] = '\0';
         }
-        dfd = dir[0] ? open(dir, O_RDONLY) : -1;
-        if (dfd >= 0) {
-            (void)fsync(dfd);
-            close(dfd);
-        }
+        if (dir[0])
+            (void)drak_sync_directory_utf8(dir);
     }
-#endif
     return true;
 }

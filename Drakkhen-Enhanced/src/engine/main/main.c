@@ -1929,17 +1929,20 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
             int found_free = 0;
             drak_get_palette(palette, 0, 256);
             for (attempt = 0; attempt < 1000; attempt++) {
-                FILE *probe;
                 g_qol_screenshot_counter++;
                 (void)snprintf(path, sizeof(path),
                                "drakkhen-screenshot-%03d.ppm",
                                g_qol_screenshot_counter);
-                probe = drak_fopen_utf8(path, "rb");
-                if (!probe) {
+                /* Existence without opening: probing with
+                 * fopen("rb") blocked forever on a FIFO planted
+                 * under a screenshot name, and reported a
+                 * dangling symlink as free, so the exclusive
+                 * create then failed instead of trying the
+                 * next name. */
+                if (!drak_path_exists_utf8(path)) {
                     found_free = 1;
                     break;
                 }
-                fclose(probe);
             }
             /* 1000 existing screenshots used to fall
              * through and overwrite the last one. */

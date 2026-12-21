@@ -33,24 +33,10 @@ void qol_settings_defaults(qol_settings_t *out)
     qol_help_defaults(&out->help);
 }
 
-
-/* A bool field filled from arbitrary bytes (a hand-built or
- * corrupt settings struct) can hold a value other than 0/1;
- * reading it as bool is undefined behaviour, so sanitising
- * normalises it through its byte representation first. */
-static void normalize_bool(bool *value)
-{
-    unsigned char byte;
-    memcpy(&byte, value, sizeof(byte));
-    *value = byte != 0;
-}
-
 void qol_settings_sanitize(qol_settings_t *settings)
 {
     if (!settings)
         return;
-    normalize_bool(&settings->fullscreen);
-    normalize_bool(&settings->mute);
     if (settings->window_scale < 0)
         settings->window_scale = 0;
     if (settings->window_scale > 8)
@@ -59,6 +45,16 @@ void qol_settings_sanitize(qol_settings_t *settings)
         settings->master_volume = 0;
     if (settings->master_volume > 100)
         settings->master_volume = 100;
+    /* A struct filled from arbitrary bytes can hold bool
+     * values other than 0/1; normalise the top-level pair as
+     * every sub-struct sanitiser does for its own. */
+    {
+        unsigned char byte;
+        memcpy(&byte, &settings->fullscreen, sizeof(byte));
+        settings->fullscreen = byte != 0;
+        memcpy(&byte, &settings->mute, sizeof(byte));
+        settings->mute = byte != 0;
+    }
     qol_controls_sanitize(&settings->controls);
     qol_graphics_sanitize(&settings->graphics);
     qol_sound_sanitize(&settings->sound);
@@ -296,11 +292,20 @@ static void strip_inline_comment(char *value)
         *cut = '\0';
 }
 
+/* A settings file is a few dozen short lines plus preserved
+ * unknown keys (bounded in collect_unknown_lines); anything
+ * past this is not a settings file.  Without a bound, a
+ * planted endless file looped the load forever, and a FIFO
+ * blocked the open -- both hung startup, since the default
+ * path is read on every interactive run. */
+#define QOL_SETTINGS_MAX_BYTES (1024u * 1024u)
+
 bool qol_settings_load(const char *path, qol_settings_t *out)
 {
     char line[512];
     char resolved[DRAK_PATH_MAX];
     FILE *f;
+    size_t total = 0;
     if (!out)
         return false;
     qol_settings_defaults(out);
@@ -312,21 +317,15 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
     if (drak_resolve_path_case_insensitive(path, resolved,
                                            sizeof(resolved)))
         path = resolved;
-    /* Only a regular file of bounded size: a FIFO would block
-     * the open, and an endless file would loop the parser.
-     * The writer's own output (known keys plus at most 1024
-     * preserved lines of 511 chars) is well under the bound. */
-    if (!drak_is_regular_file_utf8(path))
-        return false;
-    f = drak_fopen_utf8(path, "r");
+    /* Only a regular file: a FIFO/device/directory planted at
+     * the settings path is rejected, not opened. */
+    f = drak_fopen_regular_read_utf8(path);
     if (!f)
         return false;
-    {
-        size_t total = 0;
     while (fgets(line, sizeof(line), f)) {
         char *text;
         total += strlen(line);
-        if (total > 1024u * 1024u) {
+        if (total > QOL_SETTINGS_MAX_BYTES) {
             fclose(f);
             qol_settings_defaults(out);
             return false;
@@ -338,8 +337,8 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
             do {
                 ch = fgetc(f);
             } while (ch != EOF && ch != '\n' &&
-                     ++total <= 1024u * 1024u);
-            if (total > 1024u * 1024u) {
+                     ++total <= QOL_SETTINGS_MAX_BYTES);
+            if (total > QOL_SETTINGS_MAX_BYTES) {
                 fclose(f);
                 qol_settings_defaults(out);
                 return false;
@@ -356,7 +355,6 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
         *eq = '\0';
         strip_inline_comment(eq + 1);
         (void)apply_pair(out, trim(text), trim(eq + 1));
-    }
     }
     if (ferror(f)) {
         /* A directory opens successfully on POSIX and then
@@ -383,26 +381,20 @@ static int collect_unknown_lines(const char *path,
                                  char lines[][512])
 {
     char line[512];
-    FILE *f;
+    FILE *f = drak_fopen_regular_read_utf8(path);
     int n = 0;
     size_t total = 0;
-    /* As in the loader: only a regular, bounded file.  An
-     * existing non-regular or oversized file fails the save
-     * untouched rather than blocking or looping. */
-    if (!drak_is_regular_file_utf8(path))
-        return drak_stat_utf8(path, NULL, NULL, NULL) ? -1 : 0;
-    f = drak_fopen_utf8(path, "r");
     if (!f)
-        return drak_stat_utf8(path, NULL, NULL, NULL) ? -1 : 0;
+        return drak_path_exists_utf8(path) ? -1 : 0;
     while (fgets(line, sizeof(line), f)) {
-        total += strlen(line);
-        if (total > 1024u * 1024u) {
-            fclose(f);
-            return -1;
-        }
         char copy[512];
         char *text, *eq;
         qol_settings_t probe;
+        total += strlen(line);
+        if (total > QOL_SETTINGS_MAX_BYTES) {
+            fclose(f);
+            return -1;
+        }
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
             char *text2, *eq2;
@@ -424,12 +416,8 @@ static int collect_unknown_lines(const char *path,
             do {
                 ch = fgetc(f);
             } while (ch != EOF && ch != '\n' &&
-                     ++total <= 1024u * 1024u);
-            if (total > 1024u * 1024u) {
-                fclose(f);
-                return -1;
-            }
-            if (!known) {
+                     ++total <= QOL_SETTINGS_MAX_BYTES);
+            if (total > QOL_SETTINGS_MAX_BYTES || !known) {
                 fclose(f);
                 return -1;
             }

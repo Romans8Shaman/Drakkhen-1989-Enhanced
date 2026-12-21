@@ -694,6 +694,69 @@ static void test_saves(const char *parent)
         (void)remove(p);
     }
 #endif
+#ifndef _WIN32
+    /* A slot directory under a different case spelling is the
+     * slot (Slot2/ copied back from Windows was reported
+     * empty, and the next write made a second slot2/), and
+     * planted ".tmp"/".tmp.N" names cannot exhaust the temp
+     * ladder and block every later save. */
+    {
+        char cased[640], cmd[2048], path[768];
+        int i2;
+        (void)snprintf(cased, sizeof(cased), "%s_cased", base);
+        make_data(13, "CASED", 900, 1);
+        check(dk_qol_saves_write(cased, dk_qol_slot_manual(2),
+                                 &g_data, "cased", t0) ==
+                  DK_QOL_SAVE_OK,
+              "write trio for slot-case check");
+        (void)snprintf(cmd, sizeof(cmd), "mv %s/slot2 %s/Slot2",
+                       cased, cased);
+        check(system(cmd) == 0, "rename slot2 to Slot2");
+        check(dk_qol_saves_meta(cased, dk_qol_slot_manual(2),
+                                &meta) == DK_QOL_SAVE_OK &&
+                  meta.exists && meta.trio_complete,
+              "Slot2 directory is slot 2");
+        check(dk_qol_saves_read(cased, dk_qol_slot_manual(2),
+                                &g_back, NULL) == DK_QOL_SAVE_OK &&
+                  memcmp(&g_data, &g_back, sizeof(g_data)) == 0,
+              "Slot2 trio reads back");
+        for (i2 = 0; i2 < 100; i2++) {
+            FILE *f;
+            if (i2 == 0)
+                (void)snprintf(path, sizeof(path),
+                               "%s/Slot2/OBJET.SAV.tmp", cased);
+            else
+                (void)snprintf(path, sizeof(path),
+                               "%s/Slot2/OBJET.SAV.tmp.%d",
+                               cased, i2);
+            f = fopen(path, "w");
+            if (f) {
+                fputs("planted", f);
+                fclose(f);
+            }
+        }
+        make_data(14, "CASED", 1000, 1);
+        check(dk_qol_saves_write(cased, dk_qol_slot_manual(2),
+                                 &g_data, "cased2", t0) ==
+                  DK_QOL_SAVE_OK,
+              "planted .tmp ladder does not block slot write");
+        (void)snprintf(path, sizeof(path),
+                       "%s/Slot2/OBJET.SAV.tmp", cased);
+        {
+            FILE *f = fopen(path, "r");
+            char buf[16] = {0};
+            check(f != NULL &&
+                      fread(buf, 1, sizeof(buf) - 1, f) > 0 &&
+                      strcmp(buf, "planted") == 0,
+                  "planted .tmp untouched");
+            if (f)
+                fclose(f);
+        }
+        (void)snprintf(path, sizeof(path), "%s/slot2", cased);
+        check(!file_exists(path),
+              "no second slot2 beside Slot2");
+    }
+#endif
     printf("  (test data left in %s and %s)\n", base, base2);
 }
 

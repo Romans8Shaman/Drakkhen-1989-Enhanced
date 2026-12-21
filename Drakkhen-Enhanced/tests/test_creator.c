@@ -3036,6 +3036,87 @@ static void check_stage2m_coverage(const char *game_dir)
     (void)dk_rmdir(out_dir);
 }
 
+/* Coverage-guided entry-point inputs: dk_creator_run_interactive
+ * itself (preflight rejects + the ESC-abort path through the real
+ * SPOC/palette/platform/music setup), which the full-flow tests
+ * bypass by initialising state themselves. */
+static void check_run_interactive(const char *game_dir)
+{
+    const char *dir = "creator_interactive_fixture";
+    const char *out_dir = "creator_interactive_out";
+    static char long_dir[4200];
+    char path[1024];
+    bool ok;
+
+#ifdef _WIN32
+    (void)_mkdir(dir);
+    (void)_mkdir(out_dir);
+#else
+    (void)mkdir(dir, 0755);
+    (void)mkdir(out_dir, 0755);
+#endif
+    memset(long_dir, 'a', sizeof(long_dir) - 1);
+    check(dk_creator_run_interactive(long_dir, out_dir) == -1 &&
+              dk_creator_run_interactive(dir, long_dir) == -1,
+          "interactive: over-long dirs rejected, not truncated");
+    check(dk_creator_run_interactive(NULL, NULL) == -1,
+          "interactive: NULL dirs fail closed (no config)");
+    check(dk_creator_run_interactive(dir, out_dir) == -1,
+          "interactive: missing DRK config rejected");
+
+    /* Config present (VGA table) but no SPOC, then a corrupt
+     * SPOC (padded/truncated header), then -- with the real SPOC
+     * copied in -- a missing and a wrong-size palette. */
+    snprintf(path, sizeof(path), "%s/drk1", dir);
+    ok = stage2m_write_file(path, "\005", 1);
+    check(ok && dk_creator_run_interactive(dir, out_dir) == -1,
+          "interactive: missing SPOC rejected at preflight");
+    snprintf(path, sizeof(path), "%s/spoc_vga.6c0", dir);
+    ok = stage2m_write_file(path, "0123456789abcdef", 16);
+    check(ok && dk_creator_run_interactive(dir, out_dir) == -1,
+          "interactive: corrupt SPOC rejected at preflight");
+    if (game_dir) {
+        dk_creator_state_t st;
+        uint8_t *spoc;
+        size_t spoc_len = 0;
+        memset(&st, 0, sizeof(st));
+        snprintf(st.game_dir, sizeof(st.game_dir), "%s", game_dir);
+        spoc = dk_creator_read_game_file(&st, "spoc_vga.6c0",
+                                         &spoc_len);
+        ok = spoc != NULL &&
+             stage2m_write_file(path, spoc, spoc_len);
+        free(spoc);
+        check(ok && dk_creator_run_interactive(dir, out_dir) == -1,
+              "interactive: missing palette rejected at preflight");
+        snprintf(path, sizeof(path), "%s/game.6al", dir);
+        ok = stage2m_write_file(path, "0123456789", 10);
+        check(ok && dk_creator_run_interactive(dir, out_dir) == -1,
+              "interactive: wrong-size palette rejected");
+        (void)remove(path);
+
+        /* Whole entry point, aborted at the first screen:
+         * ESC asks, Y confirms, result 1, no save written. */
+        sched_reset();
+        sched_tap(DRAK_KEY_ESCAPE);
+        sched_tap('y');
+        check(g_sched_ok &&
+                  dk_creator_run_interactive(game_dir, out_dir) == 1,
+              "interactive: ESC+Y aborts through real entry point");
+        drak_script_clear();
+        snprintf(path, sizeof(path), "%s/PERSO.SAV", out_dir);
+        check(file_size_of(path) < 0,
+              "interactive: abort writes no PERSO.SAV");
+    }
+    snprintf(path, sizeof(path), "%s/drk1", dir);
+    (void)remove(path);
+    snprintf(path, sizeof(path), "%s/spoc_vga.6c0", dir);
+    (void)remove(path);
+    snprintf(path, sizeof(path), "%s/game.6al", dir);
+    (void)remove(path);
+    (void)dk_rmdir(dir);
+    (void)dk_rmdir(out_dir);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 3) {
@@ -3060,6 +3141,7 @@ int main(int argc, char **argv)
     check_pointer_timing();
     check_palette(argc > 2 ? argv[2] : NULL);
     check_stage2m_coverage(argc > 2 ? argv[2] : NULL);
+    check_run_interactive(argc > 2 ? argv[2] : NULL);
     if (argc > 2) {
         check_assets(argv[2]);
         check_full_flow(argv[2]);

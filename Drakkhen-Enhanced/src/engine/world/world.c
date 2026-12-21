@@ -2902,6 +2902,11 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
     int shift = 0x80;
     int i;
 
+    /* The intro drives screens/renderer helpers that install
+     * the font through the attached screens state (the no-state
+     * 073f form); attach this state so they cannot read a
+     * different, already-returned one. */
+    dk_eng_screens_attach_state(st);
     dk_eng_FUN_2b66_00d6();
     dk_eng_FUN_2b66_00e6();
     dk_eng_FUN_2b66_00d6();
@@ -2924,7 +2929,7 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
                                      65536);
     dk_eng_FUN_2ca0_016a(0, 0x13F);
     dk_eng_FUN_2ca0_017d(0, 0xC2);
-    dk_11dc_073f(0xB);
+    dk_eng_FUN_11dc_073f(st, 0xB);
     chunk2 = load_table_chunk(st, game_dir, 2, &chunk2_len);
     st->pointer_state.last_scancode = 0;
     if (heap)

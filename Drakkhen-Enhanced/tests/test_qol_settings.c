@@ -596,6 +596,12 @@ int main(int argc, char **argv)
         qol_audio_settings_t audio;
         memset(&corrupt, 0xA5, sizeof(corrupt));
         qol_settings_sanitize(&corrupt);
+        {
+            unsigned char fs_byte, mute_byte;
+            memcpy(&fs_byte, &corrupt.fullscreen, sizeof(fs_byte));
+            memcpy(&mute_byte, &corrupt.mute, sizeof(mute_byte));
+            CHECK(fs_byte == 1 && mute_byte == 1);
+        }
         CHECK(corrupt.fullscreen && corrupt.mute &&
               corrupt.controls.mouse_swap_buttons &&
               corrupt.graphics.linear_filter &&

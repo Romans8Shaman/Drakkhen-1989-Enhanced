@@ -529,6 +529,10 @@ static void test_compare_arith(void) {
           "02cf -32768/-1 is 0x8000 (no trap)");
     check(dk_eng_script_arith(300, 4, 300) == (int16_t)(90000 & 0xFFFF),
           "02cf mul low word");
+    check(dk_eng_script_arith(-1, 4, -1) == 1,
+          "02cf mul low word, large operands");
+    check(dk_eng_script_arith(-32768, 4, -32768) == 0,
+          "02cf mul low word, min operands");
     check(dk_eng_script_arith(5, 5, 9) == 13, "02cf or");
     check(dk_eng_script_arith(5, 6, 9) == 1, "02cf and");
     check(dk_eng_script_arith(5, 7, 9) == 12, "02cf xor");
@@ -2988,6 +2992,93 @@ static int copy_file(const char *src, const char *dst) {
     return 1;
 }
 
+/* Marker gate differential: the zone_sub 13 -> 14 transition.
+ *
+ * The sixteen quest markers are OBJET script variables 0x01..0x10,
+ * bit 0; zone_sub is script variable 0x60, bits 0..3, bridged by
+ * the refresh routine (2435:030f).  Running the real REG chunk
+ * data through the interpreter must advance 13 -> 14 only when
+ * every marker bit is set, in every chunk; missing any single
+ * marker, or any other starting zone_sub, must not advance.
+ * (The exhaustive 65,536-mask sweep over chunk 0 was run in
+ * scratch; this matrix is the fast regression form: 6 chunks x
+ * (all/none at 13, each single marker missing at 13, all markers
+ * at every zone_sub 0..15) = 204 refresh runs.  Chunk and vars
+ * are reloaded per case because counted script blocks decrement
+ * counters in the loaded chunk buffer.) */
+static int marker_gate_case(dk_engine_state_t *st,
+                            const char *game_dir, int chunk,
+                            int zone_sub, unsigned mask)
+{
+    int v;
+    reset_state(st);
+    if (!dk_eng_script_load_chunk(st, game_dir, chunk)) {
+        return -100;
+    }
+    if (!dk_eng_script_load_vars(st, game_dir)) {
+        return -101;
+    }
+    set_current_char(st, 0);
+    st->party_records[0].hp_cur = 50;
+    st->party_records[0].hp_max = 50;
+    st->party_records[0].class_mask = 1;
+    st->party_records[0].level = 15;
+    st->ui_char_flag = 0;
+    st->save_globals.clock_a = 0;
+    st->unk_6d76 = (uint16_t)(chunk + 1);
+    dk_eng_script_sync_in(st, chunk);
+    dk_eng_script_reset_entry(st);
+    for (v = 1; v <= 0x10; v++) {
+        dk_eng_script_insert(st, v, 0x10, 0,
+                             (int)((mask >> (v - 1)) & 1u));
+    }
+    st->zone_sub = (uint8_t)zone_sub;
+    st->event_state = 0;
+    st->unk_1d04 = 0;
+    st->unk_1d06 = 0;
+    dk_lcg_reset();
+    dk_lfsr_reset();
+    dk_eng_script_refresh_and_run(st, 0);
+    return st->zone_sub;
+}
+
+static void test_marker_gate(dk_engine_state_t *st,
+                             const char *game_dir)
+{
+    int chunk;
+    int miss;
+    int zs;
+    long cases = 0;
+    long bad = 0;
+    for (chunk = 0; chunk < 6; chunk++) {
+        cases += 2;
+        if (marker_gate_case(st, game_dir, chunk, 13, 0xFFFFu) != 14) {
+            bad++;
+        }
+        if (marker_gate_case(st, game_dir, chunk, 13, 0u) != 13) {
+            bad++;
+        }
+        for (miss = 1; miss <= 16; miss++) {
+            unsigned mask = 0xFFFFu ^ (1u << (miss - 1));
+            cases++;
+            if (marker_gate_case(st, game_dir, chunk, 13, mask) != 13) {
+                bad++;
+            }
+        }
+        for (zs = 0; zs < 16; zs++) {
+            int expect = (zs == 13) ? 14 : zs;
+            cases++;
+            if (marker_gate_case(st, game_dir, chunk, zs,
+                                 0xFFFFu) != expect) {
+                bad++;
+            }
+        }
+    }
+    check(bad == 0 && cases == 204,
+          "marker gate: %ld real-script refresh cases, %ld bad",
+          cases, bad);
+}
+
 static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
     int ok;
 
@@ -3050,6 +3141,26 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
     dk_eng_script_load_active(st, game_dir);
     check(st->unk_2490[0x52] == 0x01,
           "02b9: load_active keeps the group-0 value");
+    /* FUN adapters (no production caller): they resolve through
+     * the installed scripts game dir; NULL state fails closed
+     * instead of dereferencing it for the group table. */
+    dk_eng_scripts_set_game_dir(game_dir);
+    check(dk_eng_FUN_2435_02b9(st) == 1 &&
+              dk_eng_FUN_2645_0d09(st, NULL) == 1 &&
+              st->unk_6da0.offset == 0x10,
+          "02b9/0d09 FUN adapters load via installed game dir");
+    check(dk_eng_FUN_2435_02b9(NULL) == 0 &&
+              dk_eng_FUN_2645_0d09(NULL, "objet.sav") == 0 &&
+              dk_eng_script_load_vars(NULL, game_dir) == 0 &&
+              dk_eng_script_load_blocks(NULL, game_dir,
+                                        st->unk_2490, 6) == 0 &&
+              dk_eng_script_save_active(NULL, game_dir) == 0,
+          "02b9/0d09 NULL state fails closed");
+    dk_eng_script_load_active(NULL, game_dir);
+    dk_eng_scripts_set_game_dir(NULL);
+    check(dk_eng_FUN_2435_02b9(st) == 0 &&
+              dk_eng_FUN_2645_0d09(st, "objet.sav") == 0,
+          "02b9/0d09 with no installed game dir fail closed");
     reset_stubs();
     remove("activ.sav");
     dk_eng_script_save_active(st, ".");
@@ -3465,6 +3576,8 @@ int main(int argc, char **argv) {
     test_spawn_tick(&st);
     reset_state(&st);
     test_real_files(&st, loader_dir);
+    reset_state(&st);
+    test_marker_gate(&st, loader_dir);
 
     if (made_copies) {
         remove("reg.7c1");

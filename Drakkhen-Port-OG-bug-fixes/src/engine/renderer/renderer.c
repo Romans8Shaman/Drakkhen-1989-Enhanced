@@ -1392,6 +1392,11 @@ static bool sprite_decode_row(const uint8_t *p, const uint8_t *end,
         return false;
     runs = *p++;
     memset(trans, 1, (size_t)width);
+    /* pix is only written where trans clears, and only read
+     * there too; zero it anyway so no uninitialised byte is
+     * ever in the buffer (clang --analyze flagged the
+     * blitter's pix[px] read). */
+    memset(pix, 0, (size_t)width);
     for (r = 0; r < runs; r++) {
         unsigned count, k;
         int skip;
@@ -2857,7 +2862,10 @@ void dk_eng_FUN_2998_04df(dk_engine_state_t *st, int x0, int y0,
             size_t off;
             off = (size_t)yy * DRAK_VIDEO_W + (size_t)xx;
             if (off < g_target_len)
-                g_target[off] = (uint8_t)(g_target[off] + delta);
+                /* delta is a byte addend: reduce it first, or a
+                 * delta near INT_MAX overflows int (UBSan). */
+                g_target[off] =
+                    (uint8_t)(g_target[off] + (uint8_t)delta);
         }
     }
 }

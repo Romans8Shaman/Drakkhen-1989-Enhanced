@@ -62,13 +62,13 @@ target_include_directories(drakkhen PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
 )
 target_link_libraries(drakkhen PRIVATE
-  $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--start-group>
+  $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--start-group>
   drakkhen_engine_main
   drakkhen_engine_helpers drakkhen_engine_combat drakkhen_engine_screens
   drakkhen_engine_renderer drakkhen_engine_scripts drakkhen_engine_spells
   drakkhen_engine_world
   drakkhen_creator drakkhen_core drakkhen_engine_main_stubs
-  $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--end-group>
+  $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--end-group>
 )
 
 if(DRAKKHEN_BUILD_TESTS)
@@ -78,13 +78,13 @@ if(DRAKKHEN_BUILD_TESTS)
   # entries.  The main library comes first so its definitions win
   # over the shadowed main_stubs entries of the same name.
   target_link_libraries(test_engine_main PRIVATE
-    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--start-group>
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--start-group>
     drakkhen_engine_main
     drakkhen_engine_helpers drakkhen_engine_combat drakkhen_engine_screens
     drakkhen_engine_renderer drakkhen_engine_scripts drakkhen_engine_spells
     drakkhen_engine_world
     drakkhen_creator drakkhen_core drakkhen_engine_main_stubs
-    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--end-group>)
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--end-group>)
   target_include_directories(test_engine_main
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.."
@@ -104,13 +104,13 @@ if(DRAKKHEN_BUILD_TESTS)
   # main_stubs entry.
   add_executable(test_engine_playthrough ../../../tests/test_engine_playthrough.c)
   target_link_libraries(test_engine_playthrough PRIVATE
-    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--start-group>
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--start-group>
     drakkhen_engine_main
     drakkhen_engine_helpers drakkhen_engine_combat drakkhen_engine_screens
     drakkhen_engine_renderer drakkhen_engine_scripts drakkhen_engine_spells
     drakkhen_engine_world
     drakkhen_creator drakkhen_core drakkhen_engine_main_stubs
-    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--end-group>)
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--end-group>)
   target_include_directories(test_engine_playthrough
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.."
@@ -121,6 +121,34 @@ if(DRAKKHEN_BUILD_TESTS)
       "${DRAKKHEN_REFERENCE_SAVE}"
       "${DRAKKHEN_GAME_DIR}"
   )
+
+  # Full gameplay matrix: creator -> engine -> continue (six
+  # parties), solo/pair rotations, party systems (select/cast/
+  # temple/poison/death), night clock, the full credits
+  # sequence twice, and (Enhanced) the combined QoL run.  The
+  # version tag selects only the documented intended version
+  # differences (poison first tick, night count).
+  add_executable(test_engine_matrix ../../../tests/test_engine_matrix.c)
+  target_link_libraries(test_engine_matrix PRIVATE
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--start-group>
+    drakkhen_engine_main
+    drakkhen_engine_helpers drakkhen_engine_combat drakkhen_engine_screens
+    drakkhen_engine_renderer drakkhen_engine_scripts drakkhen_engine_spells
+    drakkhen_engine_world
+    drakkhen_creator drakkhen_core drakkhen_engine_main_stubs
+    $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--end-group>)
+  target_include_directories(test_engine_matrix
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.."
+  )
+  add_test(NAME engine_matrix
+    COMMAND test_engine_matrix
+      "${DRAKKHEN_UNPACKED_DIR}/DRAKM.01.bin"
+      "${DRAKKHEN_REFERENCE_SAVE}"
+      "${DRAKKHEN_GAME_DIR}"
+      enhanced
+  )
+  set_tests_properties(engine_matrix PROPERTIES TIMEOUT 300)
 
   # Headless CLI termination.  Both bounded runs must
   # complete their frames and exit 0 (the load-save resume and
