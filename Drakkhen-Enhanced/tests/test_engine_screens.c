@@ -1923,6 +1923,36 @@ static void test_001d_01cc(dk_engine_state_t *st)
     check(dk_eng_FUN_2743_01cc(st, 7) == 70, "01cc: 7 x 10 = 70");
     check(dk_eng_FUN_2743_01cc(st, 0) == 0, "01cc: 0 x 10 = 0");
     check(dk_eng_FUN_2743_01cc(st, -3) == -30, "01cc: -3 x 10 = -30");
+    (void)dk_eng_FUN_2743_01cc(st, 2147483647);
+    dk_eng_FUN_2743_005b(st, 2147483647);
+    dk_eng_FUN_2743_005b(st, -1);
+    /* Out-of-range member/sprite indices are no-ops. */
+    dk_eng_temple_service(st, 100000);
+    dk_eng_temple_service(st, -1);
+    check(dk_eng_FUN_11dc_0e65(st, 100000) == true,
+          "0e65: out-of-range idx reads as dead");
+    dk_eng_FUN_11dc_0521(st, 0, 0, 100000);
+    dk_eng_FUN_1b20_0819(st, st->party_records[0].items, 100000, 0);
+    dk_eng_FUN_1b20_0bfe(st, 2147483647);
+    /* Building price with a corrupt position / zone_sub reads the
+     * flat DGROUP byte instead of indexing past the table. */
+    st->save_globals.x = -20000;
+    dk_eng_FUN_11dc_1b81(st);
+    st->save_globals.x = 0;
+    st->zone_sub = 255;
+    st->sfx_table[0x0A] = 0x65;
+    dk_eng_FUN_11dc_1b81(st);
+    st->zone_sub = 0;
+    /* Shop reselection with no stocked counter terminates. */
+    memset((uint8_t *)st + 0x6F38, 0, 0x200);
+    st->unk_6dfa = 0x10;
+    st->unk_7004 = 0x10;
+    st->unk_6df8 = 0x87;
+    st->unk_6dd0 = 0;
+    check(dk_eng_FUN_2743_0eb1(st) == 0x10,
+          "0eb1: empty stock, no direction, returns current");
+    st->unk_6dd0 = 1;
+    (void)dk_eng_FUN_2743_0eb1(st);
     /* 001d centres the text at 0xA0 - width/2, where the width is
      * the real font width (0137), not 8 px per character. */
     reset_clip_full();

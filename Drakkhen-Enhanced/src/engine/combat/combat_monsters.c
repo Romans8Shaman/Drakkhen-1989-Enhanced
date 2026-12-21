@@ -44,10 +44,23 @@ static dk_farptr_t combat_frame_list_entry(dk_engine_state_t *st, int beh,
     const uint8_t *list;
     dk_farptr_t entry = { 0, 0 };
 
-    memcpy(&list_fp, dk_eng_dgroup_ptr(st, 0x1810 + beh * 4),
-           sizeof(list_fp));
+    {
+        const uint8_t *tab =
+            dk_eng_dgroup_ptr_c(st, (uint16_t)(0x1810 + beh * 4));
+
+        if (tab == NULL)
+            return entry;
+        memcpy(&list_fp, tab, sizeof(list_fp));
+    }
     list = dk_eng_farptr_c(st, list_fp);
     if (list == NULL)
+        return entry;
+    /* index is a sum of two record bytes; a corrupt pair would
+     * read past the DGROUP-resident list (and past the state
+     * allocation when the list sits near the DGROUP end). */
+    if (index < 0 ||
+        (size_t)index * 4 + 4 >
+            (size_t)(DK_ENGINE_STACK_ALIAS - list_fp.offset))
         return entry;
     memcpy(&entry, list + index * 4, sizeof(entry));
     return entry;
@@ -215,8 +228,17 @@ void dk_eng_FUN_1f9d_0345(dk_engine_state_t *st, dk_char_record_t *rec,
     /* random(4) is rolled only when a target was found. */
     if (target == -1 || dk_combat_random(4) != 0) {
         const uint8_t *tbl = dk_eng_dgroup_ptr_c(st, 0x1868);
-        int lo = (int)dk_combat_rd_u16(tbl + i * 2);
-        int hi = (int)dk_combat_rd_u16(tbl + (i + 1) * 2);
+        /* The DS:0x1868 table holds behaviours 10..13 x frames
+         * 0..2 (0x70 bytes); corrupt behaviour/frame bytes would
+         * read unrelated DGROUP as the lo/hi pair.  Fall back to
+         * lo == hi == 0 (landing at the launch x). */
+        int lo = 0;
+        int hi = 0;
+
+        if (i >= 0 && (i + 2) * 2 <= 0x70) {
+            lo = (int)dk_combat_rd_u16(tbl + i * 2);
+            hi = (int)dk_combat_rd_u16(tbl + (i + 1) * 2);
+        }
 
         st->unk_5802 =
             (uint16_t)(dk_combat_random((hi - lo) + 1) + lo + base_x);
@@ -655,10 +677,20 @@ uint16_t dk_eng_create_monster(dk_engine_state_t *st, int kind, int level,
             dk_farptr_t list_fp;
             const uint8_t *list;
 
-            memcpy(&list_fp, dk_eng_dgroup_ptr(st, 0x1810 + beh * 4),
-                   sizeof(list_fp));
+            {
+                const uint8_t *tab = dk_eng_dgroup_ptr_c(
+                    st, (uint16_t)(0x1810 + beh * 4));
+
+                if (tab != NULL)
+                    memcpy(&list_fp, tab, sizeof(list_fp));
+                else
+                    list_fp.offset = 0, list_fp.segment = 0;
+            }
             list = dk_eng_farptr_c(st, list_fp);
-            if (list != NULL)
+            /* Entry 3 must lie inside DGROUP; a corrupt table
+             * pointer near the DGROUP end would read past it. */
+            if (list != NULL &&
+                (size_t)(DK_ENGINE_STACK_ALIAS - list_fp.offset) >= 16)
                 memcpy(&rec->runtime_ptr, list + 12,
                        sizeof(rec->runtime_ptr));
             local_16 = (uint8_t)arg5;
@@ -960,7 +992,7 @@ void dk_eng_FUN_1f9d_1d5f(dk_engine_state_t *st, dk_char_record_t *rec)
         }
         dk_combat_set_rec_cnt_199(rec, (uint8_t)local_4);
     }
-    if (local_e == 0 &&
+    if (local_e == 0 && dk_combat_rec_id_4e(rec) <= 3 &&
         dk_combat_slot_state(st, (int)dk_combat_rec_id_4e(rec) + 4)[1] ==
             0) {
         if ((dk_combat_rec_flags_194(rec) & 0x4000) == 0) {
@@ -1026,7 +1058,13 @@ done:
 void dk_eng_FUN_1f9d_201a(dk_engine_state_t *st, dk_char_record_t *rec)
 {
     int beh = (int)dk_combat_rec_behaviour_196(rec);
-    int base = (beh - 10) * 10;
+    int base;
+
+    /* Only behaviours 10..13 have DS:0x1846 table entries; a
+     * corrupt behaviour byte would write past the table. */
+    if (beh < 10 || beh > 13)
+        return;
+    base = (beh - 10) * 10;
 
     if (dk_combat_random(3) == 0 && st->unk_18d8 == 0) {
         int c = dk_combat_random(3);
@@ -1074,7 +1112,13 @@ void dk_eng_FUN_1f9d_20a6(dk_engine_state_t *st, dk_char_record_t *rec)
         const uint8_t *list = dk_eng_farptr_c(st, rec->runtime_ptr);
         uint16_t entry = 0;
 
-        if (list != NULL)
+        /* The frame index is a record byte; with a runtime
+         * pointer near the DGROUP end a corrupt index would
+         * read past DGROUP.  Out-of-range reads as entry 0. */
+        if (list != NULL &&
+            (size_t)dk_combat_rec_frame_3e(rec) * 2 + 2 <=
+                (size_t)(DK_ENGINE_STACK_ALIAS -
+                         rec->runtime_ptr.offset))
             entry = dk_combat_rd_u16(
                 list + dk_combat_rec_frame_3e(rec) * 2);
         if (entry == 0xFFFF) {
@@ -1240,7 +1284,14 @@ int dk_eng_FUN_1f9d_24ca(dk_engine_state_t *st, uint16_t faction, int x)
 void dk_eng_FUN_1f9d_2525(dk_engine_state_t *st, dk_char_record_t *rec,
                           int zone, int slot)
 {
-    dk_zone_rect_t rect = st->monster_spawn_rects[zone];
+    dk_zone_rect_t rect;
+
+    /* zone is the flags low byte (0..7 live) and slot a monster
+     * index 0..3; corrupt values would read past the spawn
+     * rects / write past the slot-state table. */
+    if (zone < 0 || zone > 7 || slot < 0 || slot > 3)
+        return;
+    rect = st->monster_spawn_rects[zone];
     int sx, sy;
 
     if (zone == 4) {
@@ -1264,9 +1315,16 @@ void dk_eng_set_faction(dk_engine_state_t *st, dk_char_record_t *rec,
     uint16_t c;
 
     rec->class_mask_monster = (uint8_t)faction;
-    do {
-        c = dk_eng_FUN_1f9d_0ba3(st, rec, index);
-    } while ((c & 0xFF) == 0);
+    {
+        int tries = 0;
+
+        /* Bounded deployment, as at the other 0ba3 call sites:
+         * a record too wide for the arena (corrupt half-width)
+         * can never deploy, and the original loop hangs. */
+        do {
+            c = dk_eng_FUN_1f9d_0ba3(st, rec, index);
+        } while ((c & 0xFF) == 0 && ++tries < 100000);
+    }
 }
 
 /* 1f9d:263a -- monster behaviour dispatch (by 0420 value). */
@@ -1576,7 +1634,18 @@ void dk_eng_monster_tick_b(dk_engine_state_t *st)
 void dk_eng_FUN_1f9d_3114(dk_engine_state_t *st, int idx, int *out1,
                           int *out2, int *out3, int *out4)
 {
-    dk_char_record_t *rec = &st->monster_records[idx];
+    dk_char_record_t *rec;
+
+    /* idx comes from the renderer's sort flags (low 12 bits);
+     * only 0..3 name a monster record. */
+    if (idx < 0 || idx > 3) {
+        *out1 = 0;
+        *out2 = 0;
+        *out3 = 0;
+        *out4 = 0;
+        return;
+    }
+    rec = &st->monster_records[idx];
 
     dk_eng_FUN_1f9d_129c(st, rec);
     switch ((int)dk_combat_rec_behaviour_196(rec)) {

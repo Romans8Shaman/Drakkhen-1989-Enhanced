@@ -111,6 +111,31 @@ static uint8_t *read_file(const char *path, size_t *len_out)
     return buf;
 }
 
+/* Extreme-argument hardening: word-truncated interpolation,
+ * palette bounds, zone/area clamps.  None of these may overflow,
+ * divide by zero, or read outside the state image. */
+static void test_extreme_args(dk_engine_state_t *st)
+{
+    uint8_t pal[768];
+    uint8_t out[768];
+    memset(pal, 0x40, sizeof(pal));
+    memset(out, 0, sizeof(out));
+    CHECK(dk_eng_FUN_2998_0216(0, 1, 1, 65536) == 0);
+    CHECK(dk_eng_FUN_2998_0216(10, 20, 1, 2) == 15);
+    (void)dk_eng_FUN_2998_0216(-2147483647 - 1, 2147483647, 1, 1);
+    dk_eng_FUN_2998_0234(st, 0x123, 0x456, 2147483647, 0x3F);
+    dk_eng_FUN_2998_0316(pal, out, 2147483647, 1, 0, 1, 17);
+    dk_eng_FUN_2998_0316(pal, out, 0, 2147483647, 0, 1, 17);
+    dk_eng_FUN_2998_0316(pal, out, -1, 1, 0, 1, 17);
+    st->arc_table[0] = 0xFFFFu;
+    dk_eng_FUN_1055_0007(st);
+    dk_eng_FUN_1055_0007(st);
+    st->save_globals.y = -32768;
+    st->save_globals.flag_e1 = 0;
+    dk_eng_FUN_1055_05ad(st);
+    CHECK(st->save_globals.zone == 0);
+}
+
 /* ------------------------------------------------------------------ */
 /* Test 1: frame order.                                                */
 /* ------------------------------------------------------------------ */
@@ -1912,6 +1937,7 @@ int main(int argc, char **argv)
     }
 
     test_event_tick_wiring(st);
+    test_extreme_args(st);
     test_speech_gates(st);
     test_copyprotect_gate(st);
     test_frame_order(st);

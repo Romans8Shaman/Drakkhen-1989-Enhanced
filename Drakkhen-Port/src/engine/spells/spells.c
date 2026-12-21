@@ -192,6 +192,12 @@ static const uint8_t *dispel_weights(const dk_engine_state_t *st) {
  * code reads script_table entries 4 onwards as frames, and -1 ends
  * the animation.  Values are signed 16-bit. */
 static int16_t anim_frame_sprite(const dk_engine_state_t *st, int frame) {
+    /* Frames run 0..4 (table[8] is the -1 terminator); a
+     * corrupt frame byte would read past script_table[22].
+     * -1 ends the animation / draws nothing, as the
+     * terminator does. */
+    if (frame < 0 || frame > 17)
+        return -1;
     return (int16_t)st->script_table[4 + frame];
 }
 
@@ -1490,6 +1496,8 @@ void dk_eng_FUN_170e_1b21(dk_engine_state_t *st, dk_char_record_t *rec,
 void dk_eng_FUN_170e_1cf0(dk_engine_state_t *st, int x) {
     int i = (x - 3) >> 4;
 
+    if (i < 0 || i > 3)
+        return;
     if ((st->party_records[i].hp_cur != 0) &&
         (st->pointer_state.buttons_b != 0)) {
         st->unk_08c2 = 0;
@@ -1963,6 +1971,8 @@ int dk_eng_spell_tick(dk_engine_state_t *st, dk_char_record_t *rec, int idx) {
     int value;
     (void)st;
 
+    if (idx < 0 || idx > 7)
+        return 0; /* magic slots are 0..7 */
     value = (int)rec->magic_items[idx].variant;
     if (value > 0) {
         rec->magic_items[idx].variant = (uint8_t)(value - 1);
@@ -1995,8 +2005,13 @@ void dk_eng_effect_slot_build(dk_engine_state_t *st, dk_spell_effect_t *slot,
  * the port implements it as a real function that 0096 calls. */
 void dk_eng_spell_record_indexer(dk_engine_state_t *st, dk_char_record_t *rec,
                                  int slot, int spell_idx) {
-    const dk_spell_record_t *spell = dk_eng_spell_record(st, spell_idx);
-    dk_spell_effect_t *s = &rec->effects[slot];
+    const dk_spell_record_t *spell;
+    dk_spell_effect_t *s;
+
+    if (slot < 0 || slot >= DK_EFFECT_SLOTS)
+        return;
+    spell = dk_eng_spell_record(st, spell_idx);
+    s = &rec->effects[slot];
 
     s->duration = DK_EFFECT_DURATION_NEW;
     s->spell_idx = (uint8_t)spell_idx;
@@ -2139,8 +2154,17 @@ void dk_eng_FUN_28a0_016f(dk_engine_state_t *st, dk_char_record_t *rec,
  * AX, but every caller ignores it; the port is void.) */
 void dk_eng_FUN_28a0_0448(dk_engine_state_t *st, dk_char_record_t *rec,
                           int slot, int enable) {
-    dk_item_t *item = &rec->magic_items[slot];
-    uint8_t power = item->power;
+    dk_item_t *item;
+    uint8_t power;
+
+    /* slot comes from the +0x41 marker byte or a slot scan;
+     * live values are 0..7.  unk_676a is set on every path. */
+    if (slot < 0 || slot > 7) {
+        st->unk_676a = 1;
+        return;
+    }
+    item = &rec->magic_items[slot];
+    power = item->power;
     int type = (int)(power >> 5);
     int arg = (int)(power & 0x1F);
 

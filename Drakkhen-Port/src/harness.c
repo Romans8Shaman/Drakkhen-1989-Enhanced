@@ -106,11 +106,9 @@ int main(int argc, char **argv) {
     const char *cc1_path = NULL;
 
     if (argc > 2 ||
-        (argc == 2 && argv[1][0] == '-' && argv[1][1] == '-' &&
-         strcmp(argv[1], "--help") != 0) ||
-        (argc == 2 && strcmp(argv[1], "-h") != 0 &&
-         argv[1][0] == '-' && argv[1][1] != '\0' &&
-         argv[1][2] == '\0')) {
+        (argc == 2 && argv[1][0] == '-' && argv[1][1] != '\0' &&
+         strcmp(argv[1], "--help") != 0 &&
+         strcmp(argv[1], "-h") != 0)) {
         /* Extra or unknown arguments used to be silently
          * ignored, so a mistyped invocation still reported
          * PASS for a file the user did not name.  A path

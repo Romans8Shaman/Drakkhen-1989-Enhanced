@@ -14,6 +14,8 @@
 
 #include "drakkhen/engine_run.h"
 
+#include <limits.h>
+
 /* Module state. */
 static int g_frame_cap = 0;
 static int g_frame_count = 0;
@@ -37,7 +39,10 @@ bool dk_engine_frame_cap_reached(void)
 void dk_engine_note_frame_completed(int only_if_capped)
 {
     if (!only_if_capped || g_frame_cap > 0) {
-        if (g_frame_cap == 0 || g_frame_count < g_frame_cap)
+        /* Saturate at INT_MAX: uncapped counting used to
+         * overflow signed int after INT_MAX frames. */
+        if ((g_frame_cap == 0 || g_frame_count < g_frame_cap) &&
+            g_frame_count < INT_MAX)
             g_frame_count++;
     }
 }

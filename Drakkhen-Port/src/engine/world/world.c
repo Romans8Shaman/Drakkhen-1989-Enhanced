@@ -264,6 +264,10 @@ static int16_t sin_lookup(const dk_engine_state_t *st, uint8_t idx)
  * fills it. */
 static uint16_t persp_table(const dk_engine_state_t *st, int idx)
 {
+    /* 600 entries; a corrupt clipped point's y would read past
+     * the table.  Scale 0 projects to the centre. */
+    if (idx < 0 || idx >= 600)
+        return 0;
     return rd_u16(&st->unk_496c[idx * 2]);
 }
 
@@ -1422,6 +1426,22 @@ static const uint8_t *resolve_frame_list(dk_engine_state_t *st,
     return dk_eng_farptr(st, rec->runtime_ptr);
 }
 
+/* The u16 frame-list entry at the record's frame index, or 0
+ * when the list is not DGROUP-resident or the (record-byte)
+ * index would read past the DGROUP end. */
+static uint16_t frame_list_entry(dk_engine_state_t *st,
+                                 const dk_char_record_t *rec)
+{
+    const uint8_t *frame_list = resolve_frame_list(st, rec);
+
+    if (!frame_list)
+        return 0;
+    if ((size_t)rec_frame_idx(rec) * 2 + 2 >
+        (size_t)(DK_ENGINE_STACK_ALIAS - rec->runtime_ptr.offset))
+        return 0;
+    return rd_u16(frame_list + rec_frame_idx(rec) * 2);
+}
+
 /* (int16_t)(a - b) >> 2 with the original's SAR semantics: the
  * 16-bit subtraction wraps, then the shift is arithmetic. */
 static int16_t sar2_diff(uint16_t a, uint16_t b)
@@ -1679,7 +1699,6 @@ void dk_eng_FUN_1564_0793(dk_engine_state_t *st, int slot, int *out1,
                           int *out2, int *out3, int *out4)
 {
     dk_char_record_t *rec;
-    const uint8_t *frame_list;
     const uint8_t *spr;
     uint16_t entry;
     uint16_t sprite;
@@ -1693,8 +1712,7 @@ void dk_eng_FUN_1564_0793(dk_engine_state_t *st, int slot, int *out1,
     rec = &st->party_records[slot];
     if (rec->hp_cur == 0)
         return;
-    frame_list = resolve_frame_list(st, rec);
-    entry = frame_list ? rd_u16(frame_list + rec_frame_idx(rec) * 2) : 0;
+    entry = frame_list_entry(st, rec);
     spr = dk_eng_dgroup_ptr_c(st, (uint16_t)(0x1E34u + (uint16_t)entry * 2u));
     sprite = spr ? rd_u16(spr) : 0;
     x0 = (int)rec->sprite_x + 0x40;
@@ -1809,7 +1827,6 @@ void dk_eng_FUN_1564_0db0(dk_engine_state_t *st)
 
     for (i = 0; i < 4; i++) {
         dk_char_record_t *rec = &st->party_records[i];
-        const uint8_t *frame_list;
         uint16_t entry;
         uint8_t saved_cur;
 
@@ -1818,8 +1835,7 @@ void dk_eng_FUN_1564_0db0(dk_engine_state_t *st)
             continue;
         saved_cur = rec_anim_cur(rec);
         set_rec_frame_idx(rec, (uint8_t)(rec_frame_idx(rec) + 1));
-        frame_list = resolve_frame_list(st, rec);
-        entry = frame_list ? rd_u16(frame_list + rec_frame_idx(rec) * 2) : 0;
+        entry = frame_list_entry(st, rec);
         if (entry == 0xFFFF) {
             set_rec_frame_idx(rec, 0);
             if (rec_anim_state(rec) == 0x0A)
@@ -1915,6 +1931,11 @@ void dk_eng_FUN_1564_1453(dk_engine_state_t *st, dk_char_record_t *rec,
 
     if (st->unk_08c2 == 0)
         return;
+    /* The list holds at most 0x27 entries (14f2's cap); a
+     * corrupt count would walk the list backwards out of the
+     * unk_53fa array. */
+    if (i > 0x27)
+        i = 0x27;
     do {
         int prev = i - 1;
 
@@ -1949,7 +1970,10 @@ void dk_eng_FUN_1564_14f2(dk_engine_state_t *st, int faction, int value)
     } else {
         for (i = 0; i < 0x27; i++)
             st->unk_53fa[4 + i] = st->unk_53fa[5 + i];
-        st->unk_53fa[4 + st->unk_08c2] = (uint8_t)value;
+        /* At the cap unk_08c2 is 0x27 and the write lands on
+         * the last list byte; a corrupt larger count must not
+         * write past unk_53fa. */
+        st->unk_53fa[4 + 0x27] = (uint8_t)value;
     }
     for (i = 0; i < 4; i++) {
         dk_char_record_t *rec = &st->party_records[i];
@@ -1971,6 +1995,11 @@ void dk_eng_FUN_1564_157d(dk_engine_state_t *st)
 {
     int cleared = 0;
     int i;
+
+    /* unk_698a names a party member 0..3; a corrupt value
+     * would index past party_records. */
+    if (st->unk_698a >= 4)
+        return;
 
     for (i = 0; i < 4; i++) {
         dk_char_record_t *rec = &st->party_records[i];
@@ -2007,8 +2036,11 @@ uint16_t dk_eng_FUN_1564_1630(dk_engine_state_t *st, dk_char_record_t *rec,
         return 0;
     dk_eng_FUN_1b20_0395(st, rec, rec_anim_flags(rec) & 0x1F);
     dk_eng_FUN_1564_00fc(st, faction, target, 0xC0, dir);
-    dk_eng_FUN_1564_00fc(st, dir, st->unk_1b1e[0x12 + target], 0xC0,
-                         faction);
+    /* target is a door index 0..7 (room - 1); a corrupt value
+     * would read past the DS:0x1B30 table. */
+    if (target >= 0 && target <= 7)
+        dk_eng_FUN_1564_00fc(st, dir, st->unk_1b1e[0x12 + target],
+                             0xC0, faction);
     if (faction == (int)st->ui_char_flag && target > 4)
         st->unk_1d10 = 1;
     return 1;
@@ -2075,6 +2107,11 @@ int dk_eng_FUN_1564_17dc(dk_engine_state_t *st, dk_char_record_t *rec,
     int16_t r2[4];
     const dk_zone_rect_t *r;
 
+    /* idx is a door/zone index 0..7 (room - 1, or the flags
+     * low byte); a corrupt value would read past the spawn
+     * rects.  No overlap, as for a miss. */
+    if (idx < 0 || idx > 7)
+        return 0;
     r1[0] = (int16_t)((int)rec->sprite_x - (int)rec_half_w(rec));
     r1[1] = (int16_t)((int)rec->sprite_y - (int)rec_half_h(rec));
     r1[2] = (int16_t)((int)rec->sprite_x + (int)rec_half_w(rec));
@@ -2127,6 +2164,11 @@ void dk_eng_FUN_1564_193a(dk_engine_state_t *st)
 void dk_eng_FUN_1564_19c1(dk_engine_state_t *st, int idx,
                           unsigned int *out1, unsigned int *out2)
 {
+    if (idx < 0 || idx > 3) {
+        *out1 = 0;
+        *out2 = 0;
+        return;
+    }
     *out1 = st->party_records[idx].sprite_x;
     *out2 = st->party_records[idx].sprite_y;
 }
@@ -2136,6 +2178,8 @@ void dk_eng_FUN_1564_19c1(dk_engine_state_t *st, int idx,
 void dk_eng_FUN_1564_1a6b(dk_engine_state_t *st, int idx, uint8_t a,
                           uint8_t b)
 {
+    if (idx < 0 || idx > 3)
+        return;
     st->party_records[idx].sprite_x = (uint8_t)a;
     st->party_records[idx].sprite_y = (uint8_t)b;
 }
@@ -2573,7 +2617,6 @@ void dk_eng_FUN_1e21_08c1(dk_engine_state_t *st, dk_char_record_t *rec,
 {
     const uint8_t *tfp;
     const uint8_t *table;
-    const uint8_t *frame_list;
     const uint8_t *spr;
     dk_farptr_t table_fp;
     uint16_t entry;
@@ -2592,8 +2635,7 @@ void dk_eng_FUN_1e21_08c1(dk_engine_state_t *st, dk_char_record_t *rec,
     table = dk_eng_farptr(st, table_fp);
     if (!table)
         return;
-    frame_list = resolve_frame_list(st, rec);
-    entry = frame_list ? rd_u16(frame_list + rec_frame_idx(rec) * 2) : 0;
+    entry = frame_list_entry(st, rec);
     spr = dk_eng_dgroup_ptr_c(st, (uint16_t)(table_fp.offset +
                                              (uint16_t)entry * 2u));
     sprite = spr ? rd_u16(spr) : 0;

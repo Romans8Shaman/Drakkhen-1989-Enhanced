@@ -389,7 +389,7 @@ void dk_eng_script_advance(dk_engine_state_t *st, int n) {
 uint8_t *dk_eng_script_ptr_at(dk_engine_state_t *st, int idx, int unused_hi) {
     uint16_t off;
     (void)unused_hi; /* the original ignores its second argument */
-    off = (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2));
+    off = (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u));
     return buf_ptr(s_reg_buf, s_reg_len, off, 2);
 }
 
@@ -406,7 +406,7 @@ void dk_eng_script_seek(dk_engine_state_t *st, int idx, int hi) {
          * original sets the cursor unconditionally); reads through
          * it return 0 until a later seek fixes it. */
         st->unk_6d9c.offset =
-            (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2));
+            (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u));
     }
     st->unk_6dae = (uint16_t)hi;
     st->unk_6dac = (uint16_t)idx;
@@ -429,40 +429,40 @@ uint16_t dk_eng_script_stack_read(dk_engine_state_t *st, int idx) {
 /* ------------------------------------------------------------------ */
 uint16_t dk_eng_script_array2_read(dk_engine_state_t *st, int idx) {
     uint16_t off =
-        (uint16_t)(st->unk_6dbe.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6dbe.offset + (uint16_t)((uint16_t)idx * 2u));
     return buf_u16(s_objet_buf, s_objet_len, off);
 }
 
 /* Write the second script array (used by 0535's assign branch). */
 static void array2_write(dk_engine_state_t *st, int idx, uint16_t v) {
     uint16_t off =
-        (uint16_t)(st->unk_6dbe.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6dbe.offset + (uint16_t)((uint16_t)idx * 2u));
     buf_set_u16(s_objet_buf, s_objet_len, off, v);
 }
 
 /* Read/write a script variable (the 6da0 array) by index. */
 static uint16_t script_var(dk_engine_state_t *st, int idx) {
     uint16_t off =
-        (uint16_t)(st->unk_6da0.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6da0.offset + (uint16_t)((uint16_t)idx * 2u));
     return buf_u16(s_objet_buf, s_objet_len, off);
 }
 
 static void script_var_write(dk_engine_state_t *st, int idx, uint16_t v) {
     uint16_t off =
-        (uint16_t)(st->unk_6da0.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6da0.offset + (uint16_t)((uint16_t)idx * 2u));
     buf_set_u16(s_objet_buf, s_objet_len, off, v);
 }
 
 /* Read/write a script word (the 6d98 program) by index. */
 static uint16_t script_word(dk_engine_state_t *st, int idx) {
     uint16_t off =
-        (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u));
     return buf_u16(s_reg_buf, s_reg_len, off);
 }
 
 static void script_word_write(dk_engine_state_t *st, int idx, uint16_t v) {
     uint16_t off =
-        (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2));
+        (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u));
     buf_set_u16(s_reg_buf, s_reg_len, off, v);
 }
 
@@ -545,10 +545,10 @@ void dk_eng_script_reset_count(dk_engine_state_t *st, int idx, int unused) {
     if (!p) return;
     /* The word AFTER the record at idx (p+2). */
     w = buf_u16(s_reg_buf, s_reg_len,
-                (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2) + 2u));
+                (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u) + 2u));
     v = (uint16_t)((w >> 8) & 0x7Fu);
     buf_set_u16(s_reg_buf, s_reg_len,
-                (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2) + 2u),
+                (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u) + 2u),
                 (uint16_t)((v << 8) | v));
 }
 
@@ -559,7 +559,7 @@ void dk_eng_script_clear_count(dk_engine_state_t *st, int idx, int unused) {
     uint8_t *p = dk_eng_script_ptr_at(st, idx, unused);
     uint16_t off;
     if (!p) return;
-    off = (uint16_t)(st->unk_6d98.offset + (uint16_t)(idx * 2) + 2u);
+    off = (uint16_t)(st->unk_6d98.offset + (uint16_t)((uint16_t)idx * 2u) + 2u);
     buf_set_u16(s_reg_buf, s_reg_len, off,
                 (uint16_t)(buf_u16(s_reg_buf, s_reg_len, off) & 0x7F00u));
 }
@@ -636,7 +636,7 @@ int dk_eng_script_extract(dk_engine_state_t *st, int var, int spec,
     int start = spec & 0xF;
     int end = (spec >> 4) & 0xF;
     uint16_t base_off =
-        (uint16_t)(st->unk_6da0.offset + (uint16_t)(var * 2));
+        (uint16_t)(st->unk_6da0.offset + (uint16_t)((uint16_t)var * 2u));
     uint16_t value;
     uint16_t signmask;
     if (end > start) {
@@ -670,7 +670,7 @@ void dk_eng_script_insert(dk_engine_state_t *st, int var, int spec,
     uint16_t lmask;
     int16_t v = (int16_t)value;
     uint16_t dst_off =
-        (uint16_t)(st->unk_6da0.offset + (uint16_t)(var * 2));
+        (uint16_t)(st->unk_6da0.offset + (uint16_t)((uint16_t)var * 2u));
 
     /* NOTE: the original first computes a pointer from the VALUE
      * argument (6da0 + value*2) and then overwrites it with the
@@ -759,7 +759,7 @@ uint32_t dk_eng_script_resolve32(dk_engine_state_t *st, int lo, int hi) {
     }
     if (hi & 0xC000) {
         uint16_t off =
-            (uint16_t)(st->unk_6da4.offset + (uint16_t)(idx * 4));
+            (uint16_t)(st->unk_6da4.offset + (uint16_t)((uint16_t)idx * 4u));
         val = buf_u32(s_reg_buf, s_reg_len, off);
     }
     return val;
@@ -1579,6 +1579,7 @@ static dk_item_t catalog_item_at(const dk_engine_state_t *st,
  * unchecked indexing (in range: the named field). */
 static uint16_t script_slot_read(const dk_engine_state_t *st, int idx) {
     if (idx >= 0 && idx < 22) return st->script_table[idx];
+    if (idx < -0x1000 || idx > 0x1000) return 0xFFFFu;
     return dgroup_u16(st, 0x1D3C + idx * 2);
 }
 
@@ -1587,6 +1588,7 @@ static void script_slot_write(dk_engine_state_t *st, int idx, uint16_t v) {
         st->script_table[idx] = v;
         return;
     }
+    if (idx < -0x1000 || idx > 0x1000) return;
     dgroup_set_u16(st, 0x1D3C + idx * 2, v);
 }
 
@@ -2162,7 +2164,7 @@ void dk_eng_script_action(dk_engine_state_t *st, int action) {
     default:
         /* The switch guard is unsigned (JA), so a negative action
          * also lands here. */
-        dk_sound_play_song(st, action - 15);
+        dk_sound_play_song(st, action < 15 ? -1 : action - 15);
         break;
     }
 }

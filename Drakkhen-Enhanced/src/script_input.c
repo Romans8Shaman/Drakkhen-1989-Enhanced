@@ -103,6 +103,12 @@ bool drak_script_inject_key_tap(int key)
     drak_event ev;
     if (s_count > DK_SCRIPT_QUEUE_LEN - 2)
         return false;
+    /* The release is due two pumps out; near pump-counter
+     * saturation its injection would be refused after the
+     * press was already queued, leaving an orphan press
+     * behind a false return.  Refuse the tap whole. */
+    if (s_pump > INT_MAX - 2)
+        return false;
     memset(&ev, 0, sizeof(ev));
     ev.type = DRAK_EVENT_KEY_DOWN;
     ev.key = key;

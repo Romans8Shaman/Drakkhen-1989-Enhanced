@@ -7,6 +7,7 @@
 #include "drakkhen/qol_map.h"
 #include "drakkhen/platform.h" /*  UTF-8/atomic */
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -216,12 +217,15 @@ void dk_qol_fb_frame(uint8_t *fb, int fb_w, int fb_h,
     if (w <= 0 || h <= 0)
         return;
     dk_qol_fb_rect(fb, fb_w, fb_h, x, y, w, 1, colour);
-    /* y+h-1 / x+w-1 computed without overflow: the far edge is
-     * only drawn when it can be inside a sane framebuffer. */
-    if ((long long)y + h - 1 <= 100000)
+    /* y+h-1 / x+w-1 computed without overflow: the far edge
+     * is drawn whenever its coordinate fits in int (the rect
+     * clips it to the framebuffer).  An earlier bound at
+     * 100000 silently dropped the far edges of frames drawn
+     * beyond that coordinate in a larger framebuffer. */
+    if ((long long)y + h - 1 <= INT_MAX)
         dk_qol_fb_rect(fb, fb_w, fb_h, x, y + h - 1, w, 1, colour);
     dk_qol_fb_rect(fb, fb_w, fb_h, x, y, 1, h, colour);
-    if ((long long)x + w - 1 <= 100000)
+    if ((long long)x + w - 1 <= INT_MAX)
         dk_qol_fb_rect(fb, fb_w, fb_h, x + w - 1, y, 1, h, colour);
 }
 

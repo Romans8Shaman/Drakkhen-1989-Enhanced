@@ -765,10 +765,18 @@ static FILE *open_temp_beside(const char *target, char *tmp_out,
 int drak_path_replace_state_utf8(const char *path) {
     char resolved[DRAK_RESOLVED_PATH_MAX];
     const char *target = path;
+    resolve_status rs;
     if (!path || !path[0])
         return 2;
-    if (resolve_path(path, resolved, sizeof(resolved)) ==
-        RESOLVE_FOUND)
+    rs = resolve_path(path, resolved, sizeof(resolved));
+    /* Ambiguous mixed-case spellings: drak_write_file fails
+     * on them, so the preflight must report blocked too --
+     * reporting "absent" let multi-file writers replace the
+     * earlier members before discovering this one could not
+     * be written. */
+    if (rs == RESOLVE_AMBIGUOUS)
+        return 2;
+    if (rs == RESOLVE_FOUND)
         target = resolved;
 #ifdef _WIN32
     {
@@ -821,6 +829,71 @@ int drak_path_replace_state_utf8(const char *path) {
         if (st.st_nlink > 1)
             return 1;
         return 0;
+    }
+#endif
+}
+
+/* True when both paths name the same existing file, following
+ * links and resolving each basename case-insensitively as the
+ * read/write paths do.  False when either path does not exist
+ * (or cannot be identified): a not-yet-created target cannot
+ * alias an existing one.  Multi-file writers use this to fail
+ * closed when two outputs (or an output and an input template)
+ * are linked to one file, where writing each in turn would
+ * leave every name holding the last member's bytes. */
+bool drak_paths_same_file_utf8(const char *a, const char *b) {
+    char resolved_a[DRAK_RESOLVED_PATH_MAX];
+    char resolved_b[DRAK_RESOLVED_PATH_MAX];
+    const char *target_a = a;
+    const char *target_b = b;
+    if (!a || !a[0] || !b || !b[0])
+        return false;
+    if (resolve_path(a, resolved_a, sizeof(resolved_a)) ==
+        RESOLVE_FOUND)
+        target_a = resolved_a;
+    if (resolve_path(b, resolved_b, sizeof(resolved_b)) ==
+        RESOLVE_FOUND)
+        target_b = resolved_b;
+#ifdef _WIN32
+    {
+        wchar_t *wa = wide_path(target_a);
+        wchar_t *wb = wide_path(target_b);
+        HANDLE ha = INVALID_HANDLE_VALUE;
+        HANDLE hb = INVALID_HANDLE_VALUE;
+        BY_HANDLE_FILE_INFORMATION ia, ib;
+        bool same = false;
+        if (wa)
+            ha = CreateFileW(wa, FILE_READ_ATTRIBUTES,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE |
+                                 FILE_SHARE_DELETE,
+                             NULL, OPEN_EXISTING, 0, NULL);
+        if (wb)
+            hb = CreateFileW(wb, FILE_READ_ATTRIBUTES,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE |
+                                 FILE_SHARE_DELETE,
+                             NULL, OPEN_EXISTING, 0, NULL);
+        if (ha != INVALID_HANDLE_VALUE &&
+            hb != INVALID_HANDLE_VALUE &&
+            GetFileInformationByHandle(ha, &ia) &&
+            GetFileInformationByHandle(hb, &ib))
+            same = ia.dwVolumeSerialNumber ==
+                       ib.dwVolumeSerialNumber &&
+                   ia.nFileIndexHigh == ib.nFileIndexHigh &&
+                   ia.nFileIndexLow == ib.nFileIndexLow;
+        if (ha != INVALID_HANDLE_VALUE)
+            CloseHandle(ha);
+        if (hb != INVALID_HANDLE_VALUE)
+            CloseHandle(hb);
+        free(wa);
+        free(wb);
+        return same;
+    }
+#else
+    {
+        struct stat sa, sb;
+        if (stat(target_a, &sa) != 0 || stat(target_b, &sb) != 0)
+            return false;
+        return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
     }
 #endif
 }

@@ -33,6 +33,10 @@ def run_creator(exe, game, out, script_text):
 
 
 def main():
+    if len(sys.argv) != 3:
+        print("Usage: test_cli_parsers.py <creator-exe> "
+              "<drakkhen-exe>", file=sys.stderr)
+        return 2
     creator, drakkhen = sys.argv[1], sys.argv[2]
     with tempfile.TemporaryDirectory() as td:
         game = os.path.join(td, "game")

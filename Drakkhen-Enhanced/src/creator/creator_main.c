@@ -391,7 +391,8 @@ int dk_creator_save_flow(dk_creator_state_t *st)
         char perso_path[DRAK_PATH_MAX];
         if (!dk_creator_join_path(perso_path, sizeof(perso_path),
                                   st->out_dir, "PERSO.SAV") ||
-            drak_path_replace_state_utf8(perso_path) == 2)
+            drak_path_replace_state_utf8(perso_path) == 2 ||
+            dk_creator_perso_aliases(st->game_dir, st->out_dir))
             goto done;
     }
     /* Write objet.sav / activ.sav (1549:0000).  The templates
@@ -572,7 +573,8 @@ int dk_creator_run_scripted(const char *game_dir, const char *out_dir,
      * already overwritten the previous OBJET/ACTIV.SAV. */
     if (!dk_creator_join_path(save_path, sizeof(save_path),
                               st.out_dir, "PERSO.SAV") ||
-        drak_path_replace_state_utf8(save_path) == 2)
+        drak_path_replace_state_utf8(save_path) == 2 ||
+        dk_creator_perso_aliases(st.game_dir, st.out_dir))
         return -1;
 
     /* Side saves first, then PERSO.SAV -- the original 1283:0154

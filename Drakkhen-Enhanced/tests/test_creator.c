@@ -61,6 +61,10 @@
  *     it (name typing, the drive screen's F2).
  */
 
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* link() / symlink() */
+#endif
+
 #include "drakkhen/bpe.h"
 #include "drakkhen/creator.h"
 #include "drakkhen/platform.h"
@@ -2405,12 +2409,23 @@ static void check_stage2m_coverage(const char *game_dir)
           "stage2m creator: join_path rejects NULL/zero/overflow");
     ok = dk_creator_join_path(joined, sizeof(joined), "abc///", "def") &&
          strcmp(joined, "abc/def") == 0;
+#ifdef _WIN32
     ok = ok && dk_creator_join_path(joined, sizeof(joined), "abc\\",
                                     "def") &&
          strcmp(joined, "abc/def") == 0;
-    ok = ok && dk_creator_join_path(joined, sizeof(joined), "", "def") &&
+#else
+    /* Backslash is a name character on POSIX, not a separator. */
+    ok = ok && dk_creator_join_path(joined, sizeof(joined), "abc\\",
+                                    "def") &&
+         strcmp(joined, "abc\\/def") == 0;
+#endif
+    ok = ok && dk_creator_join_path(joined, sizeof(joined), "/", "def") &&
          strcmp(joined, "/def") == 0;
-    check(ok, "stage2m creator: join_path strips trailing separators");
+    /* An empty dir or name fails instead of naming the root or
+     * the directory itself. */
+    ok = ok && !dk_creator_join_path(joined, sizeof(joined), "", "def") &&
+         !dk_creator_join_path(joined, sizeof(joined), "abc", "");
+    check(ok, "creator: join_path separators and empty rejects");
 
     memset(&st, 0, sizeof(st));
     snprintf(st.game_dir, sizeof(st.game_dir), "%s", empty_dir);
@@ -2544,6 +2559,101 @@ static void check_stage2m_coverage(const char *game_dir)
         check(dk_creator_run_scripted(game_dir, out_dir, &script) == 0 &&
                   file_size_of(path) == (long)DK_PERSO_SIZE,
               "stage2m creator: run_scripted writes the reference save");
+    }
+
+    /* Ambiguous mixed-case spellings and linked outputs must
+     * fail before any member of the save set is replaced.
+     * Templates live in empty_dir so this needs no game dir. */
+    {
+        static char tmpl[DK_ACTIV_SIZE];
+        char path2[1024];
+        reference_script(&script);
+        memset(tmpl, 'O', DK_OBJET_SIZE);
+        snprintf(path, sizeof(path), "%s/objet.1sr", empty_dir);
+        ok = stage2m_write_file(path, tmpl, DK_OBJET_SIZE);
+        memset(tmpl, 'A', sizeof(tmpl));
+        snprintf(path, sizeof(path), "%s/activ.1sr", empty_dir);
+        ok = ok && stage2m_write_file(path, tmpl, DK_ACTIV_SIZE);
+        /* Ambiguous ACTIV.SAV: OBJET.SAV must stay untouched. */
+        snprintf(path, sizeof(path), "%s/ACTIV.SAV", out_dir);
+        (void)remove(path);
+        snprintf(path, sizeof(path), "%s/Activ.Sav", out_dir);
+        ok = ok && stage2m_write_file(path, "x", 1);
+        snprintf(path, sizeof(path), "%s/aCTIV.sav", out_dir);
+        ok = ok && stage2m_write_file(path, "y", 1);
+        memset(tmpl, 'Q', DK_OBJET_SIZE);
+        snprintf(path, sizeof(path), "%s/OBJET.SAV", out_dir);
+        ok = ok && stage2m_write_file(path, tmpl, DK_OBJET_SIZE);
+        snprintf(path2, sizeof(path2), "%s/ACTIV.SAV", out_dir);
+        check(ok &&
+                  drak_path_replace_state_utf8(path2) == 2 &&
+                  dk_creator_write_side_saves(empty_dir, out_dir) != 0,
+              "creator: ambiguous ACTIV.SAV is blocked");
+        data = drak_read_file(path, &len);
+        check(data != NULL && len == DK_OBJET_SIZE && data[0] == 'Q',
+              "creator: ambiguous ACTIV leaves OBJET.SAV untouched");
+        free(data);
+        snprintf(path, sizeof(path), "%s/Activ.Sav", out_dir);
+        (void)remove(path);
+        snprintf(path, sizeof(path), "%s/aCTIV.sav", out_dir);
+        (void)remove(path);
+        /* Ambiguous PERSO.SAV: both side saves stay untouched. */
+        memset(tmpl, 'R', DK_ACTIV_SIZE);
+        snprintf(path, sizeof(path), "%s/ACTIV.SAV", out_dir);
+        ok = stage2m_write_file(path, tmpl, DK_ACTIV_SIZE);
+        snprintf(path, sizeof(path), "%s/Perso.Sav", out_dir);
+        ok = ok && stage2m_write_file(path, "x", 1);
+        snprintf(path, sizeof(path), "%s/pERSO.sav", out_dir);
+        ok = ok && stage2m_write_file(path, "y", 1);
+        snprintf(path, sizeof(path), "%s/PERSO.SAV", out_dir);
+        (void)remove(path);
+        check(ok &&
+                  dk_creator_run_scripted(empty_dir, out_dir,
+                                          &script) != 0,
+              "creator: ambiguous PERSO.SAV fails the scripted run");
+        snprintf(path, sizeof(path), "%s/OBJET.SAV", out_dir);
+        data = drak_read_file(path, &len);
+        ok = data != NULL && len == DK_OBJET_SIZE && data[0] == 'Q';
+        free(data);
+        snprintf(path, sizeof(path), "%s/ACTIV.SAV", out_dir);
+        data = drak_read_file(path, &len);
+        ok = ok && data != NULL && len == DK_ACTIV_SIZE &&
+             data[0] == 'R';
+        free(data);
+        check(ok, "creator: ambiguous PERSO leaves side saves untouched");
+        snprintf(path, sizeof(path), "%s/Perso.Sav", out_dir);
+        (void)remove(path);
+        snprintf(path, sizeof(path), "%s/pERSO.sav", out_dir);
+        (void)remove(path);
+#ifndef _WIN32
+        /* Linked outputs: OBJET.SAV hard-linked to ACTIV.SAV,
+         * then PERSO.SAV symlinked to OBJET.SAV. */
+        snprintf(path, sizeof(path), "%s/ACTIV.SAV", out_dir);
+        (void)remove(path);
+        snprintf(path, sizeof(path), "%s/OBJET.SAV", out_dir);
+        snprintf(path2, sizeof(path2), "%s/ACTIV.SAV", out_dir);
+        ok = link(path, path2) == 0;
+        check(ok &&
+                  dk_creator_write_side_saves(empty_dir, out_dir) != 0 &&
+                  file_size_of(path) == (long)DK_OBJET_SIZE,
+              "creator: hard-linked side saves fail untouched");
+        (void)remove(path2);
+        memset(tmpl, 'R', DK_ACTIV_SIZE);
+        ok = stage2m_write_file(path2, tmpl, DK_ACTIV_SIZE);
+        snprintf(path2, sizeof(path2), "%s/PERSO.SAV", out_dir);
+        (void)remove(path2);
+        ok = ok && symlink("OBJET.SAV", path2) == 0;
+        check(ok &&
+                  dk_creator_run_scripted(empty_dir, out_dir,
+                                          &script) != 0 &&
+                  file_size_of(path) == (long)DK_OBJET_SIZE,
+              "creator: PERSO.SAV linked to OBJET.SAV fails untouched");
+        (void)remove(path2);
+#endif
+        snprintf(path, sizeof(path), "%s/objet.1sr", empty_dir);
+        (void)remove(path);
+        snprintf(path, sizeof(path), "%s/activ.1sr", empty_dir);
+        (void)remove(path);
     }
 
     /* Drawing primitives: clipping, buffer copies, lines. */

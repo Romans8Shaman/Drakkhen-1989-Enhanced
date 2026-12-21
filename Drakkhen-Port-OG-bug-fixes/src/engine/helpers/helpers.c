@@ -1236,6 +1236,7 @@ void dk_eng_FUN_1b20_01e0(dk_engine_state_t *st, dk_item_t *item, int slot)
     dk_char_record_t *dst = dk_eng_char_record(st, st->unk_59bc);
     dk_char_record_t *tgt;
     if (!dst) return; /* defensive: the original would fault */
+    if (slot < 0 || slot > 7) return; /* item slots are 0..7 */
     dst->items[slot] = *item;
     memset(item, 0, sizeof(*item));
     dst->items[slot].flags &= 0x7F;
@@ -1250,6 +1251,7 @@ void dk_eng_FUN_1b20_0269(dk_engine_state_t *st, dk_item_t *item, int slot)
 {
     dk_char_record_t *dst = dk_eng_char_record(st, st->unk_59bc);
     if (!dst) return; /* defensive: the original would fault */
+    if (slot < 0 || slot > 7) return; /* magic slots are 0..7 */
     dst->magic_items[slot] = *item;
     memset(item, 0, sizeof(*item));
     dst->magic_items[slot].flags &= 0x7F;
@@ -1305,7 +1307,13 @@ int dk_eng_FUN_1b20_0360(dk_engine_state_t *st, dk_item_t *item)
 void dk_eng_FUN_1b20_0395(dk_engine_state_t *st, dk_char_record_t *rec,
                           int idx)
 {
-    dk_item_t *slot = &rec->magic_items[idx];
+    dk_item_t *slot;
+
+    /* idx comes from the +0x41 marker byte (& 0x1F) or a slot
+     * scan; live values are 0..7, a corrupt marker would zero
+     * bytes past the magic-item array. */
+    if (idx < 0 || idx > 7) return;
+    slot = &rec->magic_items[idx];
     if ((slot->flags & 0x80) != 0)
         dk_eng_FUN_28a0_0448(st, rec, idx, 0);
     if (((slot->power >> 5) == 2) && slot->variant != 0) {
@@ -1326,7 +1334,10 @@ void dk_eng_FUN_1b20_0395(dk_engine_state_t *st, dk_char_record_t *rec,
 void dk_eng_FUN_1b20_0427(dk_engine_state_t *st, dk_char_record_t *rec,
                           int idx)
 {
-    dk_item_t *it = &rec->items[idx];
+    dk_item_t *it;
+
+    if (idx < 0 || idx > 7) return; /* item slots are 0..7 */
+    it = &rec->items[idx];
     uint8_t grp;
     int i;
 
@@ -1363,7 +1374,10 @@ void dk_eng_FUN_1b20_0427(dk_engine_state_t *st, dk_char_record_t *rec,
 void dk_eng_FUN_1b20_0536(dk_engine_state_t *st, dk_char_record_t *rec,
                           int idx)
 {
-    int8_t grp = (int8_t)((const uint8_t *)st)[0x1C77u + rec->magic_items[idx].id];
+    int8_t grp;
+
+    if (idx < 0 || idx > 7) return; /* magic slots are 0..7 */
+    grp = (int8_t)((const uint8_t *)st)[0x1C77u + rec->magic_items[idx].id];
     int i;
 
     for (i = 0; i < (int)st->unk_6ce6 && i < 8; i++) {
@@ -1431,6 +1445,7 @@ int dk_eng_FUN_1b20_05f0(dk_engine_state_t *st, int is_ordinary, int slot,
 void dk_eng_FUN_1b20_0f1e(dk_engine_state_t *st, dk_char_record_t *rec,
                          int idx)
 {
+    if (idx < 0 || idx > 7) return; /* item slots are 0..7 */
     rec->effect_flags |= 0x60000000u;
     memset((uint8_t *)rec + 0x64 + (size_t)idx * 6u, 0, 6);
     if (rec->held_weapon_slot == (uint8_t)idx) rec->held_weapon_slot = 0x7F;
@@ -2106,7 +2121,10 @@ int dk_eng_make_magic_item(dk_engine_state_t *st, dk_char_record_t *rec,
 
     if (rec->hp_cur == 0) return 0;
     dk_eng_FUN_2435_0680(st, rec, &x0, &y0, &x1, &y1);
-    for (i = 0; i < (unsigned)st->unk_6d7a; i++) {
+    /* The buffer holds 10 points; the renderer caps the count
+     * there, a corrupt larger count would scan past it. */
+    for (i = 0; i < (unsigned)st->unk_6d7a &&
+                i < sizeof(st->magic_item_points) / 4u; i++) {
         const uint8_t *e = (const uint8_t *)st + 0x6CBCu + (size_t)i * 4u;
         if ((unsigned)x0 <= e[0] && e[0] <= (unsigned)x1 &&
             (unsigned)y0 <= e[1] && e[1] <= (unsigned)y1) {

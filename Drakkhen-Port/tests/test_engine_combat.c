@@ -56,6 +56,37 @@ static int g_checks;
  * 13ad:1180 dispatcher (dispatch-sequence group AE). */
 void dk_eng_regen_tick(dk_engine_state_t *st);
 
+/* World/spells/helpers entry points checked in group AF. */
+uint16_t dk_eng_FUN_1564_1630(dk_engine_state_t *st,
+                              dk_char_record_t *rec, int target,
+                              int dir);
+void dk_eng_FUN_1564_1453(dk_engine_state_t *st, dk_char_record_t *rec,
+                          int slot);
+void dk_eng_FUN_1564_157d(dk_engine_state_t *st);
+void dk_eng_FUN_1564_0db0(dk_engine_state_t *st);
+void dk_eng_FUN_1564_1a6b(dk_engine_state_t *st, int idx, uint8_t a,
+                          uint8_t b);
+void dk_eng_FUN_170e_1cf0(dk_engine_state_t *st, int x);
+void dk_eng_FUN_170e_00c4(dk_engine_state_t *st, uint16_t packed,
+                          int *out_x, int *out_y, int *out_w,
+                          uint16_t *out_h);
+int dk_eng_spell_tick(dk_engine_state_t *st, dk_char_record_t *rec,
+                      int idx);
+void dk_eng_spell_record_indexer(dk_engine_state_t *st,
+                                 dk_char_record_t *rec, int slot,
+                                 int spell_idx);
+void dk_eng_FUN_28a0_0448(dk_engine_state_t *st, dk_char_record_t *rec,
+                          int slot, int enable);
+void dk_eng_FUN_29f7_03f5(dk_engine_state_t *st);
+typedef struct {
+    int16_t *buf_a;
+    int16_t *buf_b;
+    uint8_t *flags;
+    void *structs;
+    uint8_t *out;
+} af_view_buffers_t;
+af_view_buffers_t dk_eng_view_buffers(void);
+
 /* Printf-format checking for check() so a literal
  * % in a message (or a missing/mistyped argument) is a
  * compile warning, not a runtime garble. */
@@ -4113,6 +4144,186 @@ int main(int argc, char **argv) {
         dk_lcg_set_state(lcg_after);
         check(lcg_after == want_lcg,
               "AE after 6: exactly 25 LCG draws (5 + 4x5)");
+    }
+
+    /* AF. Corrupt-state index bounds: door/zone, item/effect
+     * slot, record and table indices that arrive from save
+     * bytes or sort flags must not read/write past their
+     * tables, and deployment must not hang.  Canary bytes sit
+     * where the unbounded forms wrote. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *rec = &st->party_records[0];
+        dk_char_record_t *mon = &st->monster_records[0];
+        int o1 = 1, o2 = 2, o3 = 3, o4 = 4;
+        unsigned u1 = 9, u2 = 9;
+        uint16_t h = 9;
+
+        /* Deployment of a record too wide for the arena returns
+         * instead of looping forever. */
+        mon->unk_32[2] = 0x7F;
+        dk_eng_set_faction(st, mon, 3);
+        check(mon->class_mask_monster == 3,
+              "AF set_faction bounded deployment returns");
+        mon->unk_32[2] = 8;
+
+        check(dk_eng_FUN_191b_0000(st, rec, 0, 200, 0) == 0 &&
+                  dk_eng_FUN_191b_0000(st, rec, 0, -1, 0) == 0,
+              "AF 0000 dir outside 0..7 is no hit");
+        dk_combat_mover(rec)->tgt_x = 55;
+        dk_eng_FUN_1564_12ad(st, rec, 200, 0, 0);
+        check(dk_combat_mover(rec)->tgt_x == 55,
+              "AF 12ad dir outside 0..7 is a no-op");
+        check(dk_eng_FUN_1564_17dc(st, rec, 99) == 0 &&
+                  dk_eng_FUN_1564_17dc(st, rec, -5) == 0,
+              "AF 17dc idx outside 0..7 is no overlap");
+        mon->sprite_x = 77;
+        dk_eng_FUN_1f9d_2525(st, mon, 200, 0);
+        check(mon->sprite_x == 77,
+              "AF 2525 zone outside 0..7 is a no-op");
+        dk_eng_FUN_1f9d_3114(st, 200, &o1, &o2, &o3, &o4);
+        check(o1 == 0 && o2 == 0 && o3 == 0 && o4 == 0,
+              "AF 3114 idx outside 0..3 zeroes the outs");
+        dk_eng_FUN_1564_19c1(st, 200, &u1, &u2);
+        check(u1 == 0 && u2 == 0, "AF 19c1 idx outside 0..3");
+        dk_eng_FUN_1564_1a6b(st, 200, 1, 2);
+        check(rec->sprite_x == 100, "AF 1a6b idx outside 0..3");
+        dk_eng_FUN_1564_1a02(st, 200, 50, 50);
+        check(dk_combat_mover(rec)->tgt_x != 50,
+              "AF 1a02 idx outside 0..3");
+
+        /* Slot-state indices from a corrupt monster id. */
+        ((uint8_t *)st)[0x6098 + 204 * 8 + 1] = 2;
+        dk_combat_mover(mon)->step = 0;
+        check(dk_eng_FUN_191b_0a22(st, dk_combat_mover(mon),
+                                   200u | 0x2000u, 0) == 0 &&
+                  ((uint8_t *)st)[0x6098 + 204 * 8 + 1] == 2,
+              "AF 0a22 corrupt id leaves slot state alone");
+        dk_combat_mover(mon)->step = 1;
+        check(dk_eng_FUN_191b_0a22(st, dk_combat_mover(mon),
+                                   200u | 0x2000u, 0) == 0,
+              "AF 0a22 corrupt id (stepping) returns 0");
+        dk_eng_FUN_191b_0b67(st, rec, 2000, 50, 50);
+        dk_combat_mover(rec)->step = 5;
+        dk_eng_FUN_191b_064a(st, rec, 2000);
+        check(dk_combat_mover(rec)->step == 0,
+              "AF 064a corrupt idx still stops the mover");
+
+        /* +0x41 marker byte 0x20|31: 1630 must not remove a
+         * magic item past the array. */
+        rec->effect_flags |= 0x08000000u;
+        rec->unk_3f[2] = 0x20 | 31;
+        memset(rec->magic_items, 0xAA, sizeof(rec->magic_items));
+        ((uint8_t *)rec)[0x94 + 31 * 6] = 0xAA;
+        check(dk_eng_FUN_1564_1630(st, rec, 1, 1) == 1 &&
+                  ((uint8_t *)rec)[0x94 + 31 * 6] == 0xAA,
+              "AF 1630 corrupt marker slot is ignored");
+        check(dk_eng_FUN_1564_1630(st, rec, 200, 1) == 1,
+              "AF 1630 target outside 0..7 returns");
+
+        /* Item/effect slot indices. */
+        check(dk_eng_spell_tick(st, rec, 31) == 0,
+              "AF spell_tick slot outside 0..7");
+        ((uint8_t *)rec)[0xC4 + 31 * 0x1A] = 0xAA;
+        dk_eng_spell_record_indexer(st, rec, 31, 2);
+        check(((uint8_t *)rec)[0xC4 + 31 * 0x1A] == 0xAA,
+              "AF indexer slot outside 0..7");
+        st->unk_676a = 0;
+        dk_eng_FUN_28a0_0448(st, rec, 31, 1);
+        check(st->unk_676a == 1, "AF 0448 slot outside 0..7");
+
+        /* Animation frame byte past the script table. */
+        reset_state(st, dgroup);
+        rec = &st->party_records[0];
+        rec->effects[0].unk_14 = 200;
+        rec->effects[0].rec_0a = 1;
+        rec->effects[0].rec_0c = 1;
+        o1 = o2 = o3 = 7;
+        dk_eng_FUN_170e_00c4(st, 0x1000, &o1, &o2, &o3, &h);
+        check(o1 == 0x40 && o2 == 3,
+              "AF 00c4 corrupt frame draws nothing");
+
+        /* Spell-bar row from a corrupt x. */
+        st->pointer_state.buttons_b = 1;
+        st->unk_698a = 2;
+        dk_eng_FUN_170e_1cf0(st, 100000);
+        check(st->unk_698a == 2, "AF 1cf0 row outside 0..3");
+
+        /* Frame-list entry past the DGROUP end reads as 0, so
+         * the animation does not wrap on a poisoned terminator
+         * stored past DGROUP. */
+        rec->runtime_ptr.offset = 0x70E0;
+        rec->runtime_ptr.segment = DK_DGROUP_SEG;
+        rec->unk_3e = 254;
+        ((uint8_t *)st)[0x70E0 + 255 * 2] = 0xFF;
+        ((uint8_t *)st)[0x70E0 + 255 * 2 + 1] = 0xFF;
+        dk_eng_FUN_1564_0db0(st);
+        check(rec->unk_3e == 255,
+              "AF 0db0 frame entry past DGROUP is not a terminator");
+
+        /* Behaviour tables: corrupt behaviour/frame bytes. */
+        reset_state(st, dgroup);
+        mon = &st->monster_records[0];
+        mon->unk_194[2] = 200;
+        mon->unk_3e = 200;
+        {
+            int i = (200 - 10) * 0x0E + 200 * 4 + 4;
+            ((uint8_t *)st)[0x1868 + i * 2] = 0xE8;
+            ((uint8_t *)st)[0x1868 + i * 2 + 1] = 0x03;
+            ((uint8_t *)st)[0x1868 + (i + 1) * 2] = 0xE8;
+            ((uint8_t *)st)[0x1868 + (i + 1) * 2 + 1] = 0x03;
+        }
+        dk_eng_FUN_1f9d_0345(st, mon, 1, 2);
+        check(st->unk_5802 == 164,
+              "AF 0345 corrupt beh/frame lands at launch x");
+        ((uint8_t *)st)[0x1000 + 0x848 + 190 * 10] = 0xAA;
+        dk_eng_FUN_1f9d_201a(st, mon);
+        check(((uint8_t *)st)[0x1000 + 0x848 + 190 * 10] == 0xAA,
+              "AF 201a behaviour outside 10..13 is a no-op");
+
+        /* Loot table indices from corrupt DGROUP bytes. */
+        reset_state(st, dgroup);
+        mon = &st->monster_records[0];
+        mon->jades = 0x80 | 0x60;
+        ((uint8_t *)st)[0x0C9F + 53] = 200;
+        ((uint8_t *)st)[0x0C9F + 54] = 200;
+        ((uint8_t *)st)[0x0C9F + 55] = 200;
+        ((uint8_t *)st)[0x0C9F + 56] = 200;
+        dk_eng_loot_monster(st, &st->party_records[0], mon);
+        check(count_items(&st->party_records[0]) == 0,
+              "AF loot corrupt byte gives no item");
+        reset_state(st, dgroup);
+        mon = &st->monster_records[0];
+        mon->jades = 0x80;
+        memset(st->loot_tiers_armour, 200, 48);
+        dk_eng_loot_monster(st, &st->party_records[0], mon);
+        check(count_items(&st->party_records[0]) == 0,
+              "AF loot corrupt catalog index gives no item");
+
+        /* Monster-count list with a corrupt count. */
+        reset_state(st, dgroup);
+        ((uint8_t *)st)[0x53FA + 44] = 0xAA;
+        st->unk_08c2 = 0xFFFF;
+        dk_eng_FUN_1564_14f2(st, 0, 7);
+        check(((uint8_t *)st)[0x53FA + 44] == 0xAA &&
+                  st->unk_53fa[4 + 0x27] == 7,
+              "AF 14f2 corrupt count writes the last list byte");
+        dk_eng_FUN_1564_1453(st, &st->party_records[0], 0);
+        st->unk_698a = 0xFFFF;
+        dk_eng_FUN_1564_157d(st);
+        check(1, "AF 1453/157d corrupt count/member return");
+
+        /* Perspective table with a corrupt clipped y. */
+        {
+            af_view_buffers_t b = dk_eng_view_buffers();
+            b.buf_b[0] = 10;
+            b.buf_b[1] = 30000;
+            st->save_globals.unk_30b[0x0F] = 1;
+            st->save_globals.unk_30b[0x10] = 0;
+            dk_eng_FUN_29f7_03f5(st);
+            check(b.buf_a[1] == 0x43,
+                  "AF 03f5 corrupt y projects at scale 0");
+        }
     }
 
     free(bin);

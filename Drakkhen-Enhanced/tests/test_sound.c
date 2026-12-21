@@ -16,6 +16,7 @@
  * CMake; the manual gcc build passes it on the command line).
  */
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -24,6 +25,7 @@
 #include <time.h>
 
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h"
 #include "drakkhen/platform.h"
 #include "drakkhen/text.h"
 #include "music.h"
@@ -1439,6 +1441,154 @@ static void test_coverage(const uint8_t *music8, size_t music8_len,
 /* ---- main ---- */
 
 
+
+/* Reload/guard regressions: out-of-table song ids, retained
+ * sequencer pointers across a bank reload, the blocking sound
+ * screens under a quit request, and a bank index near INT_MAX. */
+static void test_reload_and_guards(const char *game_dir)
+{
+    int i;
+    printf("J. Reload and guard regressions\n");
+
+    /* A song id past the parsed table must do nothing, even
+     * when the bytes at that table slot look like a song. */
+    {
+        uint8_t sfx[0x40];
+        dk_ifgm_t d;
+        write_sink_t sink;
+        memset(sfx, 0, sizeof(sfx));
+        memcpy(sfx, "ADLN", 4);
+        sfx[0x0A] = 0x30; /* SFX instrument offset */
+        sfx[0x0E] = 0x20; /* song table offset */
+        sfx[0x12] = 0x30; /* SFX 0 sequence offset (count 1) */
+        sfx[0x20] = 2;    /* first song offset: one song */
+        sfx[0x22] = 1;    /* song 0 mask: channel 0 */
+        sfx[0x24] = 0;    /* song 0 SFX id */
+        sfx[0x2A] = 0x10; /* slot 5 would point at 0x30 ... */
+        sfx[0x30] = 1;    /* ... whose bytes look like mask 1 */
+        sfx[0x32] = 0;    /* ... and SFX id 0 */
+        memset(&sink, 0, sizeof(sink));
+        dk_ifgm_init(&d, sink_write, &sink);
+        check(dk_ifgm_load_sfx_data(&d, sfx, sizeof(sfx)),
+              "guard: synthetic SFX data loads");
+        dk_ifgm_play_song(&d, 5);
+        check((d.sfx[0].flags & 0x40) != 0 &&
+                  (d.music[0].flags & 0x04) == 0,
+              "play_song past the song table starts nothing");
+        dk_ifgm_play_song(&d, 0);
+        check((d.sfx[0].flags & 0x40) == 0 &&
+                  (d.music[0].flags & 0x04) != 0,
+              "play_song inside the song table still starts");
+        /* Reloading SFX data rebases the retained sequence
+         * pointers onto the new copy. */
+        {
+            static uint8_t sfx2[0x40];
+            memcpy(sfx2, sfx, sizeof(sfx2));
+            check(dk_ifgm_load_sfx_data(&d, sfx2, sizeof(sfx2)),
+                  "guard: SFX data reloads");
+            check(d.sfx[0].seq_start >= sfx2 &&
+                      d.sfx[0].seq_start < sfx2 + sizeof(sfx2),
+                  "SFX sequence pointer rebased on reload");
+        }
+    }
+
+    /* Speaker envelope instrument pointer across a bank reload:
+     * the second bank's pattern plays a note with no instrument
+     * command, so the retained envelope must read the new
+     * bank's instrument (delta 10), not the freed old copy. */
+    {
+        static uint8_t bank_a[128], bank_b[128];
+        dk_spk_t s;
+        for (i = 0; i < 2; i++) {
+            uint8_t *bank = i ? bank_b : bank_a;
+            uint8_t *notes;
+            int j;
+            memset(bank, 0, 128);
+            bank[0] = 8;      /* header offset */
+            bank[8] = 1;      /* tick interval */
+            bank[8 + 2] = 48; /* instrument offset */
+            bank[8 + 4] = 40; /* pattern list offset */
+            for (j = 0; j < 7; j++)
+                bank[8 + 6 + j * 2] = 20; /* note table */
+            bank[8 + 40] = 0;
+            bank[8 + 41] = 0xFF;
+            notes = bank + 8 + 20;
+            if (i == 0) {
+                notes[0] = 0x8A; notes[1] = 0xE2; notes[2] = 0;
+                notes[3] = 0xC1; notes[4] = 0x30; notes[5] = 0xFF;
+            } else {
+                notes[0] = 0x8A; notes[1] = 0xC1;
+                notes[2] = 0x30; notes[3] = 0xFF;
+            }
+            bank[8 + 48] = 0x41;
+            for (j = 0; j < 4; j++) {
+                bank[8 + 49 + j * 3] = 1;
+                bank[8 + 50 + j * 3] = i ? 10 : 0; /* delta */
+                bank[8 + 51 + j * 3] = 1;
+            }
+        }
+        dk_spk_init(&s);
+        check(dk_spk_load_bank(&s, bank_a, sizeof(bank_a), 0),
+              "guard: speaker bank A loads");
+        (void)dk_spk_music_cmd(&s, 0, 0xA0);
+        for (i = 0; i < 5; i++)
+            dk_spk_tick(&s);
+        check(s.gate == 3 && s.divisor == 4567,
+              "guard: speaker bank A note sounds flat");
+        check(dk_spk_load_bank(&s, bank_b, sizeof(bank_b), 0),
+              "guard: speaker bank B loads");
+        check(s.music_env.inst >= bank_b &&
+                  s.music_env.inst < bank_b + sizeof(bank_b),
+              "envelope instrument pointer rebased on reload");
+        (void)dk_spk_music_cmd(&s, 0, 0xA0);
+        dk_spk_tick(&s);
+        check(s.gate == 3 && s.divisor == 4567 + 20,
+              "retained envelope reads the new bank instrument");
+    }
+
+    /* The blocking sound screens return under a quit request
+     * (and a reached frame cap) instead of waiting for a key
+     * that will never arrive. */
+    {
+        dk_engine_state_t eng;
+        init_test_eng(&eng);
+        reset_stubs();
+        dk_engine_request_quit();
+        dk_sound_options_screen(&eng); /* must return */
+        check(g_restore_calls == 1,
+              "options screen returns and restores on quit");
+        check(eng.unk_1b0a == 0 && eng.unk_1b09 == 0,
+              "options screen toggles nothing on quit");
+        dk_sound_volume_screen(&eng); /* must return */
+        check(true, "volume screen returns on quit");
+        {
+            static const uint8_t f9_script[] = { 0x43 };
+            set_script(f9_script, 1); /* F9 never released */
+        }
+        dk_sound_toggle_mute(&eng); /* must return */
+        check(true, "F9 release wait returns on quit");
+        dk_engine_reset_run_state();
+        dk_engine_set_frame_cap(1);
+        dk_engine_note_frame_completed(0);
+        reset_stubs();
+        dk_sound_options_screen(&eng); /* must return */
+        check(g_restore_calls == 1,
+              "options screen returns at the frame cap");
+        dk_engine_set_frame_cap(0);
+        dk_engine_reset_run_state();
+        reset_stubs();
+    }
+
+    /* A bank index near INT_MAX must not overflow the AdLib
+     * chunk adjustment; the decoder rejects the chunk. */
+    {
+        dk_engine_state_t eng;
+        init_test_eng(&eng);
+        dk_sound_load_bank_index(&eng, game_dir, INT_MAX);
+        check(true, "load_bank_index(INT_MAX) returns");
+    }
+}
+
 /* ---- Mutated-bank hangs + engine guards ---- */
 
 static void test_stage54_sound(void)
@@ -1548,6 +1698,7 @@ int main(int argc, char **argv)
     test_game(game_dir);
     test_coverage(music8, music8_len, music0, music0_len,
                   intro4, intro4_len, game_dir);
+    test_reload_and_guards(game_dir);
 
     free(music8);
     free(music0);

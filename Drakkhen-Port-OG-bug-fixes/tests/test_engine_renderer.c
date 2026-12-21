@@ -2885,7 +2885,7 @@ static void test_stage51_bounds(void)
     CHECK(dk_eng_resolve_farptr_c_len(
               &g_st, (dk_farptr_t){0x100, DK_DGROUP_SEG}, &len) !=
                   NULL &&
-              len == sizeof(dk_engine_state_t) - 0x100,
+              len == 0x70F0u - 0x100u,
           "51: DGROUP resolve length");
     CHECK(dk_eng_resolve_farptr_c_len(
               &g_st, (dk_farptr_t){0, 0xA000}, &len) == FB() &&
@@ -3124,6 +3124,171 @@ static void test_extreme_display_list_polygon(void)
     reset_all();
 }
 
+/* Extreme inputs that previously overflowed int/int64
+ * arithmetic, dereferenced a null state, resolved into the
+ * stack-alias region, or escaped the game directory.  Each
+ * call must simply return (or fail closed) with no visible
+ * change beyond the documented effect. */
+static void test_extreme_renderer_bounds(void)
+{
+    dk_farptr_t fp;
+    size_t len = 0;
+    static uint8_t dither[192];
+    static const uint8_t coords[6] = { 1, 1, 1, 1, 1, 1 };
+    dk_char_record_t rec;
+
+    reset_all();
+    /* Line clipping under an extreme clip rectangle: the
+     * interpolation product overflowed int64. */
+    dk_eng_FUN_2ca0_016a(INT_MIN, INT_MAX);
+    dk_eng_FUN_2ca0_017d(INT_MAX, INT_MAX);
+    dk_eng_FUN_2cf6_0004(INT_MIN, INT_MIN, INT_MAX, INT_MAX, 5);
+    dk_eng_FUN_2ca0_016a(0, 0x13F);
+    dk_eng_FUN_2ca0_017d(0, 199);
+    /* A normal clipped line still draws its endpoints. */
+    dk_eng_FUN_2cf6_0004(-10, 10, 330, 10, 9);
+    CHECK(pix(0, 10) == 9 && pix(319, 10) == 9,
+          "bounds: clipped horizontal line endpoints");
+    dk_eng_FUN_2cf6_0004(0, 0, 319, 199, 8);
+    CHECK(pix(0, 0) == 8 && pix(319, 199) == 8,
+          "bounds: diagonal line endpoints");
+
+    /* Text-state install with an extreme table index. */
+    dk_eng_FUN_2ac6_021b(&g_st, INT_MAX);
+    dk_eng_FUN_2ac6_021b(&g_st, INT_MIN);
+    CHECK(true, "bounds: text-state extreme index returns");
+
+    /* Display list with no state, opcode 0 record: the
+     * sprite source came from the null state. */
+    {
+        uint8_t *blob = (uint8_t *)calloc(1, 256);
+        CHECK(blob != NULL, "bounds: display-list blob alloc");
+        if (blob) {
+            blob[0x18] = 0x40;
+            blob[0x40] = 0x10;
+            blob[0x50 + 5] = 1;
+            blob[0x50 + 6] = 0;
+            fp = dk_eng_renderer_register_blob(blob, 256);
+            track_blob(fp, blob);
+            dk_eng_FUN_2d99_02b8(NULL, 0, 10, 10, fp);
+            dk_eng_FUN_2d99_02b8(&g_st, INT_MAX, 10, 10, fp);
+            CHECK(true, "bounds: display list null state returns");
+        }
+    }
+
+    /* A DGROUP far pointer resolves only up to the
+     * stack-alias region, never into it. */
+    fp.offset = 0x7000;
+    fp.segment = DK_DGROUP_SEG;
+    CHECK(dk_eng_resolve_farptr_c_len(&g_st, fp, &len) != NULL &&
+              len == 0x70F0u - 0x7000u,
+          "bounds: DGROUP length stops at stack alias (%zu)", len);
+
+    /* Dither plot with an extreme base x. */
+    memset(dither, 1, sizeof(dither));
+    dk_eng_FUN_2998_0522(&g_st, dither, INT_MAX, 5);
+    dk_eng_FUN_2998_0522(&g_st, dither, INT_MIN, 5);
+    CHECK(true, "bounds: dither extreme base returns");
+
+    /* Extreme row/column/cell indices and coordinates in
+     * the game-level draws. */
+    dk_eng_FUN_1c82_0e17(&g_st, INT_MAX);
+    dk_eng_FUN_1c82_0e17(&g_st, INT_MIN);
+    g_st.unk_5876 = 100;
+    dk_eng_FUN_22db_12ff(&g_st, INT_MAX, 0);
+    dk_eng_FUN_2435_194a(&g_st, INT_MAX, 5);
+    dk_eng_FUN_2435_194a(&g_st, INT_MIN, 5);
+    fp.offset = 0;
+    fp.segment = 0;
+    dk_eng_FUN_1f9d_2e2f(&g_st, 1, 2, coords, INT_MAX, INT_MAX, fp);
+    CHECK(true, "bounds: extreme indices return");
+
+    /* Record sprite draw at extreme coordinates (sparkle
+     * and lightning offsets overflowed int). */
+    memset(&rec, 0, sizeof(rec));
+    ((uint8_t *)&rec)[0x20] = 100;
+    rec.effect_flags = 2;
+    rec.held_weapon_slot = 0x7F;
+    dk_eng_FUN_1564_0564(&g_st, 0, 0, INT_MAX, INT_MIN, &rec);
+    CHECK(true, "bounds: record draw extreme coords return");
+
+    /* Monster draw whose x + sprite width overflowed. */
+    reset_all();
+    memset(&rec, 0, sizeof(rec));
+    rec.unk_4e = 0;
+    g_st.id_table_5990[0] = 0;
+    memcpy((uint8_t *)&g_st + 0x599E, &g_spr7, sizeof(g_spr7));
+    dk_eng_FUN_1f9d_09d7(&g_st, &rec, 0, INT_MAX, 10, 100);
+    CHECK(true, "bounds: monster draw extreme x returns");
+
+    /* Centred text with an out-of-range message index
+     * must not run the style call first. */
+    reset_all();
+    dk_eng_FUN_1e21_117e(&g_st, INT_MAX, 10);
+    CHECK(g_calls_073f == 0,
+          "bounds: centred text extreme msg has no side effect");
+
+    /* A filename-table entry naming a path outside the
+     * game directory must not be loaded by the image
+     * loader: build a container outside the game dir whose
+     * chunk would paint the framebuffer if read. */
+    reset_all();
+    {
+        static const char name[] = "../outside.CC1";
+        uint8_t blob[29];
+        uint8_t cont[59];
+        uint8_t *tbl = (uint8_t *)calloc(1, 64);
+        FILE *f;
+        int i, nz = 0;
+        memset(blob, 0, sizeof(blob));
+        blob[0] = 6;
+        blob[6] = 1;
+        blob[7] = 1;
+        blob[8] = 1;
+        blob[10] = 4;
+        for (i = 0; i < 16; i++)
+            blob[12 + i] = 7;
+        memset(cont, 0, sizeof(cont));
+        cont[1] = 4; /* 4 chunks, offsets all zero */
+        cont[18 + 3] = 33; /* packed size */
+        cont[22 + 3] = 29; /* unpacked size */
+        cont[26 + 2] = 29; /* raw block length */
+        memcpy(cont + 30, blob, sizeof(blob));
+        (void)drak_mkdir_utf8("renderer_bounds_tmp");
+        (void)drak_mkdir_utf8("renderer_bounds_tmp/game");
+        f = fopen("renderer_bounds_tmp/outside.CC1", "wb");
+        CHECK(f != NULL, "bounds: traversal fixture writable");
+        if (f) {
+            CHECK(fwrite(cont, 1, sizeof(cont), f) == sizeof(cont),
+                  "bounds: traversal fixture written");
+            fclose(f);
+        }
+        CHECK(tbl != NULL, "bounds: filename table alloc");
+        if (tbl) {
+            dk_farptr_t nfp = dk_eng_renderer_register_blob(
+                (const uint8_t *)name, sizeof(name));
+            memcpy(tbl, &nfp.offset, 2);
+            memcpy(tbl + 2, &nfp.segment, 2);
+            g_st.filename_table_ptr =
+                dk_eng_renderer_register_blob(tbl, 64);
+            track_blob(g_st.filename_table_ptr, tbl);
+            g_loader_table = NULL;
+            g_loader_fp.offset = 0;
+            g_loader_fp.segment = 0;
+            dk_eng_FUN_1e21_11ec(&g_st, "renderer_bounds_tmp/game");
+            dk_eng_renderer_unregister_blob(nfp);
+            for (i = 0; i < 64000; i++)
+                if (FB()[i])
+                    nz++;
+            CHECK(nz == 0,
+                  "bounds: filename outside game dir not loaded");
+        }
+        remove("renderer_bounds_tmp/outside.CC1");
+    }
+    release_owned_blobs();
+    reset_all();
+}
+
 int main(int argc, char **argv)
 {
     dk_test_touch_unasserted_recorders();
@@ -3151,6 +3316,7 @@ int main(int argc, char **argv)
     test_stage60_blob_generation();
     test_stage61_bounds();
     test_extreme_display_list_polygon();
+    test_extreme_renderer_bounds();
     printf("renderer: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

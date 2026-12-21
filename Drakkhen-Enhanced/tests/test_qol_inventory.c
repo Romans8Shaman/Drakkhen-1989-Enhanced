@@ -182,6 +182,47 @@ int main(void)
                   dst.magic_items[0].id == 0x06,
               "transfer of selected magic item clears marker");
     }
+    /* Stale held/marker pointers at empty slots are cleared
+     * before an incoming item can land in that slot and
+     * silently become wielded/selected. */
+    {
+        dk_char_record_t party2[DK_PARTY_SIZE];
+        dk_char_record_t src, dst;
+        dk_item_t loot;
+        memset(party2, 0, sizeof(party2));
+        party2[0].hp_cur = 10;
+        party2[0].held_weapon_slot = 0; /* items[0] empty */
+        party2[0].unk_3f[2] = 0x80;     /* magic_items[0] empty */
+        loot = item(20, DK_ITEM_WEAPON);
+        check(qol_inventory_place_overflow(party2, 0, &loot,
+                                           false) == 0 &&
+                  party2[0].held_weapon_slot == DK_HELD_EMPTY &&
+                  party2[0].unk_3f[2] == 0,
+              "overflow loot does not become wielded/selected");
+        memset(party2, 0, sizeof(party2));
+        party2[0].hp_cur = 10;
+        party2[0].held_weapon_slot = DK_HELD_EMPTY;
+        party2[0].unk_3f[2] = 0x80;
+        loot = item(4, 0);
+        check(qol_inventory_place_overflow(party2, 0, &loot,
+                                           true) == 0 &&
+                  party2[0].unk_3f[2] == 0,
+              "overflow magic loot is not auto-selected");
+        memset(&src, 0, sizeof(src));
+        memset(&dst, 0, sizeof(dst));
+        src.items[0] = item(20, 0);
+        dst.held_weapon_slot = 0; /* items[0] empty */
+        check(qol_inventory_transfer_all_unequipped(&src, &dst) == 1 &&
+                  dst.held_weapon_slot == DK_HELD_EMPTY,
+              "transferred item does not become wielded");
+        /* No-move transfer leaves the destination untouched. */
+        memset(&src, 0, sizeof(src));
+        memset(&dst, 0, sizeof(dst));
+        dst.held_weapon_slot = 0;
+        check(qol_inventory_transfer_all_unequipped(&src, &dst) == 0 &&
+                  dst.held_weapon_slot == 0,
+              "no-move transfer does not mutate destination");
+    }
     printf("qol_inventory: %d checks, %d failures\n", checks,
            failures);
     return failures ? 1 : 0;

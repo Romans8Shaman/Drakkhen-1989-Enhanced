@@ -295,9 +295,11 @@ int qol_friendly_identity_key(int attacker_index, int slot,
 {
     uint32_t h = 2166136261u;
     int i;
-    /* FNV-1a over attacker, slot and identity fields. */
-    h = (h ^ (uint32_t)(attacker_index + 1)) * 16777619u;
-    h = (h ^ (uint32_t)(slot + 101)) * 16777619u;
+    /* FNV-1a over attacker, slot and identity fields.  The
+     * offsets are added in unsigned arithmetic: adding them
+     * in int overflowed for extreme attacker/slot values. */
+    h = (h ^ ((uint32_t)attacker_index + 1u)) * 16777619u;
+    h = (h ^ ((uint32_t)slot + 101u)) * 16777619u;
     if (target) {
         for (i = 0; i < 7; i++)
             h = (h ^ (uint8_t)target->name[i]) * 16777619u;
@@ -347,11 +349,15 @@ qol_wait_result_t qol_wait_advance(int clock_a, int clock_tick,
             continue;
         }
         remaining--;
-        r.clock_tick++;
-        if (r.clock_tick > limit) {
+        /* At or past the limit this tick crosses the hour.
+         * Compare before incrementing: an over-limit tick
+         * near INT_MAX overflowed the increment. */
+        if (r.clock_tick >= limit) {
             r.clock_tick = 0;
             r.clock_a = r.clock_a >= 8 ? 0 : r.clock_a + 1;
             r.hours_crossed++;
+        } else {
+            r.clock_tick++;
         }
     }
     return r;
