@@ -229,7 +229,9 @@ typedef struct {
 /* Compare a candidate against the currently worn item of its
  * equip group (worn may be NULL).  Returns 0 on success, -1 on
  * NULL candidate/out.  Deltas are candidate minus worn, so a
- * positive armour/weapon delta is an upgrade. */
+ * positive armour/weapon delta is an upgrade.  An empty
+ * candidate (id 0) compares against nothing: has_worn stays
+ * 0 and the deltas stay 0. */
 int dk_qol_compare_item(const dk_item_t *candidate,
                         const dk_item_t *worn,
                         dk_qol_item_compare_t *out);
@@ -248,7 +250,8 @@ int dk_qol_format_item_info(char *buf, size_t cap,
  *   "vs worn cuirass: armour +5, power +30, price +9 jades"
  *   "vs worn dagger: weapon +4, hit +0, power +5, price +2 jades"
  *   "no worn item in this equip group"
- * worn may be NULL.  Same return convention as above. */
+ * worn may be NULL; an empty candidate formats as "empty".
+ * Same return convention as above. */
 int dk_qol_format_item_compare(char *buf, size_t cap,
                                const dk_item_t *candidate,
                                const dk_item_t *worn);

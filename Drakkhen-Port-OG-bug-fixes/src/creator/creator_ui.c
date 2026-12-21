@@ -363,23 +363,26 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
             st->ptr_x = ev.mouse_x;
             st->ptr_y = ev.mouse_y;
             clamp_pointer(st);
-            /* Mouse table DS:1130: left -> 2, right -> 1, held
-             * as a level while the button is down. */
-            if (ev.mouse_button == 1) {
-                if (ev.mouse_pressed)
-                    st->mouse_src |= 2;
-                else
-                    st->mouse_src &= 0xFDu;
-            } else if (ev.mouse_button == 3) {
-                if (ev.mouse_pressed)
-                    st->mouse_src |= 1;
-                else
-                    st->mouse_src &= 0xFEu;
-            }
+            /* The button level itself is derived from the
+             * platform mouse state after the drain below. */
             break;
         default:
             break;
         }
+    }
+
+    /* Mouse table DS:1130: left -> 2, right -> 1, held as a
+     * level while the button is down.  Derived from the
+     * platform mouse state each pump (as the keyboard bits
+     * below are), not latched from button events: a release
+     * the event stream never delivered (focus loss, a cleared
+     * script) used to leave the bit set for the rest of the
+     * session.  Scripted buttons update the same state. */
+    {
+        uint32_t mouse_mask = 0;
+        drak_mouse_state(NULL, NULL, &mouse_mask);
+        st->mouse_src = (uint8_t)(((mouse_mask & 1u) ? 2 : 0) |
+                                  ((mouse_mask & 4u) ? 1 : 0));
     }
 
     /* Joystick (132f:02c2): read only while a calibration is

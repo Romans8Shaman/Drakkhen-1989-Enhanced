@@ -152,8 +152,15 @@ bool drak_script_input_active(void);
 
 /* Drop all queued events and scheduled joystick levels, and
  * clear the held-key set, the joystick level and the pump
- * counter. */
+ * counter.  Also clears the platform's held mouse-button mask
+ * (below): a scripted press with no matching release otherwise
+ * left the button held into the next section/run, now that the
+ * pumps derive button levels from that mask. */
 void drak_script_clear(void);
+
+/* Implemented by each platform (stub and SDL2): forget the held
+ * mouse-button mask.  Called by drak_script_clear. */
+void drak_platform_reset_mouse_buttons(void);
 
 #ifdef __cplusplus
 }

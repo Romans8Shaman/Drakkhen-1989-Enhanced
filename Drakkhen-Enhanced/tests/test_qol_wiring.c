@@ -18,8 +18,12 @@ static void check(int ok, const char *msg)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     qol_save_panel_t panel;
     dk_qol_slot_meta_t meta;
     char buf[128];

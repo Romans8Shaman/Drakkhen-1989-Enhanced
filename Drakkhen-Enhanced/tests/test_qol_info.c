@@ -227,6 +227,14 @@ static void test_items(void)
     check(dk_qol_compare_item(&sword, NULL, &cmp) == 0 &&
           cmp.has_worn == 0 && cmp.weapon_delta == 0,
           "compare struct with nothing worn");
+    check(dk_qol_compare_item(&empty, &worn_cuirass, &cmp) == 0 &&
+          cmp.has_worn == 0 && cmp.armour_delta == 0 &&
+          cmp.power_delta == 0 && cmp.price_delta == 0,
+          "empty candidate compares against nothing");
+    dk_qol_format_item_compare(buf, sizeof(buf), &empty,
+                               &worn_cuirass);
+    check(strcmp(buf, "empty") == 0,
+          "empty candidate compare line");
 
     check(dk_qol_item_equip_group_for_id(0x11) == 3 &&
           dk_qol_item_equip_group_for_id(0x08) == 1 &&
@@ -349,8 +357,12 @@ static void test_log(void)
           "XP line rejects NULL name");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     uint32_t rng_before;
     uint32_t rng_after;
 

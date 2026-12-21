@@ -30,9 +30,24 @@ void qol_sound_defaults(qol_sound_settings_t *out)
     out->limiter_ceiling_percent = 90;
 }
 
+
+/* A bool field filled from arbitrary bytes (a hand-built or
+ * corrupt settings struct) can hold a value other than 0/1;
+ * reading it as bool is undefined behaviour, so sanitising
+ * normalises it through its byte representation first. */
+static void normalize_bool(bool *value)
+{
+    unsigned char byte;
+    memcpy(&byte, value, sizeof(byte));
+    *value = byte != 0;
+}
+
 void qol_graphics_sanitize(qol_graphics_settings_t *s)
 {
     if (!s) return;
+    normalize_bool(&s->linear_filter);
+    normalize_bool(&s->flash_clamp);
+    normalize_bool(&s->screenshot_enabled);
     s->aspect_mode = clamp_int(s->aspect_mode, 0, QOL_ASPECT_STRETCH);
     s->brightness_percent = clamp_int(s->brightness_percent, 50, 150);
     s->flash_max_delta = clamp_int(s->flash_max_delta, 1, 255);
@@ -43,6 +58,10 @@ void qol_graphics_sanitize(qol_graphics_settings_t *s)
 void qol_sound_sanitize(qol_sound_settings_t *s)
 {
     if (!s) return;
+    normalize_bool(&s->mono);
+    normalize_bool(&s->limiter);
+    normalize_bool(&s->captions_enabled);
+    normalize_bool(&s->f9_restore_configured_volume);
     s->music_volume_percent = clamp_int(s->music_volume_percent, -1, 100);
     s->sfx_volume_percent = clamp_int(s->sfx_volume_percent, -1, 100);
     s->limiter_ceiling_percent =

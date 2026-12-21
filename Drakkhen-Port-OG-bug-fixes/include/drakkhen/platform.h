@@ -400,6 +400,20 @@ bool drak_mkdir_utf8(const char *path);
  * path cannot be stat'ed. */
 bool drak_stat_utf8(const char *path, bool *is_dir, uint64_t *size,
                     int64_t *mtime);
+/* True when `path` exists and is a regular file, following
+ * links.  Readers check this before opening so a planted FIFO
+ * or device in place of a game/save file cannot block the
+ * open (or feed it forever), and a directory is not read as
+ * an empty file. */
+bool drak_is_regular_file_utf8(const char *path);
+/* Flush `fp` and sync it to storage without closing it. */
+bool drak_sync_file(FILE *fp);
+/* Largest file the whole-file readers will load.  The largest
+ * shipped game file is 261,131 bytes and every save/sidecar
+ * is smaller, so this is generous headroom; without a bound a
+ * planted multi-gigabyte file was read fully into memory
+ * before any format check could reject it. */
+#define DRAK_WHOLE_FILE_MAX (16u * 1024u * 1024u)
 /* getenv() returning a malloc'd UTF-8 value (free with free()),
  * or NULL when unset.  On Windows reads the wide environment. */
 char *drak_getenv_utf8(const char *name);
@@ -430,7 +444,8 @@ bool drak_paths_same_file_utf8(const char *a, const char *b);
  * is resolved case-insensitively as described above, but only
  * when the exact path cannot be opened: an existing-but-
  * unreadable exact file never falls through to a different
- * spelling. */
+ * spelling.  Only a regular file of at most
+ * DRAK_WHOLE_FILE_MAX bytes is read; anything else fails. */
 uint8_t *drak_read_file(const char *path, size_t *out_len);
 
 /* Test-only allocation fault injection: after `skip`

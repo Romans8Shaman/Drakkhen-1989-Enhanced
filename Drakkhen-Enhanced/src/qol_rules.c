@@ -39,9 +39,23 @@ void qol_accessibility_defaults(qol_accessibility_settings_t *out)
     out->overlay_text_scale = 1;
 }
 
+
+/* A bool field filled from arbitrary bytes (a hand-built or
+ * corrupt settings struct) can hold a value other than 0/1;
+ * reading it as bool is undefined behaviour, so sanitising
+ * normalises it through its byte representation first. */
+static void normalize_bool(bool *value)
+{
+    unsigned char byte;
+    memcpy(&byte, value, sizeof(byte));
+    *value = byte != 0;
+}
+
 void qol_movement_sanitize(qol_movement_settings_t *s)
 {
     if (!s) return;
+    normalize_bool(&s->run_enabled);
+    normalize_bool(&s->strafe_enabled);
     s->turn_speed = clamp_int(s->turn_speed, 0, 4);
 }
 
@@ -62,6 +76,9 @@ void qol_difficulty_sanitize(qol_difficulty_settings_t *s)
 void qol_accessibility_sanitize(qol_accessibility_settings_t *s)
 {
     if (!s) return;
+    normalize_bool(&s->high_contrast_overlays);
+    normalize_bool(&s->sticky_buttons);
+    normalize_bool(&s->reduced_flashing);
     s->overlay_text_scale = clamp_int(s->overlay_text_scale, 1, 2);
     s->message_persistence_seconds =
         clamp_int(s->message_persistence_seconds, 0, 60);

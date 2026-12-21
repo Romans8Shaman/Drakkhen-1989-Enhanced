@@ -2766,6 +2766,14 @@ static void check_stage2m_coverage(const char *game_dir)
               st.fb_draw[199 * 320 + 116] == 10 &&
               stage2m_count_color(st.fb_draw, 8) == 0,
           "stage2m creator: line clipping on all four edges");
+    /* Extreme endpoints under an extreme clip rectangle
+     * overflowed the int64 clip interpolation product. */
+    dk_creator_clip_x(INT_MIN, INT_MAX);
+    dk_creator_clip_y(INT_MAX, INT_MAX);
+    dk_creator_draw_line(&st, INT_MIN, INT_MIN, INT_MAX, INT_MAX, 7);
+    dk_creator_clip_x(0, 319);
+    dk_creator_clip_y(0, 199);
+    check(1, "creator: extreme line clip interpolation");
 
     /* Synthetic sprite: top-row skipping and corrupt-blob rejects. */
     {
@@ -3025,6 +3033,10 @@ static void check_stage2m_coverage(const char *game_dir)
 
 int main(int argc, char **argv)
 {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [reference_save] [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *ref = DRAKKHEN_REFERENCE_SAVE;
     if (argc > 1)
         ref = argv[1];

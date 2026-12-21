@@ -141,9 +141,10 @@ if(DRAKKHEN_BUILD_TESTS)
       --headless --frames 16
   )
   add_test(NAME headless_cli_bad_frames
-    COMMAND drakkhen
-      --game-dir "${DRAKKHEN_GAME_DIR}"
-      --headless --frames abc
+    COMMAND ${CMAKE_COMMAND}
+      "-DDRAKKHEN_EXE=$<TARGET_FILE:drakkhen>"
+      "-DGAME_DIR=${DRAKKHEN_GAME_DIR}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/check_bad_frames.cmake"
   )
   set_tests_properties(headless_cli_load_save
                        headless_cli_full_path
@@ -151,9 +152,7 @@ if(DRAKKHEN_BUILD_TESTS)
     PROPERTIES TIMEOUT 30)
   # Not WILL_FAIL: that passed on ANY failure (a crash before the
   # argument parse, missing game files), so the regression this
-  # guards could return unnoticed.  Require the actual usage
-  # error in the output; the exit code is then ignored by CTest.
-  set_tests_properties(headless_cli_bad_frames
-    PROPERTIES PASS_REGULAR_EXPRESSION
-      "--frames must be an integer")
+  # guards could return unnoticed.  The check script requires
+  # both the usage error text and exit code 2;
+  # PASS_REGULAR_EXPRESSION alone ignored the exit code.
 endif()

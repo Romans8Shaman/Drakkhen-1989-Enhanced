@@ -128,9 +128,38 @@ static int map_key(SDL_Scancode sc, SDL_Keycode sym) {
 /* ---- lifecycle ---- */
 
 static int g_headless;
+/* The dummy-driver hints this file set for a headless run.
+ * They must be reset when headless is turned off again:
+ * SDL hints outlive SDL_Quit, so a later interactive init
+ * (or a standalone sound init) in the same process used to
+ * keep opening the dummy video/audio drivers -- an invisible
+ * window and silence.  Only hints set here are reset; an
+ * explicit SDL_VIDEODRIVER/SDL_AUDIODRIVER in the environment
+ * was never overridden and is left alone. */
+static bool g_headless_video_hint;
+static bool g_headless_audio_hint;
+/* SDL subsystems this platform instance initialised, so a
+ * failed init (and shutdown) quits exactly those instead of
+ * SDL_Quit, which also tore down a standalone sound engine's
+ * audio subsystem/device while its state stayed live. */
+static Uint32 g_platform_subsystems;
+
+static void reset_headless_hints(void)
+{
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    if (g_headless_video_hint)
+        SDL_ResetHint(SDL_HINT_VIDEODRIVER);
+    if (g_headless_audio_hint)
+        SDL_ResetHint(SDL_HINT_AUDIODRIVER);
+#endif
+    g_headless_video_hint = false;
+    g_headless_audio_hint = false;
+}
 
 void drak_platform_set_headless(int headless) {
     g_headless = headless != 0;
+    if (!g_headless)
+        reset_headless_hints();
 }
 
 int drak_platform_init(const char *title, int scale) {
@@ -152,14 +181,20 @@ int drak_platform_init(const char *title, int scale) {
     memset(g_held_keys, 0, sizeof(g_held_keys));
     g_synth_head = g_synth_count = 0;
 
+    if (!g_headless)
+        reset_headless_hints();
     if (g_headless) {
         /* Headless run: dummy drivers, so no display
          * or audio device is needed.  An explicit environment
          * setting wins over the hint. */
-        if (!getenv("SDL_VIDEODRIVER"))
+        if (!getenv("SDL_VIDEODRIVER")) {
             SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
-        if (!getenv("SDL_AUDIODRIVER"))
+            g_headless_video_hint = true;
+        }
+        if (!getenv("SDL_AUDIODRIVER")) {
             SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
+            g_headless_audio_hint = true;
+        }
     }
     /* AUDIO is deliberately not initialised here --
      * drak_sound_init brings it up separately, so a bogus/absent
@@ -168,13 +203,16 @@ int drak_platform_init(const char *title, int scale) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return -1;
     }
+    g_platform_subsystems = SDL_INIT_VIDEO | SDL_INIT_TIMER;
     /* Joystick is optional: a missing game-port
      * equivalent must never block startup -- the original ran
      * keyboard/mouse-only until calibration succeeded.  Open
      * the first stick now; hotplug is handled in poll. */
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0 &&
-        SDL_NumJoysticks() > 0)
-        g_joystick = SDL_JoystickOpen(0);
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0) {
+        g_platform_subsystems |= SDL_INIT_JOYSTICK;
+        if (SDL_NumJoysticks() > 0)
+            g_joystick = SDL_JoystickOpen(0);
+    }
 
     /* Resizable: the framebuffer is presented
      * letterboxed at an integer scale (see view_rect), so any
@@ -194,7 +232,8 @@ int drak_platform_init(const char *title, int scale) {
             SDL_JoystickClose(g_joystick);
             g_joystick = NULL;
         }
-        SDL_Quit();
+        SDL_QuitSubSystem(g_platform_subsystems);
+        g_platform_subsystems = 0;
         return -1;
     }
     SDL_SetWindowMinimumSize(g_window, DRAK_VIDEO_W, DRAK_VIDEO_H);
@@ -212,7 +251,8 @@ int drak_platform_init(const char *title, int scale) {
             SDL_JoystickClose(g_joystick);
             g_joystick = NULL;
         }
-        SDL_Quit();
+        SDL_QuitSubSystem(g_platform_subsystems);
+        g_platform_subsystems = 0;
         return -1;
     }
     /* Nearest-neighbour scaling keeps the chunky 320x200 pixels crisp. */
@@ -234,7 +274,8 @@ int drak_platform_init(const char *title, int scale) {
             SDL_JoystickClose(g_joystick);
             g_joystick = NULL;
         }
-        SDL_Quit();
+        SDL_QuitSubSystem(g_platform_subsystems);
+        g_platform_subsystems = 0;
         return -1;
     }
 
@@ -271,7 +312,10 @@ void drak_platform_shutdown(void) {
         SDL_DestroyWindow(g_window);
         g_window = NULL;
     }
-    SDL_Quit();
+    if (g_platform_subsystems) {
+        SDL_QuitSubSystem(g_platform_subsystems);
+        g_platform_subsystems = 0;
+    }
 }
 
 const char *drak_platform_name(void) {
@@ -584,6 +628,18 @@ bool drak_poll_event(drak_event *ev) {
                  (e.key.keysym.mod & KMOD_ALT))) {
                 if (down && !e.key.repeat)
                     toggle_fullscreen();
+                /* Enter pressed before Alt was delivered as a
+                 * held Return; consuming its Alt-modified
+                 * release too left it held in the game forever:
+                 * no KEY_UP was ever delivered.  Deliver that
+                 * one release. */
+                if (!down && key >= 0 && key < DK_HELD_KEY_MAX &&
+                    g_held_keys[key]) {
+                    g_held_keys[key] = false;
+                    ev->type = DRAK_EVENT_KEY_UP;
+                    ev->key = key;
+                    return true;
+                }
                 continue;
             }
             if (down && e.key.repeat)
@@ -599,6 +655,14 @@ bool drak_poll_event(drak_event *ev) {
         case SDL_MOUSEMOTION:
             to_framebuffer_coords(e.motion.x, e.motion.y,
                                   &g_mouse_x, &g_mouse_y);
+            /* The motion state's button mask is the current
+             * level: a button pressed outside the window and
+             * dragged in (or released outside) otherwise left
+             * the held mask stale until the next click. */
+            g_mouse_buttons =
+                (uint32_t)(e.motion.state &
+                           (SDL_BUTTON_LMASK | SDL_BUTTON_MMASK |
+                            SDL_BUTTON_RMASK));
             ev->type = DRAK_EVENT_MOUSE_MOVE;
             ev->mouse_x = g_mouse_x;
             ev->mouse_y = g_mouse_y;
@@ -645,6 +709,11 @@ bool drak_poll_event(drak_event *ev) {
     }
     return false;
 }
+void drak_platform_reset_mouse_buttons(void)
+{
+    g_mouse_buttons = 0;
+}
+
 void drak_mouse_state(int *x, int *y, uint32_t *buttons) {
     if (x) *x = g_mouse_x;
     if (y) *y = g_mouse_y;

@@ -692,7 +692,7 @@ void dk_eng_FUN_1f9d_273a(dk_engine_state_t *st, dk_char_record_t *rec,
 void dk_eng_FUN_1f9d_2880(dk_engine_state_t *st, dk_char_record_t *rec,
                           unsigned int param_2);
 
-/* 1f9d:28cc -- restore a monster's HP byte (+0x51 <- +0x50). */
+/* 1f9d:28cc -- save a monster's HP byte (+0x50 <- +0x51). */
 void dk_eng_FUN_1f9d_28cc(dk_engine_state_t *st, dk_char_record_t *rec);
 
 /* 1f9d:28e1 -- restore a monster's HP byte and clear its flags. */

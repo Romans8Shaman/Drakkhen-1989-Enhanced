@@ -228,6 +228,37 @@ static int line_clamp_i64(int64_t v)
     return (int)v;
 }
 
+/* base + (edge - a1) * (b2 - b1) / (a2 - a1), truncating
+ * toward zero and clamped to int range.  Each difference can
+ * span the full int range, so the direct int64 product
+ * overflows for extreme endpoints under an extreme clip
+ * rectangle; splitting the second difference into 16-bit
+ * halves keeps every partial product inside int64, and the
+ * remainder term keeps the result exact. */
+static int line_clip_interp(int edge, int a1, int a2, int b1, int b2)
+{
+    int64_t e = (int64_t)edge - a1;
+    int64_t d = (int64_t)b2 - b1;
+    int64_t f = (int64_t)a2 - a1;
+    uint64_t ae, ad, af, d_hi, d_lo, q1, r1, q;
+    int neg;
+    if (f == 0)
+        return b1;
+    neg = ((e < 0) != (d < 0)) != (f < 0);
+    ae = e < 0 ? (uint64_t)-e : (uint64_t)e;
+    ad = d < 0 ? (uint64_t)-d : (uint64_t)d;
+    af = f < 0 ? (uint64_t)-f : (uint64_t)f;
+    d_hi = ad >> 16;
+    d_lo = ad & 0xFFFFu;
+    q1 = (ae * d_hi) / af;
+    r1 = (ae * d_hi) % af;
+    if (q1 > 70000u)
+        return neg ? -2147483647 - 1 : 2147483647;
+    q = q1 * 65536u + (r1 * 65536u + ae * d_lo) / af;
+    return line_clamp_i64((int64_t)b1 +
+                          (neg ? -(int64_t)q : (int64_t)q));
+}
+
 /* Cohen-Sutherland outcode for the clip rectangle. */
 static int line_outcode(int x, int y)
 {
@@ -290,27 +321,19 @@ void dk_creator_draw_line(dk_creator_state_t *st, int x0, int y0,
             if ((c & 8) != 0) {
                 edge = g_clip_y1;
                 ny = edge;
-                nx = line_clamp_i64(((int64_t)edge - y2) *
-                                    ((int64_t)x3 - x2) /
-                                    ((int64_t)y3 - y2) + x2);
+                nx = line_clip_interp(edge, y2, y3, x2, x3);
             } else if ((c & 4) != 0) {
                 edge = g_clip_y0;
                 ny = edge;
-                nx = line_clamp_i64(((int64_t)edge - y2) *
-                                    ((int64_t)x3 - x2) /
-                                    ((int64_t)y3 - y2) + x2);
+                nx = line_clip_interp(edge, y2, y3, x2, x3);
             } else if ((c & 2) != 0) {
                 edge = g_clip_x1;
                 nx = edge;
-                ny = line_clamp_i64(((int64_t)edge - x2) *
-                                    ((int64_t)y3 - y2) /
-                                    ((int64_t)x3 - x2) + y2);
+                ny = line_clip_interp(edge, x2, x3, y2, y3);
             } else {
                 edge = g_clip_x0;
                 nx = edge;
-                ny = line_clamp_i64(((int64_t)edge - x2) *
-                                    ((int64_t)y3 - y2) /
-                                    ((int64_t)x3 - x2) + y2);
+                ny = line_clip_interp(edge, x2, x3, y2, y3);
             }
             if (c == c0) {
                 x2 = nx; y2 = ny; c0 = line_outcode(x2, y2);

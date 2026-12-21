@@ -310,7 +310,7 @@ const uint8_t *dk_eng_scripts_objet_data(size_t *out_len);
 /* 2435:02d7 -- FUN_2435_02d7: save the ACTIV script state
  * (activ.sav, 6 blocks) to `game_dir`.  The result is ignored, as
  * in the original. */
-void dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir);
+int dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir);
 
 /* 2435:02f5 -- FUN_2435_02f5: reset the current zone's entry
  * script's counted-block counter (019a on the zone's entry word

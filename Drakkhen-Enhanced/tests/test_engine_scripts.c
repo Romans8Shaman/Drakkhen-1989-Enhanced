@@ -89,6 +89,8 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
+#else
+#include <unistd.h>
 #endif
 
 #ifndef DRAKKHEN_DEFAULT_GAME_DIR
@@ -102,7 +104,6 @@
 #define DK_MZ_HEADER_SIZE  0x2A00u
 #define DK_DGROUP_IMG_OFF  0x1FD40u
 
-void dk_eng_screens_set_game_dir(const char *dir);
 static int g_failures;
 static int g_checks;
 
@@ -321,6 +322,14 @@ static int make_dir(const char *path) {
     return _mkdir(path);
 #else
     return mkdir(path, 0755);
+#endif
+}
+
+static int change_dir(const char *path) {
+#ifdef _WIN32
+    return _chdir(path);
+#else
+    return chdir(path);
 #endif
 }
 
@@ -697,7 +706,7 @@ static void test_resolution_cursor(dk_engine_state_t *st) {
     /* A negative advance is added ZERO-extended to the counter
      * (the original's add/adc adds 0 to the high word). */
     dk_eng_script_advance(st, -1);
-    check(st->unk_6dac == 0x000Cu &&
+    check(st->unk_6dac == (uint16_t)(13 + 0xFFFFu) &&
           st->unk_6dae == 1,
           "0001 negative advance adds 0xFFFF to the counter");
     check(st->unk_6d9c.offset == (uint16_t)(0x20 + 13 * 2 - 2),
@@ -1839,6 +1848,7 @@ static void test_actions(dk_engine_state_t *st, const char *game_dir) {
     check(dk_eng_script_extract(st, 0x56, 0x60, 0) == 0x02,
           "1054 case 11: 0f25 param is var 0x56 = entry 2 (mode 1)");
     {
+        extern void dk_eng_screens_set_game_dir(const char *dir);
         dk_eng_screens_set_game_dir(game_dir);
         st->unk_676a = 0;
         st->pointer_state.last_scancode = 0;
@@ -3185,6 +3195,17 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
               var_get(st, 0) == 0x1234,
               "0d09: oversized objet.sav loads first 0xD2 bytes");
 
+        /* An empty directory means the bare filename in the
+         * working directory (as in the helpers join), not a
+         * path at the filesystem root. */
+        check(change_dir(dir) == 0,
+              "loader-fail: enter staged directory");
+        check(dk_eng_script_load_vars(st, "") == 1 &&
+              var_get(st, 0) == 0x1234,
+              "0d09: empty directory loads from working directory");
+        check(change_dir("..") == 0,
+              "loader-fail: leave staged directory");
+
         /* Corrupt reg.7c1: fails, previous chunk preserved. */
         check(dk_eng_script_load_chunk(st, game_dir, 5) == 1 &&
               st->unk_6dc2.offset == 3030,
@@ -3360,6 +3381,10 @@ static void dk_test_touch_unasserted_recorders(void)
 }
 
 int main(int argc, char **argv) {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [game_dir] [engine_bin]\n", argv[0]);
+        return 2;
+    }
     dk_test_touch_unasserted_recorders();
     const char *game_dir = argc > 1 ? argv[1] : "Drakkhen/game";
     const char *bin_path = argc > 2 ? argv[2] : "unpacked/DRAKM.01.bin";

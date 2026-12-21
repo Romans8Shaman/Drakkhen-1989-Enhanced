@@ -746,7 +746,7 @@ int dk_eng_script_load_vars(dk_engine_state_t *st, const char *game_dir);
 void dk_eng_script_free_vars(dk_engine_state_t *st);
 int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
                               const uint8_t *table, int count);
-void dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir);
+int dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir);
 /* NEW ACCESSOR (invented name): scripts must provide the objet
  * buffer (the 210-byte script-variable buffer it owns as static
  * s_objet_buf) for 2645:0db5 to write.  Returns NULL when the

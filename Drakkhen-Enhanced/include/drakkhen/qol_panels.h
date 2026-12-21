@@ -91,7 +91,10 @@ const char *qol_journal_marker_setter(int marker);
 /* Verified next zone_sub transition text, or NULL at 14 /
  * out of range.  Script-only advances say so plainly. */
 const char *qol_journal_next_transition(int zone_sub);
-/* Multi-line journal text (no trailing newline). */
+/* Multi-line journal text (no trailing newline).
+ * snprintf-style return: the full length needed, so a
+ * return >= cap means truncation; -1 on bad arguments.
+ * zone_sub is clamped to 0..14 for display. */
 int qol_journal_format(char *buf, size_t cap,
                        const qol_journal_t *journal);
 void qol_journal_draw(const qol_journal_t *journal,

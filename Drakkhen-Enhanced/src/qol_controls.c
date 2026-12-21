@@ -95,6 +95,18 @@ static bool binding_used(const qol_controls_t *controls, int upto,
     return false;
 }
 
+
+/* A bool field filled from arbitrary bytes (a hand-built or
+ * corrupt settings struct) can hold a value other than 0/1;
+ * reading it as bool is undefined behaviour, so sanitising
+ * normalises it through its byte representation first. */
+static void normalize_bool(bool *value)
+{
+    unsigned char byte;
+    memcpy(&byte, value, sizeof(byte));
+    *value = byte != 0;
+}
+
 void qol_controls_sanitize(qol_controls_t *controls)
 {
     /* Fallback pool when a duplicate's own default is already
@@ -112,6 +124,9 @@ void qol_controls_sanitize(qol_controls_t *controls)
     int i;
     if (!controls)
         return;
+    normalize_bool(&controls->mouse_swap_buttons);
+    normalize_bool(&controls->gamepad_enabled);
+    normalize_bool(&controls->gamepad_use_controller);
     for (i = 0; i < QOL_ACTION_COUNT; i++) {
         int key = controls->key_binding[i];
         size_t f;
@@ -364,6 +379,8 @@ void qol_pointer_apply(const qol_controls_t *controls,
                     : 100;
     raw_x = clamp_int(raw_x, 0, DRAK_VIDEO_W - 1);
     raw_y = clamp_int(raw_y, 0, DRAK_VIDEO_H - 1);
+    if (state)
+        normalize_bool(&state->initialized);
     if (!state || speed == 100) {
         if (state) {
             state->initialized = true;

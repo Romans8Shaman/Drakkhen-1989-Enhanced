@@ -274,31 +274,43 @@ const char *qol_journal_next_transition(int zone_sub)
     return k_next_transition[zone_sub];
 }
 
+static int clamp_zone_sub(int zone_sub)
+{
+    if (zone_sub < 0) return 0;
+    if (zone_sub > 14) return 14;
+    return zone_sub;
+}
+
 int qol_journal_format(char *buf, size_t cap,
                        const qol_journal_t *journal)
 {
-    size_t used = 0;
+    size_t used = 0;  /* bytes written, excluding the NUL */
+    size_t total = 0; /* bytes the full text needs */
     int i, n;
     if (!buf || cap == 0 || !journal) return -1;
     buf[0] = '\0';
+    /* snprintf-style: the return is the full length needed,
+     * so a return >= cap means truncation.  It used to return
+     * cap - 1 on truncation, indistinguishable from an exact
+     * fit. */
 #define APPEND(...)                                                     \
     do {                                                                \
         int wrote_ = snprintf(buf + used, cap - used, __VA_ARGS__);    \
         if (wrote_ < 0) return -1;                                      \
-        if ((size_t)wrote_ >= cap - used) {                             \
-            used = cap - 1;                                             \
-            return (int)used;                                           \
-        }                                                               \
+        total += (size_t)wrote_;                                        \
         used += (size_t)wrote_;                                         \
+        if (used >= cap)                                                \
+            used = cap - 1;                                             \
     } while (0)
-    APPEND("Progress step (zone_sub): %d of 14\n", journal->zone_sub);
+    APPEND("Progress step (zone_sub): %d of 14\n",
+           clamp_zone_sub(journal->zone_sub));
     APPEND("Markers set: %d of 16\n", qol_journal_marker_count(journal));
     for (i = 1; i <= 16; i++) {
         APPEND("Marker %02X: %s (recorded setter %s)\n", i,
                journal->markers[i - 1] ? "set" : "not set",
                k_marker_setters[i - 1]);
     }
-    n = journal->zone_sub;
+    n = clamp_zone_sub(journal->zone_sub);
     if (qol_journal_next_transition(n))
         APPEND("Next recorded step: %s\n",
                qol_journal_next_transition(n));
@@ -307,7 +319,7 @@ int qol_journal_format(char *buf, size_t cap,
     APPEND("Other script counters are unlabelled; "
            "no objective is guessed for them.");
 #undef APPEND
-    return (int)used;
+    return (int)total;
 }
 
 void qol_journal_draw(const qol_journal_t *journal,
@@ -324,7 +336,7 @@ void qol_journal_draw(const qol_journal_t *journal,
     panel_frame(fb, fb_w, fb_h, palette,
                 "QUEST JOURNAL (F/ESC closes)", 1);
     (void)snprintf(line, sizeof(line), "STEP %d/14  MARKERS %d/16",
-                   journal->zone_sub,
+                   clamp_zone_sub(journal->zone_sub),
                    qol_journal_marker_count(journal));
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 24, line, palette->text,
                    text_scale);
@@ -339,9 +351,11 @@ void qol_journal_draw(const qol_journal_t *journal,
                        1);
         y += 7;
     }
-    if (qol_journal_next_transition(journal->zone_sub)) {
+    if (qol_journal_next_transition(
+            clamp_zone_sub(journal->zone_sub))) {
         (void)snprintf(line, sizeof(line), "NEXT: %s",
-                       qol_journal_next_transition(journal->zone_sub));
+                       qol_journal_next_transition(
+                           clamp_zone_sub(journal->zone_sub)));
         line[72] = '\0';
         dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 4, line,
                        palette->heading, 1);

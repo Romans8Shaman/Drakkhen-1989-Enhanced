@@ -51,6 +51,7 @@ if(DRAKKHEN_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_cli_parsers.py"
         "$<TARGET_FILE:creator>"
         "$<TARGET_FILE:drakkhen>")
+    set_tests_properties(cli_parsers PROPERTIES TIMEOUT 180)
   else()
     # Never silently drop the test (a no-Python
     # configure with a manually decoded reference save used

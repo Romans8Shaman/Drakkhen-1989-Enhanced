@@ -29,6 +29,10 @@ def run_creator(exe, game, out, script_text):
         [exe, "--game-dir", game, "--out-dir", out,
          "--script", path],
         capture_output=True, text=True, timeout=30)
+    if r.returncode == 3:
+        # Exit 3 must be the scripted-creation failure, not
+        # some unrelated runtime failure with the same code.
+        assert "scripted creation failed" in r.stderr, r.stderr
     return r.returncode
 
 
@@ -74,6 +78,23 @@ def main():
         # An over-long character line is malformed.
         text = GOOD.replace("AAAAA", "A" * 300, 1)
         assert run_creator(creator, game, out, text) == 2
+        # An endless/oversized script is malformed, not a hang.
+        text = "#" + "x" * (1100 * 1024) + "\n" + GOOD
+        assert run_creator(creator, game, out, text) == 2
+        # Empty path option values are usage errors (an empty
+        # game dir used to join to the filesystem root).
+        for args in ([creator, "--game-dir", ""],
+                     [creator, "--game-dir", game, "--out-dir", ""],
+                     [creator, "--game-dir", game, "--script", ""],
+                     [drakkhen, "--game-dir", ""],
+                     [drakkhen, "--game-dir", game, "--out-dir", ""],
+                     [drakkhen, "--game-dir", game,
+                      "--load-save", ""],
+                     [drakkhen, "--game-dir", game,
+                      "--save-out", ""]):
+            r = subprocess.run(args, capture_output=True, text=True,
+                               timeout=30)
+            assert r.returncode == 2, (args, r.returncode, r.stderr)
 
         # Launcher menu consumes an over-long line
         # whole; the '5' in its tail is not the next choice.

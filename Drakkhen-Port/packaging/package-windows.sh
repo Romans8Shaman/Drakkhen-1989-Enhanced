@@ -5,7 +5,9 @@
 # after the Windows cross-build (see the top-level README).
 # Never bundles game files: game/ gets only the placeholder.
 # Hardening: every input is checked (existence, symlink, empty,
-# PE structure, expected launcher/license/placeholder content)
+# PE structure incl. DLL/exe kind, console subsystem
+# and section bounds, expected launcher/license/placeholder
+# content)
 # before anything is touched; the package is assembled and
 # verified in a staging folder and only then swapped into place,
 # so a failed run cannot leave a half-written package and stale
@@ -74,7 +76,10 @@ done
 # The source game/ folder must hold only the placeholder; extra
 # files there (game files copied into the repo tree by mistake)
 # were silently ignored, leaving them sitting in the tree.
-src_game_count=$(find "$SRC/game" -type f -exec printf 'x%.0s' {} + | wc -c)
+# Count every entry, not only regular files: a symlinked
+# extra file in the source game/ folder was not counted and
+# was silently left sitting in the tree.
+src_game_count=$(find "$SRC/game" -mindepth 1 -exec printf 'x%.0s' {} + | wc -c)
 src_game_count=$(printf %s "$src_game_count" | tr -d ' ')
 if [ "$src_game_count" -ne 1 ]; then
     echo "package-windows: $SRC/game must hold only the placeholder" >&2
@@ -99,9 +104,14 @@ check_contains() {
         exit 1
     fi
 }
-check_contains "$SRC/Play Drakkhen.bat" 'drakkhen\.exe'
-check_contains "$SRC/Character Creator.bat" 'creator\.exe'
-check_contains "$SRC/Harness.bat" 'harness\.exe'
+# Launchers must run the exact expected command line; a
+# mention of the executable name in a comment used to pass.
+check_contains "$SRC/Play Drakkhen.bat" \
+    '"%~dp0drakkhen\.exe" --game-dir "%~dp0game"'
+check_contains "$SRC/Character Creator.bat" \
+    '"%~dp0creator\.exe" --game-dir "%~dp0game" --out-dir "%~dp0game"'
+check_contains "$SRC/Harness.bat" \
+    '"%~dp0harness\.exe" "%~dp0game\\DRAKM\.CC1"'
 check_contains "$SRC/README.txt" 'Drakkhen port for Windows'
 check_contains build-win/sdl2/SDL2-2.30.0/COPYING.txt \
     'Simple DirectMedia Layer'
@@ -111,9 +121,12 @@ check_contains third_party/opl/LICENSE \
 # merely start with "MZ": a 2-byte "MZ" file, a truncated build
 # output, or a 32-bit/ARM build all packaged as valid before.
 # Checks: MZ magic, e_lfanew within the file, PE signature,
-# machine 0x8664 (x86-64), optional-header magic 0x20b (PE32+).
+# machine 0x8664 (x86-64), optional-header magic 0x20b (PE32+),
+# DLL characteristic matching the slot, console subsystem for
+# executables, and section table/raw data inside the file.
 check_pe() {
     _f=$1
+    _want_dll=$2
     _size=$(wc -c < "$_f" | tr -d ' ')
     if [ "$_size" -lt 64 ]; then
         echo "package-windows: input is not a PE image: $_f" >&2
@@ -146,13 +159,77 @@ check_pe() {
         echo "package-windows: input is not PE32+: $_f" >&2
         exit 1
     fi
+    # A DLL in an .exe slot (or the reverse) is still a valid
+    # PE32+ x86-64 image; the COFF characteristics DLL bit
+    # (0x2000) tells them apart.  Executables must also be
+    # console subsystem (3): a GUI-subsystem build hides the
+    # usage/missing-file messages the launchers rely on.
+    set -- $(od -An -tu1 -j $((_off + 22)) -N 2 "$_f")
+    _chars=$(($1 + $2 * 256))
+    if [ "$_want_dll" -eq 1 ]; then
+        if [ $((_chars & 8192)) -eq 0 ]; then
+            echo "package-windows: input is not a DLL: $_f" >&2
+            exit 1
+        fi
+    elif [ $((_chars & 8192)) -ne 0 ]; then
+        echo "package-windows: input is a DLL, not an exe: $_f" >&2
+        exit 1
+    fi
+    set -- $(od -An -tu1 -j $((_off + 20)) -N 2 "$_f")
+    _opt_size=$(($1 + $2 * 256))
+    if [ "$_opt_size" -lt 112 ] \
+       || [ $((_off + 24 + _opt_size)) -gt "$_size" ]; then
+        echo "package-windows: truncated optional header: $_f" >&2
+        exit 1
+    fi
+    if [ "$_want_dll" -eq 0 ]; then
+        set -- $(od -An -tu1 -j $((_off + 24 + 68)) -N 2 "$_f")
+        if [ $(($1 + $2 * 256)) -ne 3 ]; then
+            echo "package-windows: exe is not console subsystem: $_f" >&2
+            exit 1
+        fi
+    fi
+    # Section table and raw section data must lie inside the
+    # file, with at least one section carrying data: a
+    # header-only file (or a truncated build output) passed
+    # the magic/machine checks above.
+    set -- $(od -An -tu1 -j $((_off + 6)) -N 2 "$_f")
+    _nsec=$(($1 + $2 * 256))
+    _sec_off=$((_off + 24 + _opt_size))
+    if [ "$_nsec" -lt 1 ] || [ "$_nsec" -gt 96 ] \
+       || [ $((_sec_off + _nsec * 40)) -gt "$_size" ]; then
+        echo "package-windows: bad section table: $_f" >&2
+        exit 1
+    fi
+    _have_data=0
+    _i=0
+    while [ "$_i" -lt "$_nsec" ]; do
+        _sh=$((_sec_off + _i * 40))
+        set -- $(od -An -tu1 -j $((_sh + 16)) -N 4 "$_f")
+        _raw_size=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+        set -- $(od -An -tu1 -j $((_sh + 20)) -N 4 "$_f")
+        _raw_ptr=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+        if [ "$_raw_size" -gt 0 ]; then
+            _have_data=1
+            if [ "$_raw_ptr" -lt 1 ] \
+               || [ $((_raw_ptr + _raw_size)) -gt "$_size" ]; then
+                echo "package-windows: section data outside file: $_f" >&2
+                exit 1
+            fi
+        fi
+        _i=$((_i + 1))
+    done
+    if [ "$_have_data" -ne 1 ]; then
+        echo "package-windows: PE image has no section data: $_f" >&2
+        exit 1
+    fi
 }
 for f in build-win/src/engine/main/drakkhen.exe \
          build-win/src/creator/creator.exe \
-         build-win/harness.exe \
-         build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll; do
-    check_pe "$f"
+         build-win/harness.exe; do
+    check_pe "$f" 0
 done
+check_pe build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll 1
 # Assemble in staging, verify, then swap.  Count with printf
 # (one x per file), not wc -l, so a filename containing a
 # newline cannot inflate the count.
@@ -214,8 +291,21 @@ check_same "$SRC/Harness.bat" "$STAGING/Harness.bat"
 check_same "$SRC/README.txt" "$STAGING/README.txt"
 check_same "$SRC/game/PLACE_YOUR_GAME_FILES_HERE.txt" \
     "$STAGING/game/PLACE_YOUR_GAME_FILES_HERE.txt"
-rm -rf "$PKG"
-mv "$STAGING" "$PKG"
+# Swap without a window where no package exists, and put
+# the old package back if the move fails.
+OLD_PKG=build-win/.package-old.$$
+rm -rf "$OLD_PKG"
+if [ -e "$PKG" ] || [ -L "$PKG" ]; then
+    mv "$PKG" "$OLD_PKG"
+fi
+if ! mv "$STAGING" "$PKG"; then
+    echo "package-windows: could not move package into place" >&2
+    if [ -e "$OLD_PKG" ]; then
+        mv "$OLD_PKG" "$PKG" || true
+    fi
+    exit 1
+fi
+rm -rf "$OLD_PKG"
 trap - EXIT INT TERM
 echo "Packaged into $PKG:"
 ls -l "$PKG" "$PKG/game" "$PKG/licenses"

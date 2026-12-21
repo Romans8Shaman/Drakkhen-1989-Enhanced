@@ -208,8 +208,12 @@ void dk_eng_FUN_2998_0082(dk_engine_state_t *st);
 static inline uint16_t dk_eng_rd_u16(const dk_engine_state_t *st,
                                      uint16_t off)
 {
-    const uint8_t *p =
-        (const uint8_t *)dk_eng_dgroup_ptr_c(st, off);
+    const uint8_t *p;
+    /* The whole word must lie before the stack-alias
+     * region; offset 0x70EF read its second byte from there. */
+    if ((uint32_t)off + 2u > DK_ENGINE_STACK_ALIAS)
+        return 0;
+    p = (const uint8_t *)dk_eng_dgroup_ptr_c(st, off);
     return p ? dk_eng_read_u16(p) : 0;
 }
 
@@ -222,7 +226,10 @@ static inline int16_t dk_eng_rd_i16(const dk_engine_state_t *st,
 static inline void dk_eng_wr_u16(dk_engine_state_t *st, uint16_t off,
                                  uint16_t v)
 {
-    uint8_t *p = (uint8_t *)dk_eng_dgroup_ptr(st, off);
+    uint8_t *p;
+    if ((uint32_t)off + 2u > DK_ENGINE_STACK_ALIAS)
+        return;
+    p = (uint8_t *)dk_eng_dgroup_ptr(st, off);
     if (p) dk_eng_write_u16(p, v);
 }
 

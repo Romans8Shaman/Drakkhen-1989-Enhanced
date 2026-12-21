@@ -1293,6 +1293,51 @@ static void check_stage50_files(void) {
                     "stage50: hard link not written through");
         (void)remove("dk50-hard.sav");
     }
+    /* Non-regular files are never opened: a FIFO read/write
+     * would block, a directory read used to succeed empty,
+     * and a link to a FIFO is a blocked write target. */
+    (void)remove("dk-fifo.sav");
+    (void)remove("dk-fifo-link.sav");
+    if (mkfifo("dk-fifo.sav", 0600) == 0) {
+        size_t flen = 0;
+        check_alloc(drak_read_file("dk-fifo.sav", &flen) == NULL,
+                    "files: FIFO read accepted");
+        check_alloc(bpe_load_bare_chunk("dk-fifo.sav", &flen,
+                                        NULL) == NULL,
+                    "files: FIFO chunk read accepted");
+        check_alloc(!drak_write_file("dk-fifo.sav",
+                                     (const uint8_t *)"x", 1),
+                    "files: FIFO write accepted");
+        check_alloc(drak_path_replace_state_utf8("dk-fifo.sav") == 2,
+                    "files: FIFO replace state not blocked");
+        if (symlink("dk-fifo.sav", "dk-fifo-link.sav") == 0) {
+            check_alloc(!drak_write_file("dk-fifo-link.sav",
+                                         (const uint8_t *)"x", 1),
+                        "files: link-to-FIFO write accepted");
+            check_alloc(drak_path_replace_state_utf8(
+                            "dk-fifo-link.sav") == 2,
+                        "files: link-to-FIFO not blocked");
+            (void)remove("dk-fifo-link.sav");
+        }
+        (void)remove("dk-fifo.sav");
+    }
+    check_alloc(drak_read_file(".", NULL) == NULL,
+                "files: directory read accepted");
+    /* Oversized whole-file read fails before allocating. */
+    {
+        FILE *f = fopen("dk-oversized.sav", "wb");
+        check_alloc(f != NULL, "files: oversized fixture");
+        if (f) {
+            check_alloc(ftruncate(fileno(f),
+                                  (off_t)DRAK_WHOLE_FILE_MAX + 1) == 0,
+                        "files: oversized truncate");
+            fclose(f);
+            check_alloc(drak_read_file("dk-oversized.sav",
+                                       NULL) == NULL,
+                        "files: oversized read accepted");
+            (void)remove("dk-oversized.sav");
+        }
+    }
     /* Mode preserved across atomic replace. */
     (void)chmod("dk50-atomic.sav", 0640);
     check_alloc(drak_write_file("dk50-atomic.sav",
@@ -1383,6 +1428,10 @@ static void check_alloc_failures(const char *game_dir) {
 
 
 int main(int argc, char **argv) {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [game_dir] [unpacked_dir]\n", argv[0]);
+        return 2;
+    }
     const char *game_dir =
         argc > 1 ? argv[1] : DRAKKHEN_DEFAULT_GAME_DIR;
     const char *unpacked_dir =

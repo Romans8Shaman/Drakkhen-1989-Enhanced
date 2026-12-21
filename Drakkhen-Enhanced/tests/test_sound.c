@@ -69,6 +69,15 @@ static void skip(const char *name)
     printf("  skip: %s\n", name);
 }
 
+/* CTest sets SDL_AUDIODRIVER=dummy, so under that setting a
+ * failed platform init is a regression, not a skip: the dummy
+ * driver is exactly what makes the check runnable headlessly. */
+static int dummy_audio_required(void)
+{
+    const char *drv = getenv("SDL_AUDIODRIVER");
+    return drv && strcmp(drv, "dummy") == 0;
+}
+
 /* ---- helpers ---- */
 
 static bool join_path(char *out, size_t out_len, const char *dir,
@@ -671,8 +680,12 @@ static void test_platform(const uint8_t *music8, size_t music8_len,
 {
     printf("G. Platform API test\n");
     if (drak_sound_init() != 0) {
-        skip("drak_sound_init (no audio device; the stub build runs this fully)");
-        skip("platform driver/load/query/stop checks (need init)");
+        if (dummy_audio_required()) {
+            check(false, "drak_sound_init under SDL dummy audio");
+        } else {
+            skip("drak_sound_init (no audio device; the stub build runs this fully)");
+            skip("platform driver/load/query/stop checks (need init)");
+        }
         return;
     }
     check(drak_sound_driver() == DRAK_SOUND_ADLIB,
@@ -914,7 +927,12 @@ static void test_game(const char *game_dir)
 
     /* The rest needs the platform (the stub build runs it fully). */
     if (drak_sound_init() != 0) {
-        skip("game load-bank/screen tests (need platform init)");
+        if (dummy_audio_required()) {
+            check(false, "game load-bank/screen platform init "
+                         "under SDL dummy audio");
+        } else {
+            skip("game load-bank/screen tests (need platform init)");
+        }
         return;
     }
 
@@ -1402,7 +1420,12 @@ static void test_coverage(const uint8_t *music8, size_t music8_len,
         check(!dk_sound_load_mons_chunk(&eng, game_dir, 0, NULL, 16),
               "load_mons_chunk rejects a NULL output buffer");
         if (drak_sound_init() != 0) {
-            skip("coverage game screens (need platform init)");
+            if (dummy_audio_required()) {
+                check(false, "coverage game screens platform init "
+                             "under SDL dummy audio");
+            } else {
+                skip("coverage game screens (need platform init)");
+            }
             return;
         }
         eng.unk_1b0e = 0x7F;
@@ -1667,6 +1690,10 @@ static void test_stage54_sound(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *game_dir =
         (argc > 1) ? argv[1] : DRAKKHEN_DEFAULT_GAME_DIR;
     size_t music8_len = 0;

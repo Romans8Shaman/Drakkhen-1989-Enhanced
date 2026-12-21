@@ -180,6 +180,7 @@ static int load_script(const char *path, dk_creator_script_t *script)
     FILE *f = drak_fopen_utf8(path, "r");
     char line[256];
     int count = 0;
+    size_t total = 0;
 
     if (!f) {
         fprintf(stderr, "creator: cannot open script '%s'\n", path);
@@ -188,6 +189,15 @@ static int load_script(const char *path, dk_creator_script_t *script)
     memset(script, 0, sizeof(*script));
     while (fgets(line, sizeof(line), f)) {
         char *p = line;
+        /* A script is four short lines plus comments; bound
+         * the total input so an endless file (a device, or a
+         * comment with no newline) cannot loop forever. */
+        total += strlen(line);
+        if (total > 1024u * 1024u) {
+            fprintf(stderr, "creator: script too large\n");
+            fclose(f);
+            return -1;
+        }
         while (*p == ' ' || *p == '\t')
             p++;
         /* An over-long line must not have its tail
@@ -200,6 +210,11 @@ static int load_script(const char *path, dk_creator_script_t *script)
             int comment = (*p == '\0' || *p == '#');
             do {
                 ch = fgetc(f);
+                if (++total > 1024u * 1024u) {
+                    fprintf(stderr, "creator: script too large\n");
+                    fclose(f);
+                    return -1;
+                }
             } while (ch != EOF && ch != '\n');
             if (comment)
                 continue;
@@ -264,7 +279,8 @@ static int load_script(const char *path, dk_creator_script_t *script)
 static const char *option_value(int argc, char **argv, int *i,
                                 const char *opt)
 {
-    if (*i + 1 >= argc || strncmp(argv[*i + 1], "--", 2) == 0) {
+    if (*i + 1 >= argc || argv[*i + 1][0] == '\0' ||
+        strncmp(argv[*i + 1], "--", 2) == 0) {
         fprintf(stderr, "creator: %s requires a value\n", opt);
         return NULL;
     }

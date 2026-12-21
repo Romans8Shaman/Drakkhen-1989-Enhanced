@@ -452,7 +452,26 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
         set_error("null path");
         return NULL;
     }
-    FILE *f = drak_fopen_utf8(path, "rb");
+    /* Only regular files are opened, as in drak_read_file:
+     * a FIFO would block the open and a directory/device is
+     * not a chunk file.  An existing non-regular exact path
+     * fails instead of falling through to another spelling. */
+    FILE *f = NULL;
+    if (drak_is_regular_file_utf8(path)) {
+        f = drak_fopen_utf8(path, "rb");
+        if (!f) {
+            snprintf(g_error, sizeof(g_error),
+                     "cannot open file: %s", path);
+            return NULL;
+        }
+    } else {
+        bool is_dir;
+        if (drak_stat_utf8(path, &is_dir, NULL, NULL)) {
+            snprintf(g_error, sizeof(g_error),
+                     "cannot open file: %s", path);
+            return NULL;
+        }
+    }
     if (!f) {
         /* Same central case resolution as drak_read_file
          * (integration): exact, UPPER, lower, then a
@@ -465,6 +484,7 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
         if (!drak_resolve_path_case_insensitive(path, resolved,
                                                 sizeof(resolved)) ||
             strcmp(resolved, path) == 0 ||
+            !drak_is_regular_file_utf8(resolved) ||
             (f = drak_fopen_utf8(resolved, "rb")) == NULL) {
             snprintf(g_error, sizeof(g_error),
                      "cannot open file: %s", path);
@@ -477,7 +497,7 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
         return NULL;
     }
     long size = ftell(f);
-    if (size < 0) {
+    if (size < 0 || (uint64_t)size > (uint64_t)DRAK_WHOLE_FILE_MAX) {
         fclose(f);
         set_error("cannot determine file size");
         return NULL;

@@ -302,6 +302,49 @@ bool drak_stat_utf8(const char *path, bool *is_dir, uint64_t *size,
 #endif
 }
 
+bool drak_is_regular_file_utf8(const char *path) {
+    if (!path)
+        return false;
+#ifdef _WIN32
+    {
+        wchar_t *wp = wide_path(path);
+        HANDLE h = wp ? CreateFileW(wp, FILE_READ_ATTRIBUTES,
+                                    FILE_SHARE_READ |
+                                        FILE_SHARE_WRITE |
+                                        FILE_SHARE_DELETE,
+                                    NULL, OPEN_EXISTING, 0, NULL)
+                      : INVALID_HANDLE_VALUE;
+        bool ok = false;
+        free(wp);
+        if (h != INVALID_HANDLE_VALUE) {
+            ok = GetFileType(h) == FILE_TYPE_DISK;
+            CloseHandle(h);
+        }
+        return ok;
+    }
+#else
+    {
+        struct stat st;
+        return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+    }
+#endif
+}
+
+bool drak_sync_file(FILE *fp) {
+    if (!fp || fflush(fp) != 0)
+        return false;
+#ifdef _WIN32
+    {
+        int fd = _fileno(fp);
+        HANDLE h = fd >= 0 ? (HANDLE)_get_osfhandle(fd)
+                           : INVALID_HANDLE_VALUE;
+        return h != INVALID_HANDLE_VALUE && FlushFileBuffers(h);
+    }
+#else
+    return fsync(fileno(fp)) == 0;
+#endif
+}
+
 char *drak_getenv_utf8(const char *name) {
     if (!name)
         return NULL;
@@ -521,8 +564,17 @@ have_dir:
         if (dl + 3 > sizeof(pattern))
             return RESOLVE_NONE;
         memcpy(pattern, dir, dl);
-        if (dl == 0 || (dir[dl - 1] != '/' && dir[dl - 1] != '\\'))
+        /* A drive-relative directory "C:" means that drive's
+         * current directory, so its scan pattern is "C:*";
+         * appending a separator first ("C:\\*") would scan
+         * the drive root and could resolve to a different
+         * file than the one the caller named. */
+        if (dl == 2 && dir[1] == ':') {
+            /* no separator */
+        } else if (dl == 0 ||
+                   (dir[dl - 1] != '/' && dir[dl - 1] != '\\')) {
             pattern[dl++] = '\\';
+        }
         pattern[dl++] = '*';
         pattern[dl] = '\0';
         wpattern = wide_path(pattern);
@@ -588,7 +640,7 @@ static uint8_t *read_open_file(FILE *f, size_t *out_len) {
     }
     size = (int64_t)ftello(f);
 #endif
-    if (size < 0 || (uint64_t)size > (uint64_t)SIZE_MAX - 1u) {
+    if (size < 0 || (uint64_t)size > (uint64_t)DRAK_WHOLE_FILE_MAX) {
         fclose(f);
         return NULL;
     }
@@ -617,8 +669,24 @@ uint8_t *drak_read_file(const char *path, size_t *out_len) {
     FILE *f;
     if (!path)
         return NULL;
-    f = drak_fopen_utf8(path, "rb");
-    if (!f) {
+    /* Only regular files are read: opening a FIFO blocks until
+     * a writer appears, a device can feed bytes forever, and
+     * a directory used to come back as an empty success.  An
+     * existing non-regular exact path fails here rather than
+     * falling through to a different case spelling. */
+    if (!drak_is_regular_file_utf8(path)) {
+        bool is_dir;
+        if (drak_stat_utf8(path, &is_dir, NULL, NULL))
+            return NULL;
+        /* Absent (or a dangling link): try another spelling
+         * below, as an unopenable exact path always has. */
+    } else {
+        f = drak_fopen_utf8(path, "rb");
+        if (!f)
+            return NULL; /* unreadable exact file: no fallback */
+        return read_open_file(f, out_len);
+    }
+    {
         /* Exact spelling cannot be opened: resolve another case
          * spelling of the basename.  When the resolver returns
          * the exact path itself, the file exists but is
@@ -628,6 +696,8 @@ uint8_t *drak_read_file(const char *path, size_t *out_len) {
         if (resolve_path(path, resolved, sizeof(resolved)) !=
                 RESOLVE_FOUND ||
             strcmp(resolved, path) == 0)
+            return NULL;
+        if (!drak_is_regular_file_utf8(resolved))
             return NULL;
         f = drak_fopen_utf8(resolved, "rb");
         if (!f)
@@ -639,20 +709,8 @@ uint8_t *drak_read_file(const char *path, size_t *out_len) {
 /* Write all bytes, flush, and sync to storage before closing. */
 static bool write_and_sync(FILE *f, const uint8_t *data, size_t len) {
     bool ok = (len == 0) || (fwrite(data, 1, len, f) == len);
-    if (ok && fflush(f) != 0)
+    if (ok && !drak_sync_file(f))
         ok = false;
-    if (ok) {
-#ifdef _WIN32
-        int fd = _fileno(f);
-        HANDLE h = fd >= 0 ? (HANDLE)_get_osfhandle(fd)
-                           : INVALID_HANDLE_VALUE;
-        if (h == INVALID_HANDLE_VALUE || !FlushFileBuffers(h))
-            ok = false;
-#else
-        if (fsync(fileno(f)) != 0)
-            ok = false;
-#endif
-    }
     if (fclose(f) != 0)
         ok = false;
     return ok;
@@ -663,7 +721,17 @@ static bool write_and_sync(FILE *f, const uint8_t *data, size_t len) {
  * written through so every name keeps seeing the new save. */
 static bool write_direct(const char *target, const uint8_t *data,
                          size_t len) {
-    FILE *f = drak_fopen_utf8(target, "wb");
+    FILE *f;
+    /* A link whose target exists but is not a regular file
+     * (a FIFO above all) must not be opened for writing: the
+     * open blocks until a reader appears.  A dangling link
+     * still creates its target, as before. */
+    if (!drak_is_regular_file_utf8(target)) {
+        bool is_dir;
+        if (drak_stat_utf8(target, &is_dir, NULL, NULL))
+            return false;
+    }
+    f = drak_fopen_utf8(target, "wb");
     if (!f)
         return false;
     return write_and_sync(f, data, len);
@@ -820,8 +888,16 @@ int drak_path_replace_state_utf8(const char *path) {
         struct stat st;
         if (lstat(target, &st) != 0)
             return (errno == ENOENT || errno == ENOTDIR) ? 0 : 2;
-        if (S_ISLNK(st.st_mode))
+        if (S_ISLNK(st.st_mode)) {
+            struct stat followed;
+            /* Write-through only when the target is a regular
+             * file or does not exist yet; a link to a FIFO or
+             * device would block the write open. */
+            if (stat(target, &followed) == 0 &&
+                !S_ISREG(followed.st_mode))
+                return 2;
             return 1;
+        }
         if (!S_ISREG(st.st_mode))
             return 2;
         if ((st.st_mode & 0222) == 0)

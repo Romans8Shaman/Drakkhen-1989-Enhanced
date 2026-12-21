@@ -357,8 +357,9 @@ int dk_qol_compare_item(const dk_item_t *candidate,
     if (candidate == NULL || out == NULL)
         return -1;
     memset(out, 0, sizeof(*out));
-    if (dk_qol_item_info(candidate, &cand) < 0)
-        return -1;
+    if (dk_qol_item_info(candidate, &cand) != 0)
+        return 0; /* empty candidate: no comparison, no deltas
+                     against the worn item's values */
     if (worn == NULL || dk_qol_item_info(worn, &worn_info) != 0)
         return 0; /* has_worn stays 0, deltas stay 0 */
     out->has_worn = 1;
@@ -449,6 +450,8 @@ int dk_qol_format_item_compare(char *buf, size_t cap,
 
     if (buf == NULL || cap == 0 || candidate == NULL)
         return -1;
+    if (dk_qol_item_info(candidate, &cand) == 1)
+        return snprintf(buf, cap, "empty");
     if (dk_qol_compare_item(candidate, worn, &cmp) < 0)
         return -1;
     if (!cmp.has_worn)

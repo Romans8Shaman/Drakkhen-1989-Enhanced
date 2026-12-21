@@ -11,6 +11,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "drakkhen/qol_pause.h"
 #include "drakkhen/qol_saves.h"
@@ -646,11 +650,59 @@ static void test_saves(const char *parent)
               "blocked write left previous trio untouched");
     }
 #endif
+#ifndef _WIN32
+    /* Linked trio members fail before anything is written;
+     * a FIFO member/meta is rejected, not opened. */
+    {
+        char alias[640], p[768], q[768];
+        (void)snprintf(alias, sizeof(alias), "%s_alias", base);
+        make_data(11, "ALIAS", 700, 1);
+        check(dk_qol_saves_write(alias, dk_qol_slot_manual(1),
+                                 &g_data, "alias", t0) ==
+                  DK_QOL_SAVE_OK,
+              "write trio for alias check");
+        (void)snprintf(p, sizeof(p), "%s/ACTIV.SAV", alias);
+        (void)remove(p);
+        (void)snprintf(q, sizeof(q), "%s/OBJET.SAV", alias);
+        check(link(q, p) == 0, "hard-link objet/activ");
+        make_data(12, "ALIAS", 800, 1);
+        check(dk_qol_saves_write(alias, dk_qol_slot_manual(1),
+                                 &g_data, "alias2", t0) ==
+                  DK_QOL_SAVE_ERR_IO,
+              "linked trio members rejected");
+        {
+            FILE *f = fopen(q, "rb");
+            check(f != NULL && fgetc(f) == 11,
+                  "linked members untouched");
+            if (f)
+                fclose(f);
+        }
+        (void)snprintf(p, sizeof(p), "%s/META.TXT", alias);
+        (void)remove(p);
+        check(mkfifo(p, 0600) == 0, "make META fifo");
+        check(dk_qol_saves_meta(alias, dk_qol_slot_manual(1),
+                                &meta) == DK_QOL_SAVE_OK &&
+                  meta.exists,
+              "FIFO META rejected without blocking");
+        (void)remove(p);
+        (void)snprintf(p, sizeof(p), "%s/PERSO.SAV", alias);
+        (void)remove(p);
+        check(mkfifo(p, 0600) == 0, "make PERSO fifo");
+        check(dk_qol_saves_read(alias, dk_qol_slot_manual(1),
+                                &g_back, NULL) == DK_QOL_SAVE_ERR_IO,
+              "FIFO save member rejected without blocking");
+        (void)remove(p);
+    }
+#endif
     printf("  (test data left in %s and %s)\n", base, base2);
 }
 
 int main(int argc, char **argv)
 {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [dir]\n", argv[0]);
+        return 2;
+    }
     test_pause();
     test_saves(argc > 1 ? argv[1] : ".");
     printf("test_qol_saves: %d passed, %d failed\n", passed, failed);

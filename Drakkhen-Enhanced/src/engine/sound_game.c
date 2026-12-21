@@ -135,8 +135,13 @@ static bool join_game_path(char *out, size_t out_len, const char *game_dir,
         return false;
     dir_len = strlen(game_dir);
     name_len = strlen(name);
-    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
-             game_dir[dir_len - 1] == '\\');
+    /* A trailing backslash is a separator only on Windows;
+     * on POSIX it is part of the directory name. */
+    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/'
+#ifdef _WIN32
+             || game_dir[dir_len - 1] == '\\'
+#endif
+             );
     if (dir_len + (slash ? (size_t)0 : (size_t)1) + name_len + 1 > out_len)
         return false;
     memcpy(out, game_dir, dir_len);

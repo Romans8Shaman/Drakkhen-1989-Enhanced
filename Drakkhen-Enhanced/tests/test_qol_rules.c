@@ -14,8 +14,12 @@ static void check(int ok, const char *msg)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     qol_settings_t s, loaded;
     qol_movement_state_t move;
     qol_sticky_buttons_t sticky;

@@ -157,6 +157,11 @@ bool drak_poll_event(drak_event *ev) {
     return false;
 }
 
+void drak_platform_reset_mouse_buttons(void)
+{
+    g_mouse_buttons = 0;
+}
+
 void drak_mouse_state(int *x, int *y, uint32_t *buttons) {
     if (x) *x = g_mouse_x;
     if (y) *y = g_mouse_y;

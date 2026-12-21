@@ -302,8 +302,13 @@ static int join_game_path(char *out, size_t out_len, const char *game_dir,
     int slash;
     if (!game_dir || !name) return 0;
     dir_len = strlen(game_dir);
-    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
-             game_dir[dir_len - 1] == '\\');
+    /* A trailing backslash is a separator only on Windows;
+     * on POSIX it is part of the directory name. */
+    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/'
+#ifdef _WIN32
+             || game_dir[dir_len - 1] == '\\'
+#endif
+             );
     if (dir_len + (size_t)(slash ? 0 : 1) + strlen(name) + 1 > out_len)
         return 0;
     memcpy(out, game_dir, dir_len);
@@ -1701,9 +1706,11 @@ int dk_eng_FUN_2435_02b9(dk_engine_state_t *st)
 /* ------------------------------------------------------------------ */
 /* 2435:02d7 -- save the script-state blocks (activ.sav, helpers).     */
 /* ------------------------------------------------------------------ */
-void dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir) {
-    /* The result is ignored, as in the original. */
-    (void)dk_eng_script_save_blocks(
+int dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir) {
+    /* The save writer tests the result so a failed activ.sav
+     * is not reported as a successful save; other callers may
+     * still ignore it. */
+    return dk_eng_script_save_blocks(
         st, game_dir, st->unk_2490 + DK_GROUP_TABLE_SUB, 6);
 }
 

@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "drakkhen/qol_map.h"
 #include "drakkhen/qol_status.h"
@@ -40,8 +44,12 @@ static int fb_count_colour(uint8_t colour)
     return n;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     dk_qol_map_t map;
     dk_qol_map_palette_t pal = dk_qol_map_default_palette();
     char buf[256];
@@ -197,6 +205,13 @@ int main(void)
               dk_qol_map_visited_count(&map2) == 0,
               "stage55 sidecar trailing byte rejected, fog untouched");
         (void)remove(path);
+#ifndef _WIN32
+        /* A FIFO sidecar is rejected, not opened. */
+        check(mkfifo(path, 0600) == 0, "make sidecar fifo");
+        check(dk_qol_map_load_file(&map2, path) == -1,
+              "FIFO sidecar rejected without blocking");
+        (void)remove(path);
+#endif
     }
 
     /* ---- map drawing ---- */
@@ -394,6 +409,10 @@ int main(void)
                        INT_MAX, INT_MAX, 7);
         dk_qol_fb_frame(fb, FB_W, FB_H, INT_MAX - 1, 0,
                         INT_MAX, INT_MAX, 7);
+        /* Far edge at INT_MAX + 1: forming y + h (or x + w)
+         * in int overflowed before the -1. */
+        dk_qol_fb_frame(fb, FB_W, FB_H, 0, INT_MAX, 10, 2, 7);
+        dk_qol_fb_frame(fb, FB_W, FB_H, INT_MAX, 0, 2, 10, 7);
         dk_qol_fb_text(fb, FB_W, FB_H, INT_MAX - 1, INT_MAX - 1,
                        "HELLO", 7, INT_MAX);
         check(fb_count_colour(0xAA) == FB_W * FB_H,

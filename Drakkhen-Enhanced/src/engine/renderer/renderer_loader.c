@@ -40,13 +40,22 @@ static bool loader_join_path(char *out, size_t out_len,
      * string); game files are flat basenames, so a name
      * containing a separator or drive colon -- e.g.
      * "../secret" -- must not escape the game directory. */
-    if (!name[0] || strchr(name, '/') || strchr(name, '\\') ||
-        strchr(name, ':'))
+    if (!name[0] || strcmp(name, ".") == 0 ||
+        strcmp(name, "..") == 0 || strchr(name, '/'))
         return false;
+#ifdef _WIN32
+    /* Backslash/colon are separator/drive syntax only on
+     * Windows; on POSIX they are legal filename characters. */
+    if (strchr(name, '\\') || strchr(name, ':'))
+        return false;
+#endif
     dir_len = strlen(game_dir);
     name_len = strlen(name);
-    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
-             game_dir[dir_len - 1] == '\\') ? 0 : 1;
+    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/'
+#ifdef _WIN32
+             || game_dir[dir_len - 1] == '\\'
+#endif
+             ) ? 0 : 1;
     if (dir_len + slash + name_len + 1 > out_len)
         return false;
     memcpy(out, game_dir, dir_len);

@@ -93,6 +93,10 @@ static void print_magic_item(int slot, const dk_item_t *it)
 
 int main(int argc, char **argv)
 {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [perso_save]\n", argv[0]);
+        return 2;
+    }
     const char *path = (argc > 1) ? argv[1] : "data/PERSO.SAV";
     FILE *f;
     u8 raw[DK_PERSO_SIZE];
