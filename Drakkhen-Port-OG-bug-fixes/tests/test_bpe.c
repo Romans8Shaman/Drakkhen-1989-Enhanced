@@ -17,6 +17,9 @@
  *   RESI_VGA.6C0 bare chunk decodes to 40,256 bytes
  */
 
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE /* mkdtemp (tests) */
+#endif
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L /* symlink/link (tests) */
 #endif
