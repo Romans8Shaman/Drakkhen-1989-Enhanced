@@ -344,7 +344,7 @@ static void ifgm_play_note(dk_ifgm_t *d, uint8_t ch, uint8_t note, uint16_t bp,
      * (the clear-then-set is what retriggers the drum). */
     dx = saved_dx;
     uint8_t bit = ifgm_image_u8((uint16_t)(0x737 + (ch - 6)));
-    uint8_t bd = (uint8_t)(d->bd_shadow & (uint8_t)~bit);
+    uint8_t bd = (uint8_t)(d->bd_shadow & (uint8_t)(~bit & 0xFFu));
     opl_write(d, 0xBD, bd);
     if (!(dx & 0x40) && !(note & 0x80)) {
         bd = (uint8_t)(bd | bit);
@@ -513,7 +513,7 @@ static void ifgm_process_events(dk_ifgm_t *d, dk_ifgm_voice_t *v) {
             if (!(v->flags & 0x20)) {
                 v->flags |= 0x40;
                 if (v->flags & 0x8000)
-                    v->link->flags &= (uint16_t)~0x04u;
+                    v->link->flags &= 0xFFFBu;
             }
             return;
         }
@@ -525,7 +525,7 @@ static void ifgm_process_events(dk_ifgm_t *d, dk_ifgm_voice_t *v) {
             if (!(v->flags & 0x20)) {
                 v->flags |= 0x40; /* stop (unless looping) */
                 if (v->flags & 0x8000)
-                    v->link->flags &= (uint16_t)~0x04u; /* SFX done */
+                    v->link->flags &= 0xFFFBu; /* SFX done */
             }
             break;
         case 1: /* set event interval from the next byte (3 bytes) */
@@ -577,7 +577,7 @@ static void ifgm_channel_tick(dk_ifgm_t *d, dk_ifgm_voice_t *v) {
         /* Restart: reset the position and note counter, then process
          * events immediately -- this tick SKIPS the fade and the
          * countdown logic. */
-        v->flags &= (uint16_t)~0x02u;
+        v->flags &= 0xFFFDu;
         v->seq_pos = v->seq_start;
         v->note_counter = 0;
         ifgm_process_events(d, v);
