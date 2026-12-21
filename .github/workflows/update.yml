@@ -1,0 +1,84 @@
+name: Update project files
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Apply update
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          pkg=msvc-c4310-c4245-public-changed.zip
+          test -f "$pkg"
+          rm -rf /tmp/pkg
+          mkdir -p /tmp/pkg
+          unzip -q "$pkg" -d /tmp/pkg
+          test -z "$(find /tmp/pkg -type l -print -quit)"
+          (cd /tmp/pkg && find . -type f -printf '%P\n' | LC_ALL=C sort) > /tmp/pkg-files.txt
+          echo "Package files:"
+          cat /tmp/pkg-files.txt
+          test "$(wc -l < /tmp/pkg-files.txt)" -eq 18
+          for v in Drakkhen-Port Drakkhen-Port-OG-bug-fixes Drakkhen-Enhanced; do
+            c=$(grep -c "^$v/" /tmp/pkg-files.txt || true)
+            echo "$v files=$c"
+            test "$c" -eq 6
+          done
+          while IFS= read -r f; do
+            case "$f" in
+              Drakkhen-Port/*|Drakkhen-Port-OG-bug-fixes/*|Drakkhen-Enhanced/*) ;;
+              *) echo "Unexpected path: $f"; exit 1 ;;
+            esac
+            test -f "$f"
+            git ls-files --error-unmatch -- "$f" >/dev/null
+          done < /tmp/pkg-files.txt
+          cp -a /tmp/pkg/. .
+          git diff --name-only | LC_ALL=C sort > /tmp/changed.txt
+          echo "Changed files:"
+          cat /tmp/changed.txt
+          diff -u /tmp/pkg-files.txt /tmp/changed.txt
+          git diff --stat
+          rm "$pkg" .github/workflows/update.yml
+          git add -A
+          git status --short
+          total=$(git ls-files | wc -l)
+          before=$(git ls-tree -r --name-only HEAD~2 | wc -l)
+          echo "main total=$total before=$before"
+          test "$total" -eq "$before"
+          git diff --cached --name-status
+          test "$(git diff --cached --name-only --diff-filter=M | wc -l)" -eq 18
+          test "$(git diff --cached --name-only --diff-filter=D | wc -l)" -eq 2
+          git commit -m "Update project files"
+          main_commit=$(git rev-parse HEAD)
+          echo "main commit=$main_commit"
+          git push origin HEAD:main
+          git tag -f drakkhen-unified "$main_commit"
+          git push -f origin refs/tags/drakkhen-unified
+          echo "tagged main commit=$main_commit"
+      - name: Refresh release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/drakkhen-unified" --jq .id)
+          echo "release id=$id"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '{id,name,tag_name,draft,published_at,html_url}'
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | [.name,(.size|tostring),(.digest // "")] | @tsv' | LC_ALL=C sort > /tmp/assets-before.txt
+          echo "Assets before:"
+          cat /tmp/assets-before.txt
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=true --jq '{id,name,tag_name,draft,published_at}'
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f name='Drakkhen 1989 Enhanced Rebuild' --jq '{id,name,tag_name,draft,published_at,html_url}'
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | [.name,(.size|tostring),(.digest // "")] | @tsv' | LC_ALL=C sort > /tmp/assets-after.txt
+          echo "Assets after:"
+          cat /tmp/assets-after.txt
+          diff -u /tmp/assets-before.txt /tmp/assets-after.txt
+          echo "assets unchanged"
