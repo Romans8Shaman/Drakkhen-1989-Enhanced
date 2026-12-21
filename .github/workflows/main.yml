@@ -1,0 +1,52 @@
+name: Update project files
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preflight only
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: update-project-files
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update project files
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          test -f public-changed.zip
+          pkg_count=$(unzip -Z1 public-changed.zip | grep -vc '/$' || true)
+          echo "package_files=$pkg_count"
+          unzip -Z1 public-changed.zip
+          test "$pkg_count" -eq 84
+          if unzip -Z1 public-changed.zip | grep -Eq '^/|(^|/)\.\.(/|$)'; then echo "unsafe package path"; exit 1; fi
+          unzip -oq public-changed.zip
+          rm public-changed.zip .github/workflows/main.yml
+          git add -A
+          total=$(git ls-files | wc -l)
+          deletions=$(git diff --cached --name-only --diff-filter=D | wc -l)
+          echo "total_files=$total deletions=$deletions"
+          git diff --cached --name-status
+          test "$total" -eq 517
+          test "$deletions" -eq 2
+          test ! -e public-changed.zip
+          test ! -e .github/workflows/main.yml
+          if [ "$DRY_RUN" = "true" ]; then echo "preflight_ok"; exit 0; fi
+          git commit -m "Update project files"
+          git push origin HEAD:main
+          git tag -f drakkhen-unified HEAD
+          git push --force origin refs/tags/drakkhen-unified
+          echo "main_commit=$(git rev-parse HEAD)"
