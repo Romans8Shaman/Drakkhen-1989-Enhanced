@@ -12,6 +12,8 @@
 #include <string.h>
 #include <time.h>
 #ifndef _WIN32
+#include <ctype.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -216,6 +218,35 @@ static int file_exists(const char *path)
     if (f) fclose(f);
     return f != NULL;
 }
+
+#ifndef _WIN32
+/* Count directory entries equal to name ignoring case.  On a
+ * case-insensitive filesystem (macOS default) "slot2" and
+ * "Slot2" are one entry, so existence of the other spelling
+ * proves nothing; only the entry count distinguishes a
+ * second directory from the same one. */
+static int count_entries_icase(const char *dir, const char *name)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int n = 0;
+    if (!d)
+        return -1;
+    while ((e = readdir(d)) != NULL) {
+        const char *a = e->d_name, *b = name;
+        while (*a && *b &&
+               tolower((unsigned char)*a) ==
+                   tolower((unsigned char)*b)) {
+            a++;
+            b++;
+        }
+        if (!*a && !*b)
+            n++;
+    }
+    closedir(d);
+    return n;
+}
+#endif
 
 static void test_saves(const char *parent)
 {
@@ -752,8 +783,7 @@ static void test_saves(const char *parent)
             if (f)
                 fclose(f);
         }
-        (void)snprintf(path, sizeof(path), "%s/slot2", cased);
-        check(!file_exists(path),
+        check(count_entries_icase(cased, "slot2") == 1,
               "no second slot2 beside Slot2");
     }
 #endif
