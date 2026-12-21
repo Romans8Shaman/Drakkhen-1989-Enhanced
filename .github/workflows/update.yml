@@ -1,0 +1,73 @@
+name: Update project files
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Apply C4210 test fixes and retag
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          test -f public-changed.zip
+          unzip -Z1 public-changed.zip > /tmp/public-list.txt
+          public_files=$(grep -vc '/$' /tmp/public-list.txt || true)
+          echo "package_files public=$public_files"
+          test "$public_files" = 194
+          if grep -Eq '(^/|(^|/)\.\.(/|$))' /tmp/public-list.txt; then echo "unsafe path in zip"; exit 1; fi
+          mkdir -p /tmp/pkg
+          unzip -q -o public-changed.zip -d /tmp/pkg
+          cp -a /tmp/pkg/. .
+          git status --porcelain=v1 -uall > /tmp/status.txt
+          echo "overlay changes:"
+          cat /tmp/status.txt
+          while IFS= read -r line; do
+            path=${line:3}
+            case "$path" in
+              public-changed.zip|.github/workflows/update.yml) continue ;;
+            esac
+            if printf '%s' "$path" | grep -Eq '^Drakkhen-(Port|Port-OG-bug-fixes|Enhanced)/tests/[^/]+\.(c|h)$'; then
+              echo "keep test fix: $path"
+            else
+              echo "skip non-C4210-test change: $path"
+              if git ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then git checkout -- "$path"; else rm -f -- "$path"; fi
+            fi
+          done < /tmp/status.txt
+          git diff --name-only > /tmp/kept.txt
+          echo "kept changes:"
+          cat /tmp/kept.txt
+          test -s /tmp/kept.txt
+          if grep -Evq '^Drakkhen-(Port|Port-OG-bug-fixes|Enhanced)/tests/[^/]+\.(c|h)$' /tmp/kept.txt; then echo "unexpected kept file"; exit 1; fi
+          git diff --stat
+          git diff
+          rm -f public-changed.zip .github/workflows/update.yml
+          git add -A
+          git status --short
+          total=$(git ls-files | wc -l | tr -d ' ')
+          echo "main_total=$total"
+          test "$total" = 520
+          git commit -m "Update project files"
+          main_commit=$(git rev-parse HEAD)
+          echo "main_commit=$main_commit"
+          git push origin HEAD:main
+          git tag -f drakkhen-unified "$main_commit"
+          git push --force origin refs/tags/drakkhen-unified
+          echo "retag drakkhen-unified -> $main_commit (release assets untouched)"
+      - name: Refresh public release title and date
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          release_id=$(gh api "repos/$repo/releases/tags/drakkhen-unified" --jq .id)
+          echo "release_id=$release_id"
+          gh api "repos/$repo/releases/$release_id" --jq '"before title=\(.name) published=\(.published_at) assets=\([.assets[].name]|join(","))"'
+          gh api -X PATCH "repos/$repo/releases/$release_id" -F draft=true >/dev/null
+          gh api -X PATCH "repos/$repo/releases/$release_id" -F draft=false -f name='Drakkhen 1989 Enhanced Rebuild' -F make_latest=true --jq '"after title=\(.name) published=\(.published_at) assets=\([.assets[].name]|join(","))"'
