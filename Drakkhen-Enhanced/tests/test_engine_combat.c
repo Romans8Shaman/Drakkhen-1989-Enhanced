@@ -3582,7 +3582,7 @@ int main(int argc, char **argv) {
         st->unk_5820 = 2;
         st->unk_59ac = 7;
         dk_eng_dgroup_set_u16(st, 0x5898 + 15 * 2,
-                              (uint16_t)-16);
+                              0xfff0u);
         dk_combat_set_rec_flag_50(rec, 10);
         dk_eng_FUN_22db_113f(st);
         check(st->unk_5820 == 3 && rec->sprite_x == 0x80,
@@ -3646,8 +3646,8 @@ int main(int argc, char **argv) {
         st->unk_5994.segment = DK_DGROUP_SEG;
         st->unk_5820 = 0;
         st->unk_58ba = 0x10;
-        st->unk_5808 = (uint16_t)-10;
-        st->unk_5810 = (uint16_t)-10;
+        st->unk_5808 = 0xfff6u;
+        st->unk_5810 = 0xfff6u;
         dk_combat_set_rec_flag_50(rec, 10);
         dk_eng_FUN_22db_113f(st);
         check((int16_t)st->unk_5808 == -5,

@@ -369,12 +369,12 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
                 if (ev.mouse_pressed)
                     st->mouse_src |= 2;
                 else
-                    st->mouse_src &= (uint8_t)~2u;
+                    st->mouse_src &= 0xFDu;
             } else if (ev.mouse_button == 3) {
                 if (ev.mouse_pressed)
                     st->mouse_src |= 1;
                 else
-                    st->mouse_src &= (uint8_t)~1u;
+                    st->mouse_src &= 0xFEu;
             }
             break;
         default:

@@ -1788,7 +1788,7 @@ static void test_particles(void)
     dk_eng_write_u16(g_st.unk_58c2 + 6, 0);
     for (i = 1; i < 20; i++)
         dk_eng_write_u16(g_st.unk_58c2 + (size_t)i * 8,
-                         (uint16_t)-1);
+                         0xffffu);
     dk_eng_FUN_22db_0086(&g_st);
     CHECK(dk_eng_read_i16(g_st.unk_58c2) == 102,
           "0086: particle x advances by dx");
@@ -1807,13 +1807,13 @@ static void test_particles(void)
     dk_eng_write_u16(g_st.unk_58c2 + 6, 0);
     for (i = 1; i < 20; i++)
         dk_eng_write_u16(g_st.unk_58c2 + (size_t)i * 8,
-                         (uint16_t)-1);
+                         0xffffu);
     dk_eng_FUN_22db_0086(&g_st);
-    CHECK(g_st.unk_58b8 == (uint16_t)-1,
+    CHECK(g_st.unk_58b8 == 0xffffu,
           "0086: 19 dead particles set unk_58b8 = -1");
     /* Gated off when unk_58b8 is already -1. */
     reset_all();
-    g_st.unk_58b8 = (uint16_t)-1;
+    g_st.unk_58b8 = 0xffffu;
     dk_eng_write_u16(g_st.unk_58c2, 100);
     dk_eng_FUN_22db_0086(&g_st);
     CHECK(dk_eng_read_i16(g_st.unk_58c2) == 100,
@@ -2785,7 +2785,7 @@ static void test_stage2n_branches(const char *game_dir)
         g_st.unk_58b8 = 1;
         for (i = 0; i < 20; i++)
             dk_eng_write_u16(g_st.unk_58c2 + (size_t)i * 8,
-                             (uint16_t)-1);
+                             0xffffu);
         dk_eng_write_u16(g_st.unk_58c2, 0x13E);
         dk_eng_write_u16(g_st.unk_58c2 + 2, 50);
         dk_eng_write_u16(g_st.unk_58c2 + 4, 1);
@@ -3194,7 +3194,8 @@ static void test_extreme_renderer_bounds(void)
     fp.segment = DK_DGROUP_SEG;
     CHECK(dk_eng_resolve_farptr_c_len(&g_st, fp, &len) != NULL &&
               len == 0x70F0u - 0x7000u,
-          "bounds: DGROUP length stops at stack alias (%zu)", len);
+          "bounds: DGROUP length stops at stack alias (%llu)",
+          (unsigned long long)len);
 
     /* Dither plot with an extreme base x. */
     memset(dither, 1, sizeof(dither));

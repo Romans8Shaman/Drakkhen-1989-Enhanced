@@ -677,11 +677,11 @@ int main(int argc, char **argv) {
     rec->stats[4] = 14;
     rec->stats[5] = 15;
     ((uint8_t *)rec)[0x48] = 1;
-    ((uint8_t *)rec)[0x49] = (uint8_t)-2;
+    ((uint8_t *)rec)[0x49] = 0xfeu;
     ((uint8_t *)rec)[0x4A] = 3;
-    ((uint8_t *)rec)[0x4B] = (uint8_t)-4;
+    ((uint8_t *)rec)[0x4B] = 0xfcu;
     ((uint8_t *)rec)[0x4C] = 5;
-    ((uint8_t *)rec)[0x4D] = (uint8_t)-6;
+    ((uint8_t *)rec)[0x4D] = 0xfau;
     check(dk_eng_FUN_1a4a_04a1(st, rec) == 11, "04a1 stats[0]+buff = 11");
     check(dk_eng_FUN_1a4a_04ba(st, rec) == 9, "04ba stats[1]+buff = 9");
     check(dk_eng_FUN_1a4a_04ec(st, rec) == 15, "04ec stats[2]+buff = 15");

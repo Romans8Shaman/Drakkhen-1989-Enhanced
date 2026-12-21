@@ -913,8 +913,8 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
      * joystick button 1 below -- event-only management would
      * latch it after a stick-button release. */
     st->pointer_state.dir_bits &=
-        (uint8_t)~(DK_DIR_UP | DK_DIR_DOWN | DK_DIR_LEFT |
-                   DK_DIR_RIGHT | DK_DIR_SPACE);
+        (uint8_t)(~(DK_DIR_UP | DK_DIR_DOWN | DK_DIR_LEFT |
+                   DK_DIR_RIGHT | DK_DIR_SPACE) & 0xFFu);
     if (drak_key_is_down(DRAK_KEY_UP))
         st->pointer_state.dir_bits |= DK_DIR_UP;
     if (drak_key_is_down(DRAK_KEY_DOWN))

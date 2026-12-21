@@ -750,9 +750,9 @@ static int count_diffs(const uint8_t *a, const uint8_t *b, size_t len,
             diffs++;
             if (!in_set(i)) {
                 if (outside < 20)
-                    printf("  diff outside the %s set at +0x%03zX: "
+                    printf("  diff outside the %s set at +0x%03llX: "
                            "0x%02X -> 0x%02X\n",
-                           label, i, a[i], b[i]);
+                           label, (unsigned long long)i, a[i], b[i]);
                 outside++;
             }
         }

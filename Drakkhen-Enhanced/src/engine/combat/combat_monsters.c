@@ -169,7 +169,7 @@ void dk_eng_FUN_1f9d_00be(dk_engine_state_t *st, dk_char_record_t *rec)
                 dk_combat_set_rec_step_198(rec, (int8_t)(-step));
             if ((unsigned int)dk_combat_rec_frame_3e(rec) ==
                 (unsigned int)(frame_count - 1))
-                dk_combat_set_rec_step_198(rec, (int8_t)0xFF);
+                dk_combat_set_rec_step_198(rec, -1);
             if ((int8_t)dk_combat_rec_frame_3e(rec) == 0)
                 dk_combat_set_rec_step_198(rec, 1);
         }
@@ -2227,7 +2227,7 @@ static void combat_22db_0ed1(dk_engine_state_t *st)
     if ((int16_t)st->unk_5808 > 5)
         st->unk_5808 = 5;
     if ((int16_t)st->unk_5808 < -5)
-        st->unk_5808 = (uint16_t)-5;
+        st->unk_5808 = 0xFFFBu;
     a = (int16_t)(a + (int16_t)st->unk_5808);
     if (a > (int16_t)st->unk_5812)
         a = (int16_t)st->unk_5812;
