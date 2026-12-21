@@ -192,10 +192,6 @@ typedef struct {
 bool dk_creator_join_path(char *out, size_t out_len,
                           const char *dir, const char *name);
 
-/* True when both paths name the same existing file (files.c;
- * links followed, basename case resolved). */
-bool drak_paths_same_file_utf8(const char *a, const char *b);
-
 /* True when PERSO.SAV in out_dir is the same existing file as
  * OBJET.SAV / ACTIV.SAV there or as a .1sr template in
  * game_dir: writing the save set would overwrite one member

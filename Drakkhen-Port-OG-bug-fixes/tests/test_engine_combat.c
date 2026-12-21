@@ -35,6 +35,7 @@
 #include "combat.h"
 #include "drakkhen/rng.h"
 
+#include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -590,6 +591,30 @@ int main(int argc, char **argv) {
          * slot_state_6099[0x0C]. */
         check(st->slot_state_6099[0x0C] == 0x60,
               "0646: monster death calls 11dc:0bd5 with index 4");
+    }
+
+    /* Negative damage is not healing and must not wrap. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *rec = &st->party_records[0];
+        dk_char_record_t *tgt = &st->monster_records[0];
+
+        dk_eng_damage(st, rec, -300);
+        check(rec->hp_cur == 10,
+              "0646: negative amount leaves HP unchanged");
+        dk_eng_damage(st, rec, INT_MIN);
+        check(rec->hp_cur == 10,
+              "0646: INT_MIN amount leaves HP unchanged");
+        tgt->xp_pool = 100;
+        tgt->class_mask_monster = 1;
+        dk_eng_apply_damage(st, -3, rec, tgt);
+        check(tgt->hp_cur == 10 && tgt->xp_pool == 100 &&
+                  rec->experience == 0,
+              "05d0: negative damage is a no-op hit");
+        dk_eng_apply_damage(st, 0, rec, tgt);
+        check(tgt->hp_cur == 10 && tgt->xp_pool == 100 &&
+                  rec->experience == 0,
+              "05d0: zero damage is a no-op hit");
     }
 
     /* G. Armour absorption (0873). */

@@ -253,6 +253,9 @@ int main(void)
         t0 = drak_ticks_ms();
         drak_input_wait_sleep_ms(50); /* scripted: no-op */
         CHECK(drak_ticks_ms() - t0 < 50);
+        t0 = drak_ticks_ms();
+        drak_sleep_ms(50); /* scripted pacing: also no-op */
+        CHECK(drak_ticks_ms() - t0 < 50);
         drak_script_clear();
         CHECK(!drak_script_input_active());
         t0 = drak_ticks_ms();

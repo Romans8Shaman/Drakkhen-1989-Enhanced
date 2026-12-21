@@ -1,6 +1,10 @@
 Drakkhen port for Windows 11 -- README
 =====================================
 
+Version: Drakkhen Enhanced
+Original-game bug fixes plus quality-of-life improvements.
+Original spell names are preserved.
+
 This is a portable-C rewrite (from decompilation/disassembly of
 the original, not a clean-room reimplementation) of the 1989 PC
 game Drakkhen that runs on modern Windows. It contains NO game
@@ -38,10 +42,10 @@ HOW TO PLAY
    pointer, and its buttons act as button 1/2. The window can be
    resized; F11 or Alt+Enter toggles fullscreen.
 
-QUALITY-OF-LIFE BRANCH (this build)
------------------------------------
-This is the qol branch: the faithful port plus the enhanced
-original-game bugfixes plus quality-of-life improvements.
+QUALITY-OF-LIFE IMPROVEMENTS (this build)
+-----------------------------------------
+This is Drakkhen Enhanced: Drakkhen Port plus the original-game
+bug fixes plus quality-of-life improvements.
 Leveling is gentler (shared combat XP, catch-up bonus,
 thresholds at 60%, 2 night encounters/day; a solo character
 earns exactly as in the original).  Extra keys in game:
@@ -50,8 +54,7 @@ K spell subtitles/grid (original spell names unchanged),
 F quest journal, P inventory panel, F10 pause,
 F12 speed 100/50/25%, PrintScreen screenshot (PPM).
 Settings persist in drakkhen-qol.cfg next to the game;
-defaults match the plain port.  Full list: the qol branch
-docs/QOL_IMPROVEMENTS.md in the source repo.
+defaults match the plain port.
 
 Saves are written into the game\ folder (PERSO.SAV and friends),
 alongside your original files. The original game files are never

@@ -158,17 +158,18 @@ static int32_t max_abs32(const int16_t *buf, size_t n)
     return m;
 }
 
-/* Busy-wait (the SDL2 build drives the sequencers in real time from
+/* Wait (the SDL2 build drives the sequencers in real time from
  * the audio callback, so a few checks wait for it; the stub build
- * advances synchronously and never needs this). */
+ * advances synchronously and never needs this).  Sleep rather
+ * than spin: the old clock() busy-wait burned a whole core for
+ * the full wait, starving the SDL dummy-audio thread that had
+ * to render the fade being waited for, so on a loaded or
+ * few-core machine the fade checks timed out even though the
+ * fade itself was correct (the deterministic engine-render
+ * fade check above never failed). */
 static void wait_ms(int ms)
 {
-    clock_t start = clock();
-    clock_t ticks = (clock_t)ms * CLOCKS_PER_SEC / 1000;
-
-    while (clock() - start < ticks) {
-        /* spin */
-    }
+    drak_sleep_ms((uint32_t)ms);
 }
 
 /* ---- recording OPL write sink (sections C/D) ---- */
@@ -936,7 +937,7 @@ static void test_game(const char *game_dir)
      * generously, then (SDL2 build, real-time callback) wait. */
     for (i = 0; i < 400; i++)
         drak_sound_tick();
-    for (i = 0; i < 120 &&
+    for (i = 0; i < 240 &&
                 drak_sound_music_cmd(0, 0x7F, 0x2010) != 0xFFFF; i++)
         wait_ms(50);
     check(drak_sound_music_cmd(0, 0x7F, 0x2010) == 0xFFFF,
@@ -975,7 +976,7 @@ static void test_game(const char *game_dir)
           "play_song sets music volume 0 before fading back");
     for (i = 0; i < 400; i++)
         drak_sound_tick();
-    for (i = 0; i < 120 &&
+    for (i = 0; i < 240 &&
                 drak_sound_music_cmd(0, 0x7F, 0x2010) != 0xFFFF; i++)
         wait_ms(50);
     check(drak_sound_music_cmd(0, 0x7F, 0x2010) == 0xFFFF,
@@ -1004,7 +1005,7 @@ static void test_game(const char *game_dir)
      * to the configured volume; tick the fade out first. */
     for (i = 0; i < 400; i++)
         drak_sound_tick();
-    for (i = 0; i < 120 &&
+    for (i = 0; i < 240 &&
                 drak_sound_music_cmd(0, 0x7F, 0x2010) != 0xFFFF; i++)
         wait_ms(50);
     check(drak_sound_music_cmd(0, 0x7F, 0x2010) == 0xFFFF,
@@ -1080,8 +1081,13 @@ static void test_game(const char *game_dir)
     dk_sound_play_song(&eng, 0);
     for (i = 0; i < 200; i++)
         drak_sound_tick();
-    if (drak_sound_sfx_cmd(0, 0, 0x10) != 0xFFFF)
-        wait_ms(300); /* SDL2 build: the callback drives in real time */
+    /* SDL2 build: the callback drives in real time, so poll
+     * for completion like the fade checks instead of one
+     * fixed 300 ms wait, which the SFX outlasts whenever the
+     * callback thread is scheduled late. */
+    for (i = 0; i < 240 &&
+                drak_sound_sfx_cmd(0, 0, 0x10) != 0xFFFF; i++)
+        wait_ms(50);
     check(drak_sound_sfx_cmd(0, 0, 0x10) == 0xFFFF,
           "MB play_song plays the SFX to completion when unmuted");
 

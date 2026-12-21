@@ -84,10 +84,28 @@ bool qol_settings_save(const char *path,
                        const qol_settings_t *settings);
 
 /* Process-wide current settings, read by the platform layer.
- * Starts at defaults; qol_settings_set_current sanitises. */
+ * Starts at defaults; qol_settings_set_current sanitises.
+ * Game-thread only: set_current/reset rewrite the whole
+ * struct, so no other thread may read through the returned
+ * pointer while they run. */
 const qol_settings_t *qol_settings_current(void);
 void qol_settings_set_current(const qol_settings_t *settings);
 void qol_settings_reset_current(void);
+
+/* The audio fields of the current settings, as one snapshot. */
+typedef struct {
+    int master_volume; /* 0..100 */
+    bool mute;
+    qol_sound_settings_t sound;
+} qol_audio_settings_t;
+
+/* Copy the current audio fields into *out.  Safe to call from
+ * the SDL audio callback thread while the game thread calls
+ * qol_settings_set_current/reset: the fields travel through a
+ * single atomic word published by those setters, so the
+ * callback always sees one consistent combination instead of
+ * racing the game thread's whole-struct rewrite. */
+void qol_settings_audio_snapshot(qol_audio_settings_t *out);
 
 #ifdef __cplusplus
 }

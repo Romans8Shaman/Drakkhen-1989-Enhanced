@@ -4,6 +4,8 @@
 #include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <ctype.h>
+#include <stdatomic.h>
+#include <stdint.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -426,6 +428,9 @@ typedef struct {
     size_t cap;
 } text_buf_t;
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 2, 3)))
+#endif
 static bool buf_appendf(text_buf_t *buf, const char *fmt, ...)
 {
     va_list ap;
@@ -627,11 +632,68 @@ static qol_settings_t g_current = {
 };
 static bool g_current_ready = true;
 
+/* The audio fields packed into one atomic word for the audio
+ * callback (see qol_settings_audio_snapshot).  Layout, all
+ * values sanitised before packing: master_volume 7 bits,
+ * mute 1, music/sfx percent + 1 (so -1 fits) 7 bits each,
+ * mono 1, limiter 1, limiter ceiling 7, captions 1,
+ * f9-restore 1.  Statically initialised to the defaults
+ * (master 100, unmuted, music/sfx -1, mono/limiter/captions/
+ * f9 off, ceiling 90) to match g_current above. */
+#define QOL_AUDIO_PACK(master, mute, music, sfx, mono, limiter, \
+                       ceiling, captions, f9)                     \
+    ((uint64_t)(master) | ((uint64_t)(mute) << 7) |               \
+     ((uint64_t)((music) + 1) << 8) |                             \
+     ((uint64_t)((sfx) + 1) << 15) |                              \
+     ((uint64_t)(mono) << 22) | ((uint64_t)(limiter) << 23) |     \
+     ((uint64_t)(ceiling) << 24) |                                \
+     ((uint64_t)(captions) << 31) | ((uint64_t)(f9) << 32))
+static _Atomic uint64_t g_audio_packed =
+    QOL_AUDIO_PACK(100, 0, -1, -1, 0, 0, 90, 0, 0);
+
+static void publish_audio_settings(void)
+{
+    atomic_store_explicit(
+        &g_audio_packed,
+        QOL_AUDIO_PACK(g_current.master_volume, g_current.mute,
+                       g_current.sound.music_volume_percent,
+                       g_current.sound.sfx_volume_percent,
+                       g_current.sound.mono,
+                       g_current.sound.limiter,
+                       g_current.sound.limiter_ceiling_percent,
+                       g_current.sound.captions_enabled,
+                       g_current.sound.f9_restore_configured_volume),
+        memory_order_release);
+}
+
+void qol_settings_audio_snapshot(qol_audio_settings_t *out)
+{
+    uint64_t packed;
+    if (!out)
+        return;
+    packed = atomic_load_explicit(&g_audio_packed,
+                                  memory_order_acquire);
+    out->master_volume = (int)(packed & 0x7Fu);
+    out->mute = ((packed >> 7) & 1u) != 0;
+    out->sound.music_volume_percent =
+        (int)((packed >> 8) & 0x7Fu) - 1;
+    out->sound.sfx_volume_percent =
+        (int)((packed >> 15) & 0x7Fu) - 1;
+    out->sound.mono = ((packed >> 22) & 1u) != 0;
+    out->sound.limiter = ((packed >> 23) & 1u) != 0;
+    out->sound.limiter_ceiling_percent =
+        (int)((packed >> 24) & 0x7Fu);
+    out->sound.captions_enabled = ((packed >> 31) & 1u) != 0;
+    out->sound.f9_restore_configured_volume =
+        ((packed >> 32) & 1u) != 0;
+}
+
 const qol_settings_t *qol_settings_current(void)
 {
     if (!g_current_ready) {
         qol_settings_defaults(&g_current);
         g_current_ready = true;
+        publish_audio_settings();
     }
     return &g_current;
 }
@@ -643,10 +705,12 @@ void qol_settings_set_current(const qol_settings_t *settings)
     g_current = *settings;
     qol_settings_sanitize(&g_current);
     g_current_ready = true;
+    publish_audio_settings();
 }
 
 void qol_settings_reset_current(void)
 {
     qol_settings_defaults(&g_current);
     g_current_ready = true;
+    publish_audio_settings();
 }

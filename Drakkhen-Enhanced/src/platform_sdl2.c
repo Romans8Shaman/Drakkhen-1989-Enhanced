@@ -964,8 +964,14 @@ uint32_t drak_ticks_ms(void) {
 }
 
 void drak_sleep_ms(uint32_t ms) {
-    if (g_headless)
-        return; /* pacing only; see drak_platform_set_headless */
+    if (g_headless || drak_script_input_active())
+        return; /* pacing only; see drak_platform_set_headless.
+                 * Scripted runs are pump-counted and deterministic
+                 * (creator pointer timer, input-wait sleep), so
+                 * real-time pacing only made them slow and
+                 * load-dependent: test_creator took 135 s stub /
+                 * >300 s SDL2 under load. Real play has no scripted
+                 * input and still paces. */
     SDL_Delay(ms);
 }
 
@@ -1006,12 +1012,16 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
         int n = frames > 256 ? 256 : frames;
         dk_sound_engine_render(g_sound, tmp, n);
         /* QoL master volume/mute + mono/limiter.  Defaults
-         * leave samples untouched. */
+         * leave samples untouched.  Read through the atomic
+         * snapshot: this callback runs on SDL's audio thread
+         * while the game thread may rewrite the current
+         * settings struct (init/shutdown, a future settings
+         * screen), and reading the struct directly raced it. */
         {
-            const qol_settings_t *settings =
-                qol_settings_current();
-            qol_audio_process(tmp, n, settings->master_volume,
-                              settings->mute, &settings->sound);
+            qol_audio_settings_t audio;
+            qol_settings_audio_snapshot(&audio);
+            qol_audio_process(tmp, n, audio.master_volume,
+                              audio.mute, &audio.sound);
         }
         memcpy(stream, tmp, (size_t)n * 4u);
         stream += n * 4;

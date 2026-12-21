@@ -106,14 +106,10 @@ static int count_color(const uint8_t *buf, int color, int x0, int y0,
  * the stub call counts before each test. */
 static void reset_all(void);
 
-static void reset_all(void);
-
 /* The world-owned view block and pattern table are the real ones
- * from world.c now (dk_eng_view_buffers returns the mirror type
- * declared in renderer_internal.h, layout-identical to world's).
- * world.h is NOT included here: it declares dk_eng_view_buffers
- * returning dk_view_buffers_t, which would conflict with the
- * mirror declaration, so the pattern table is extern-declared
+ * from world.c now (dk_rend_view_buffers_t is an alias of world's
+ * dk_view_buffers_t; see src/engine/view_types.h).  world.h is
+ * not included here, so the pattern table is extern-declared
  * locally instead. */
 extern uint8_t dk_eng_view_pattern[32];
 
@@ -2891,6 +2887,22 @@ static void test_stage51_bounds(void)
               &g_st, (dk_farptr_t){0, 0xA000}, &len) == FB() &&
               len == dk_eng_renderer_target_len(),
           "51: VGA resolve is target + target length");
+    CHECK(dk_eng_resolve_farptr_c_len(
+              &g_st, (dk_farptr_t){100, 0xA000}, &len) ==
+                  FB() + 100 &&
+              len == dk_eng_renderer_target_len() - 100,
+          "VGA resolve applies the offset, length reduced");
+    CHECK(dk_eng_resolve_farptr_c_len(
+              &g_st, (dk_farptr_t){0xFFFF, 0xA000}, &len) ==
+                  FB() + 0xFFFF &&
+              len == dk_eng_renderer_target_len() - 0xFFFF,
+          "VGA resolve at the last target byte");
+    dk_eng_renderer_set_target_len(small, 16);
+    CHECK(dk_eng_resolve_farptr_c_len(
+              &g_st, (dk_farptr_t){16, 0xA000}, &len) == NULL &&
+              len == 0,
+          "VGA offset at/past a short target fails closed");
+    dk_eng_renderer_set_target(FB());
 
     /* Unterminated blob string is rejected; terminated copies. */
     memset(small, 'A', 16);
@@ -3289,6 +3301,48 @@ static void test_extreme_renderer_bounds(void)
     reset_all();
 }
 
+/* Blob segment generation wrap, the accepted bound: cycling
+ * the whole 16384-value segment space with new-base
+ * registrations reuses the first segment only after the full
+ * cycle, a live blob's segment is never reused, and a stale
+ * pointer fails closed until its segment comes round again.
+ * Runs last: it advances the generation counter a full cycle. */
+static void test_blob_generation_wrap(void)
+{
+    static uint8_t buf[16];
+    static uint8_t live_buf[16];
+    dk_farptr_t first, live, cur;
+    int i;
+    int reused_at = -1;
+    int other_live;
+
+    reset_all();
+    first = dk_eng_renderer_register_blob(buf, sizeof(buf));
+    dk_eng_renderer_unregister_blob(first);
+    live = dk_eng_renderer_register_blob(live_buf, sizeof(live_buf));
+    /* Blobs other tests left registered keep their segments
+     * for the whole cycle; the allocator skips each once, so
+     * the first segment comes round that many allocations
+     * sooner than the bare 16382. */
+    other_live = dk_eng_renderer_blob_count() - 1;
+    cur.segment = 0;
+    for (i = 0; i < 16384; i++) {
+        cur = dk_eng_renderer_register_blob(buf, sizeof(buf));
+        if (cur.segment == live.segment)
+            break; /* live segment reused: failure below */
+        if (cur.segment == first.segment && reused_at < 0)
+            reused_at = i;
+        dk_eng_renderer_unregister_blob(cur);
+    }
+    CHECK(cur.segment != live.segment,
+          "blob wrap: live segment never reused");
+    CHECK(reused_at == 16382 - other_live,
+          "blob wrap: first segment reused only after full cycle");
+    dk_eng_renderer_unregister_blob(cur);
+    dk_eng_renderer_unregister_blob(live);
+    reset_all();
+}
+
 int main(int argc, char **argv)
 {
     dk_test_touch_unasserted_recorders();
@@ -3317,6 +3371,7 @@ int main(int argc, char **argv)
     test_stage61_bounds();
     test_extreme_display_list_polygon();
     test_extreme_renderer_bounds();
+    test_blob_generation_wrap();
     printf("renderer: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -2,7 +2,7 @@
 # Assemble the Windows package into build-win/package/ from the
 # cross-build outputs and the source copies in packaging/.
 # Run from the repo root (or anywhere; paths are root-relative)
-# after the docs/WINDOWS_BUILD.md section 1 build.
+# after the Windows cross-build (see the top-level README).
 # Never bundles game files: game/ gets only the placeholder.
 # Hardening: every input is checked (existence, symlink, empty,
 # PE structure, expected launcher/license/placeholder content)
@@ -55,7 +55,7 @@ set -- build-win/src/engine/main/drakkhen.exe \
 for f in "$@"; do
     if [ ! -f "$f" ]; then
         echo "package-windows: missing input: $f" >&2
-        echo "Build first (docs/WINDOWS_BUILD.md section 1); nothing packaged." >&2
+        echo "Build first (see the top-level README); nothing packaged." >&2
         exit 1
     fi
     # Reject symlinked or empty inputs: a symlinked placeholder

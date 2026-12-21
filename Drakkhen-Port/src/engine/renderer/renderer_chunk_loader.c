@@ -129,13 +129,12 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
     /* Bound the copy by the destination's remaining length:
      * registered blobs by their registered length, DGROUP
      * destinations by the state size, and the VGA segment by
-     * the 64K draw target (the resolver returns the target base
-     * and ignores the offset, so apply it here).  The
-     * old form copied unbounded when the room was unknown --
-     * an A000 destination (or any resolver success with no
-     * registered length) could be overflowed by a chunk of up
-     * to the BPE decoder's 1 MiB cap.  Unknown room now fails
-     * closed. */
+     * the draw target's remaining length after its offset
+     * (the resolver applies the offset).  The old form copied
+     * unbounded when the room was unknown -- an A000
+     * destination (or any resolver success with no registered
+     * length) could be overflowed by a chunk of up to the BPE
+     * decoder's 1 MiB cap.  Unknown room now fails closed. */
     {
         size_t dst_len = 0;
         uint8_t *resolved =
@@ -145,17 +144,6 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
             return;
         }
         room = dst_len;
-    }
-    if (dst.segment == 0xA000u) {
-        /* The resolver returns the target base and ignores the
-         * offset, so apply it here -- bounded by the target's
-         * actual length, not an assumed 64 KiB. */
-        if (dst.offset >= room) {
-            free(decoded);
-            return;
-        }
-        dst_buf += dst.offset;
-        room -= dst.offset;
     }
     if (room == 0) {
         free(decoded);

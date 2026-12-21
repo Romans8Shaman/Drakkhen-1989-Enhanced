@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include "drakkhen/types.h"
 #include "engine_state.h"
+#include "../view_types.h"
 
 /* Size of the renderer-owned buffers (draw, second, saved page). The
  * original's framebuffer segment is 64 KB; all primitives address it
@@ -144,50 +145,18 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st);
 void dk_eng_overlay_post_present(dk_engine_state_t *st);
 
 /* ------------------------------------------------------------------ */
-/* View-struct mirror (world-owned type, mirrored here)               */
+/* View types (shared with the world subsystem)                       */
 /* ------------------------------------------------------------------ */
 
-/* dk_rend_view_t mirrors world.h's dk_view_struct_t byte for byte
- * (200 bytes; same field offsets, verified by the asserts below).
- * This header does not include../world/world.h: the duplicate
- * 1564/1e21 declarations across the two headers keep them apart,
- * so the mirror is retained deliberately (world.h's
- * signatures are no longer placeholders, but deleting the mirror
- * remains unverified and out of scope).  The mirror is safe only
- * because the layout is asserted here and in world.h; the two
- * structs must stay in lockstep. */
-typedef struct {
-    int16_t points[32][2]; /* +0x00: 32 (x, y) points, int16 each */
-    uint8_t flags[32];     /* +0x80: one flag byte per point */
-    uint16_t unk_a0;       /* +0xA0: nonzero means "has data" */
-    uint16_t unk_a2;       /* +0xA2: nonzero means "has data" */
-    uint16_t point_count;  /* +0xA4: number of points */
-    uint16_t unk_a6;       /* +0xA6: unknown */
-    int16_t origin_x;      /* +0xA8: view origin X (world coords) */
-    int16_t origin_y;      /* +0xAA: view origin Y (world coords) */
-    uint16_t unk_ac;       /* +0xAC: nonzero selects the 0531 path */
-    uint8_t tail[26];      /* +0xAE: unknown */
-} dk_rend_view_t;
-
-DK_STATIC_ASSERT(sizeof(dk_rend_view_t) == 200, "rend view is 200B");
-DK_STATIC_ASSERT(offsetof(dk_rend_view_t, flags) == 0x80, "rend view flags");
-DK_STATIC_ASSERT(offsetof(dk_rend_view_t, point_count) == 0xA4, "rend view count");
-DK_STATIC_ASSERT(offsetof(dk_rend_view_t, origin_x) == 0xA8, "rend view orgx");
-DK_STATIC_ASSERT(offsetof(dk_rend_view_t, origin_y) == 0xAA, "rend view orgy");
-DK_STATIC_ASSERT(offsetof(dk_rend_view_t, unk_ac) == 0xAC, "rend view ac");
-
-/* Mirror of world.h's dk_view_buffers_t (same layout, same order). */
-typedef struct {
-    int16_t *buf_a;           /* base+0x514 */
-    int16_t *buf_b;           /* base+0x614 */
-    uint8_t *flags;           /* base+0x714 */
-    dk_rend_view_t *structs;  /* base+0x1F4 */
-    uint8_t *out;             /* base+0x750 */
-} dk_rend_view_buffers_t;
+/* The renderer names for the shared view types (../view_types.h);
+ * aliases, not mirrored copies, so the world-owned functions
+ * below have one compatible declaration everywhere. */
+typedef dk_view_struct_t dk_rend_view_t;
+typedef dk_view_buffers_t dk_rend_view_buffers_t;
 
 /* World-owned: returns the view block's five regions (world-owned
- * static storage; always available, zero-initialised). Declared
- * here with the mirror type; the definition lives in world.c. */
+ * static storage; always available, zero-initialised). The
+ * definition lives in world.c. */
 dk_rend_view_buffers_t dk_eng_view_buffers(void);
 
 /* The 32-byte pattern table built by FUN_29f7_082c (world-owned
@@ -195,8 +164,7 @@ dk_rend_view_buffers_t dk_eng_view_buffers(void);
 extern uint8_t dk_eng_view_pattern[32];
 
 /* World-owned 29f7 view-pipeline functions the renderer calls
- * (signatures as in world.h, with dk_rend_view_t in place of
- * dk_view_struct_t -- see the mirror note above). */
+ * (signatures as in world.h; dk_rend_view_t is dk_view_struct_t). */
 void dk_eng_FUN_29f7_01f0(dk_engine_state_t *st, const int16_t *src,
                           int16_t *dst, int param_3, int param_4);
 void dk_eng_FUN_29f7_02a4(dk_engine_state_t *st, const uint8_t *src,

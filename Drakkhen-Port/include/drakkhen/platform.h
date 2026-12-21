@@ -417,6 +417,12 @@ void drak_utf8_argv(int *argc, char ***argv);
 bool drak_resolve_path_case_insensitive(const char *path, char *out,
                                         size_t out_size);
 
+/* True when both paths name the same existing file, following
+ * links and resolving each basename case-insensitively as the
+ * read/write paths do.  False when either path does not exist
+ * (or cannot be identified). */
+bool drak_paths_same_file_utf8(const char *a, const char *b);
+
 /* Read a whole file into a malloc'd buffer; NULL on failure
  * (including a NULL path). An empty file returns a non-NULL
  * buffer with *out_len == 0. On failure *out_len is untouched.
