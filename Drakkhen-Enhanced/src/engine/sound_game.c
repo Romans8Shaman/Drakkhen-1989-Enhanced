@@ -39,11 +39,13 @@
 #include "sound_game.h"
 
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h"
 #include "drakkhen/qol_log.h"
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/text.h"
 
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -105,6 +107,17 @@ static bool is_adlib(const dk_engine_state_t *eng)
 static bool is_speaker(const dk_engine_state_t *eng)
 {
     return eng->sound_mode == DRAK_SOUND_SPEAKER;
+}
+
+/* The blocking sound screens below wait on last_scancode, which
+ * only the input pump updates.  A quit request (window close)
+ * or a reached headless frame cap produces no key, so without
+ * this check those loops waited forever; every other engine
+ * loop tests the same flags. */
+static bool sound_loop_exit_requested(void)
+{
+    return dk_engine_quit_requested() ||
+           dk_engine_frame_cap_reached();
 }
 
 /* ---- file loading ---- */
@@ -349,7 +362,10 @@ void dk_sound_load_bank_index(dk_engine_state_t *eng, const char *game_dir,
     int chunk = param;
 
     if (is_adlib(eng))
-        chunk = param + 8;
+        /* A param near INT_MAX overflowed the addition.  Clamp
+         * to a chunk index the decoder rejects, like any other
+         * out-of-range chunk. */
+        chunk = (param > INT_MAX - 8) ? INT_MAX : param + 8;
     dk_sound_load_bank(eng, game_dir, DK_FILE_MUSIC, chunk);
 }
 
@@ -395,6 +411,8 @@ void dk_sound_volume_screen(dk_engine_state_t *eng)
     dk_sound_draw_option_line(4, k_str_esc);
     drak_present();
     while (!done) {
+        if (sound_loop_exit_requested())
+            break;
         /* 4x retrace wait = the original's key-repeat pacing
          * (~67 ms per iteration); the input pump is the port's
          * equivalent of the keyboard ISR, which updated
@@ -472,6 +490,8 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
      * on last_scancode (the keyboard ISR updates it); the port
      * pumps input and paces the loop with a retrace wait. */
     while (!done) {
+        if (sound_loop_exit_requested())
+            break;
         dk_input_pump(eng);
         sc = eng->pointer_state.last_scancode;
         if ((sc > 0x3A && sc <= max_key) || sc == 0x01)
@@ -480,7 +500,10 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
             dk_wait_retrace();
     }
     sc = eng->pointer_state.last_scancode;
-    if (sc == 0x3B) { /* F1: toggle music mute */
+    if (sound_loop_exit_requested()) {
+        /* Leaving because of a quit/cap, not a key: the stale
+         * scancode must not toggle anything on the way out. */
+    } else if (sc == 0x3B) { /* F1: toggle music mute */
         eng->unk_1b0a = (uint16_t)(eng->unk_1b0a ^ 1u);
         if (music_muted(eng))
             dk_sound_stop_music(eng);
@@ -493,7 +516,8 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
     do {
         dk_input_pump(eng);
         dk_wait_retrace();
-    } while (eng->pointer_state.last_scancode != 0);
+    } while (eng->pointer_state.last_scancode != 0 &&
+             !sound_loop_exit_requested());
     dk_draw_options_box();
     drak_present();
     dk_draw_options_box();
@@ -586,7 +610,8 @@ void dk_sound_toggle_mute(dk_engine_state_t *eng)
     do {
         dk_input_pump(eng);
         dk_wait_retrace();
-    } while (eng->pointer_state.last_scancode == 0x43);
+    } while (eng->pointer_state.last_scancode == 0x43 &&
+             !sound_loop_exit_requested());
 }
 
 /* ---- 1f9d:0d9a ---- */

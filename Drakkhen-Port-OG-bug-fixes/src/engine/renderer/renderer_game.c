@@ -51,6 +51,15 @@ static bool rend_join_path(char *out, size_t out_len,
     size_t dir_len, name_len, slash;
     if (!game_dir || !name)
         return false;
+    /* The name comes from a DGROUP far pointer
+     * (corrupt state / crafted data can point it at any
+     * string); game files are flat basenames, so a name
+     * containing a separator or drive colon -- e.g.
+     * "../secret" -- must not escape the game directory,
+     * matching the other renderer loaders. */
+    if (!name[0] || strchr(name, '/') || strchr(name, '\\') ||
+        strchr(name, ':'))
+        return false;
     dir_len = strlen(game_dir);
     name_len = strlen(name);
     slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
@@ -86,6 +95,20 @@ static bool rend_name_cstr(dk_engine_state_t *st, dk_farptr_t name_fp,
                            char *out, size_t out_len)
 {
     return dk_eng_resolve_farptr_cstr(st, name_fp, out, out_len);
+}
+
+/* Clamp a draw coordinate to a range that is still far
+ * off-screen: the sprite/line primitives clip to the screen,
+ * so this changes no visible pixel, and the offset
+ * arithmetic in the callers below (x + 14, y - height,
+ * base + coord) cannot overflow int for extreme inputs. */
+static int rend_clamp_coord(int v)
+{
+    if (v > 100000)
+        return 100000;
+    if (v < -100000)
+        return -100000;
+    return v;
 }
 
 /* Load and BPE-decode chunk `chunk` of the container file named by
@@ -364,9 +387,12 @@ void dk_eng_FUN_1564_0564(dk_engine_state_t *st, int idx, int mode,
                           int x, int y, dk_char_record_t *rec)
 {
     int h;
-    int yy = y;
+    int yy;
     if (!st || !rec)
         return;
+    x = rend_clamp_coord(x);
+    y = rend_clamp_coord(y);
+    yy = y;
     h = (int)dk_eng_rec_i16(rec, 0x20);
     if (h > 0) {
         int k;
@@ -807,6 +833,9 @@ void dk_eng_FUN_1c82_0e17(dk_engine_state_t *st, int idx)
     if (!st)
         return;
     z = &st->main_zone_table[5];
+    /* idx * 0xE overflowed int for an extreme row index;
+     * rows this far out are off-screen either way. */
+    idx = rend_clamp_coord(idx);
     y = idx * 0xE + (int)z->y0;
     dk_eng_FUN_2d24_000a((int)z->x0 + 2, y + 3, (int)z->x0 + 0x3A,
                          y + 0xB, 0xC9);
@@ -1076,7 +1105,7 @@ void dk_eng_FUN_1e21_117e(dk_engine_state_t *st, int msg, int y)
     dk_farptr_t text_fp;
     const char *text;
     int width;
-    if (!st || msg < 0)
+    if (!st || msg < 0 || msg > 4096)
         return;
     w = dk_eng_rd_u16(st, (uint16_t)(0x0D38u + (uint16_t)msg * 2));
     dk_11dc_073f((int)w);
@@ -1088,7 +1117,7 @@ void dk_eng_FUN_1e21_117e(dk_engine_state_t *st, int msg, int y)
             return;
         /* Msg table entry must lie inside the
          * resolved length for every segment kind. */
-        if (msg > 4096 || (size_t)msg * 4 + 4 > room)
+        if ((size_t)msg * 4 + 4 > room)
             return;
     }
     text_fp = dk_eng_farptr_from_bytes(tbl + (size_t)msg * 4);
@@ -1395,6 +1424,8 @@ void dk_eng_FUN_1f9d_09d7(dk_engine_state_t *st, dk_char_record_t *rec,
     uint16_t hword = 0;
     if (!st || !rec)
         return;
+    x = rend_clamp_coord(x);
+    y = rend_clamp_coord(y);
     timer = dk_eng_sprite_timer(st, (int)rec->unk_4e);
     dk_eng_FUN_1e21_0881(st, 3, y - (int)timer);
     sprite = dk_eng_FUN_1f9d_000b(st, rec);
@@ -1488,6 +1519,8 @@ void dk_eng_FUN_1f9d_2e2f(dk_engine_state_t *st, int mode1, int mode2,
 {
     if (!st || !coords)
         return;
+    base_x = rend_clamp_coord(base_x);
+    base_y = rend_clamp_coord(base_y);
     dk_eng_FUN_2ca0_0190(0, (int)(int8_t)coords[0] + base_x,
                          (int)(int8_t)coords[1] + base_y,
                          st->frame_buffer_ptr, sprite);
@@ -1732,7 +1765,9 @@ void dk_eng_FUN_22db_035b(dk_engine_state_t *st)
 void dk_eng_FUN_22db_12ff(dk_engine_state_t *st, int idx, int flag)
 {
     int i2, i3, local_4 = 300, local_6;
-    if (!st || idx < 0)
+    /* Columns are 0..14; an extreme index overflowed
+     * unk_5876 + idx before any table read. */
+    if (!st || idx < 0 || idx > 100000)
         return;
     i2 = (int)st->unk_5876 + idx;
     i3 = i2 - 15;
@@ -1841,7 +1876,9 @@ void dk_eng_FUN_2435_194a(dk_engine_state_t *st, int cell, int color)
         return;
     z = &st->main_zone_table[7];
     x = (cell % 3) * 0x13;
-    y = (cell / 3) * 0x11;
+    /* (cell / 3) * 0x11 overflowed int for an extreme
+     * cell; such a cell is far off-screen either way. */
+    y = rend_clamp_coord(rend_clamp_i64((int64_t)(cell / 3) * 0x11));
     dk_eng_FUN_2c9c_0008((int)z->x0 + x, (int)z->y0 + y,
                          (int)z->x0 + x + 0x13,
                          (int)z->y0 + y + 0x11, color);

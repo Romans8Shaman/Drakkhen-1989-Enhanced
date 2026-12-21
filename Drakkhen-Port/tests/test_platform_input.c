@@ -770,6 +770,26 @@ int main(void)
         CHECK(drak_platform_init("test_platform_input", 3) == 0);
         drak_mouse_state(&mx, &my, &buttons);
         CHECK(mx == 0 && my == 0 && buttons == 0u);
+        /* Scripted buttons outside the defined 1-3 range do
+         * not set mouse-state bits in either build. */
+        ev.mouse_pressed = true;
+        ev.mouse_button = 4;
+        CHECK(drak_script_inject(&ev));
+        n = drain(evs, 32);
+        CHECK(n == 1);
+        drak_mouse_state(&mx, &my, &buttons);
+        CHECK(buttons == 0u);
+        ev.mouse_pressed = false;
+        CHECK(drak_script_inject(&ev));
+        n = drain(evs, 32);
+        CHECK(n == 1);
+        drak_script_clear();
+        /* Re-init shuts the previous sound engine down in
+         * both builds: the driver does not survive it. */
+        CHECK(drak_sound_init() == 0);
+        CHECK(drak_sound_driver() != 0);
+        CHECK(drak_platform_init("test_platform_input", 3) == 0);
+        CHECK(drak_sound_driver() == 0);
     }
 #ifndef _WIN32
     /* Backslash is a filename character on POSIX;

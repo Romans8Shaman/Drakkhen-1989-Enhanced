@@ -37,11 +37,21 @@ unsigned int dk_eng_FUN_191b_0000(dk_engine_state_t *st,
                                   dk_char_record_t *rec,
                                   uint16_t faction, int dir, int c)
 {
-    int x = (int)st->unk_1b1e[2 + dir];  /* dir_table_x (DS:0x1B20) */
-    int y = (int)st->unk_1b1e[10 + dir]; /* dir_table_y (DS:0x1B28) */
-    int hw = dk_combat_rec_half_w(rec);
-    int hh = dk_combat_rec_half_h(rec);
+    int x;
+    int y;
+    int hw;
+    int hh;
     int hit;
+
+    /* dir is a door/zone index 0..7 (room - 1, or the flags low
+     * byte); a corrupt value would read past the direction
+     * tables.  No hit, as for a blocked test. */
+    if (dir < 0 || dir > 7)
+        return 0;
+    x = (int)st->unk_1b1e[2 + dir];  /* dir_table_x (DS:0x1B20) */
+    y = (int)st->unk_1b1e[10 + dir]; /* dir_table_y (DS:0x1B28) */
+    hw = dk_combat_rec_half_w(rec);
+    hh = dk_combat_rec_half_h(rec);
 
     if (dir == 0)
         x -= hw;
@@ -310,7 +320,10 @@ int dk_eng_FUN_191b_05dd(dk_engine_state_t *st, dk_eng_mover_t *mover,
 void dk_eng_FUN_191b_064a(dk_engine_state_t *st, dk_char_record_t *rec,
                           int idx)
 {
-    dk_combat_slot_state(st, idx)[1] = 0;
+    /* idx is a record index 0..7; a corrupt id byte would write
+     * past the slot-state table (or through a NULL resolve). */
+    if (idx >= 0 && idx <= 7)
+        dk_combat_slot_state(st, idx)[1] = 0;
     dk_combat_mover(rec)->step = 0;
 }
 
@@ -472,6 +485,10 @@ int dk_eng_FUN_191b_0a22(dk_engine_state_t *st, dk_eng_mover_t *mover,
 
             if ((flags & 0x2000) != 0)
                 idx += 4;
+            /* idx is a record index 0..7; a corrupt monster id
+             * byte would read/write past the slot-state table. */
+            if (idx > 7)
+                return 0;
             entry = dk_combat_slot_state(st, idx);
             if (entry[1] == 2) {
                 mover->tgt_x = dk_combat_slot_saved_x(entry);
@@ -491,6 +508,8 @@ int dk_eng_FUN_191b_0a22(dk_engine_state_t *st, dk_eng_mover_t *mover,
 
         if ((flags & 0x2000) != 0)
             idx += 4;
+        if (idx > 7)
+            return 0;
         rec = (idx < 4) ? &st->party_records[idx]
                         : &st->monster_records[idx - 4];
         return dk_eng_FUN_191b_06b2(st, mover, idx, rec);
@@ -503,8 +522,15 @@ int dk_eng_FUN_191b_0a22(dk_engine_state_t *st, dk_eng_mover_t *mover,
 void dk_eng_FUN_191b_0b67(dk_engine_state_t *st, dk_char_record_t *rec,
                           int idx, int x, int y)
 {
-    uint8_t *entry = dk_combat_slot_state(st, idx);
-    int hw = dk_combat_rec_half_w(rec);
+    uint8_t *entry;
+    int hw;
+
+    /* idx is a record index 0..7; a corrupt id/slot would write
+     * past the slot-state table (or through a NULL resolve). */
+    if (idx < 0 || idx > 7)
+        return;
+    entry = dk_combat_slot_state(st, idx);
+    hw = dk_combat_rec_half_w(rec);
     int hh = dk_combat_rec_half_h(rec);
     int ymin = (int)dk_eng_FUN_1a4a_07e4(st, rec->class_mask_monster) + hh;
 
@@ -848,7 +874,13 @@ void dk_eng_party_tick(dk_engine_state_t *st)
 void dk_eng_FUN_1564_12ad(dk_engine_state_t *st, dk_char_record_t *rec,
                           int dir, int faction, int idx)
 {
-    dk_eng_mover_t *mover = dk_combat_mover(rec);
+    dk_eng_mover_t *mover;
+
+    /* dir is a door/zone index 0..7 (room - 1); a corrupt value
+     * would read past the direction tables. */
+    if (dir < 0 || dir > 7)
+        return;
+    mover = dk_combat_mover(rec);
     int floor_y = (int)dk_eng_FUN_1a4a_07e4(st, faction);
     int old_faction = rec->class_mask_monster;
     int hw = dk_combat_rec_half_w(rec);
@@ -878,7 +910,8 @@ void dk_eng_FUN_1564_12ad(dk_engine_state_t *st, dk_char_record_t *rec,
         if (idx == (int)st->unk_698a) {
             dk_eng_FUN_1564_14f2(st, old_faction,
                                  rec->class_mask_monster);
-        } else if (st->unk_081c[0xA2 + idx] == 1 &&
+        } else if (idx >= 0 && idx < 4 && st->unk_698a < 4 &&
+                   st->unk_081c[0xA2 + idx] == 1 &&
                    st->party_records[st->unk_698a].class_mask_monster ==
                        (uint8_t)faction) {
             /* Probe a free spot with 0ba3 (it moves the sprite
@@ -912,8 +945,13 @@ void dk_eng_FUN_1564_12ad(dk_engine_state_t *st, dk_char_record_t *rec,
 void dk_eng_FUN_1564_1a02(dk_engine_state_t *st, int idx, uint16_t x,
                           uint16_t y)
 {
-    dk_char_record_t *rec = &st->party_records[idx];
-    uint8_t *entry = dk_combat_slot_state(st, idx);
+    dk_char_record_t *rec;
+    uint8_t *entry;
+
+    if (idx < 0 || idx > 3)
+        return;
+    rec = &st->party_records[idx];
+    entry = dk_combat_slot_state(st, idx);
 
     dk_combat_mover(rec)->tgt_x = x;
     dk_combat_mover(rec)->tgt_y = y;
@@ -1080,11 +1118,21 @@ void dk_eng_loot_monster(dk_engine_state_t *st, dk_char_record_t *attacker,
 
         if ((jades & 0x100) != 0)
             qty = (int)((int16_t)st->unk_6d76 >> 1);
-        byte = (int)st->unk_0c9f[0x1D + idx * 4 + dk_combat_random(4)];
-        dk_eng_give_item(
-            st, attacker,
-            &dk_item_catalog[st->loot_tiers_armour[tier + byte * 6]],
-            qty);
+        /* Flat DGROUP read: the armour offsets (0x1D + idx*4 +
+         * random(4), idx up to 6) run past the named unk_0c9f
+         * array into the following DGROUP bytes, as in the
+         * original.  Shipped bytes are 0..7 and tiers 0..5, so
+         * the tier-table index stays within its 48 entries and
+         * the catalog index within the catalog; a corrupt table
+         * byte must not index past either. */
+        byte = (int)((const uint8_t *)st)[0x0C9F + 0x1D + idx * 4 +
+                                          dk_combat_random(4)];
+        if (tier + byte * 6 < 48 &&
+            st->loot_tiers_armour[tier + byte * 6] < 47)
+            dk_eng_give_item(
+                st, attacker,
+                &dk_item_catalog[st->loot_tiers_armour[tier + byte * 6]],
+                qty);
     }
     if ((jades & 0x1000) != 0) {
         int idx = (int)((jades & 0xC00) >> 9);
@@ -1093,11 +1141,14 @@ void dk_eng_loot_monster(dk_engine_state_t *st, dk_char_record_t *attacker,
 
         if ((jades & 0x2000) != 0)
             qty = (int)((int16_t)st->unk_6d76 >> 1);
-        byte = (int)st->unk_0c9f[5 + idx * 4 + dk_combat_random(4)];
-        dk_eng_give_item(
-            st, attacker,
-            &DK_WEAPON_CATALOG[st->loot_tiers_weapons[tier + byte * 6]],
-            qty);
+        byte = (int)((const uint8_t *)st)[0x0C9F + 5 + idx * 4 +
+                                          dk_combat_random(4)];
+        if (tier + byte * 6 < 48 &&
+            st->loot_tiers_weapons[tier + byte * 6] < 8)
+            dk_eng_give_item(
+                st, attacker,
+                &DK_WEAPON_CATALOG[st->loot_tiers_weapons[tier + byte * 6]],
+                qty);
     }
     if ((jades & 0x4000) != 0) {
         int type = dk_combat_random(5) + 1;

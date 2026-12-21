@@ -93,6 +93,16 @@ int main(void)
       int huge[9]={INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX,INT_MAX};
       qol_wait_result_t hw=qol_wait_advance(0,0,huge,INT_MAX);
       CHECK(hw.clock_tick==INT_MAX && hw.hours_crossed==0); }
+    /* Extreme identity fields and an over-limit clock tick
+     * must not overflow signed arithmetic. */
+    CHECK(qol_friendly_identity_key(INT_MAX,INT_MAX,NULL)>=0);
+    CHECK(qol_friendly_identity_key(INT_MAX,INT_MAX,NULL)!=
+          qol_friendly_identity_key(INT_MAX-1,INT_MAX,NULL));
+    { int lim[9]={60,60,60,60,60,60,60,60,60};
+      qol_wait_result_t w2=qol_wait_advance(0,INT_MAX,lim,1);
+      CHECK(w2.clock_a==1 && w2.clock_tick==0 && w2.hours_crossed==1);
+      w2=qol_wait_advance(8,60,lim,1);
+      CHECK(w2.clock_a==0 && w2.clock_tick==0 && w2.hours_crossed==1); }
     printf("qol_help %d checks %d fails\n",checks,fails);
     return fails?1:0;
 }

@@ -39,6 +39,7 @@ static struct timespec g_start;
 #endif
 
 static int g_headless;
+static int g_initialized;
 static int g_mouse_x, g_mouse_y;
 static uint32_t g_mouse_buttons;
 
@@ -61,6 +62,14 @@ int drak_platform_init(const char *title, int scale) {
      * so stub runs are deterministic.  The load/save API
      * itself is platform-independent (qol_settings.c). */
     qol_settings_reset_current();
+    /* Re-init shuts the previous instance's sound down first,
+     * matching the SDL2 platform (its re-init shutdown closes
+     * the audio device and destroys the engine, so the driver
+     * and bank do not survive).  A first init leaves a
+     * standalone sound init alone, also matching SDL2. */
+    if (g_initialized)
+        drak_sound_shutdown();
+    g_initialized = 1;
     memset(g_framebuffer, 0, sizeof(g_framebuffer));
     for (int i = 0; i < 256; i++) {
         g_palette[i].r = g_palette[i].g = g_palette[i].b = (uint8_t)i;
@@ -75,6 +84,7 @@ int drak_platform_init(const char *title, int scale) {
 }
 
 void drak_platform_shutdown(void) {
+    g_initialized = 0;
     g_mouse_buttons = 0;
     drak_sound_shutdown(); /* Stub/SDL parity */
 }

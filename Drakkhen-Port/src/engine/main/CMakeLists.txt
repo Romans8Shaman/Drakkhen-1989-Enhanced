@@ -8,7 +8,7 @@
 #                         functions, dk_input_pump, the 2998:0216
 #                         interpolation, the two stopgaps
 #                         2435:0bd2 / 1564:02be, and the launcher
-#                         joystick calibration -- see the source comments)
+#                         joystick calibration -- see NOTES.md)
 #   drakkhen             the engine executable (launcher + engine
 #                         entry, engine_main.c)
 #   test_engine_main      CTest target (frame-order test, input-pump
@@ -22,7 +22,7 @@
 # (shadowed class): the subsystem tests, which do not link this
 # library, need them, and production links this library first so
 # the real definitions win.  Do not delete them.  See
-# the main_stubs sources for the entry classes.
+# src/engine/main_stubs/README.md for the entry classes.
 # (The 1055:0007/0395/04dd/05ad/0979/0a5b/0c4b/0ca7/0eb9/0ee5/0ff8/
 # 10da/1190/1202, 13ad:0749/10f5/1137/1180/1205/13d8/14d9/17ea/182f,
 # 22db:14e7/14e8, 2e52:000c/003f and 1564:02be functions main defines
@@ -53,7 +53,7 @@ target_link_libraries(drakkhen_engine_main PUBLIC
 # The engine executable.  Links the main library, the seven engine
 # libraries, the creator (the launcher's F1 path) and the core, plus
 # main_stubs for the unshadowed adapter/no-op entries production
-# runs (see the main_stubs sources).  The main library
+# runs (see src/engine/main_stubs/README.md).  The main library
 # comes first in the group so its definitions win over the
 # shadowed main_stubs entries of the same name.
 add_executable(drakkhen engine_main.c)
@@ -149,6 +149,11 @@ if(DRAKKHEN_BUILD_TESTS)
                        headless_cli_full_path
                        headless_cli_bad_frames
     PROPERTIES TIMEOUT 30)
+  # Not WILL_FAIL: that passed on ANY failure (a crash before the
+  # argument parse, missing game files), so the regression this
+  # guards could return unnoticed.  Require the actual usage
+  # error in the output; the exit code is then ignored by CTest.
   set_tests_properties(headless_cli_bad_frames
-    PROPERTIES WILL_FAIL TRUE)
+    PROPERTIES PASS_REGULAR_EXPRESSION
+      "--frames must be an integer")
 endif()

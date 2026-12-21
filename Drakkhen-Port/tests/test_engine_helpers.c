@@ -3170,6 +3170,39 @@ int main(int argc, char **argv) {
                                       0) == 0,
           "build_magic_item rejects type outside 0..5");
 
+    /* Corrupt-state slot/count bounds: item and magic slots
+     * are 0..7 and the magic-point buffer holds 10 points;
+     * canary bytes sit where the unbounded forms wrote. */
+    reset_state(st, dgroup);
+    rec = &st->party_records[0];
+    ((uint8_t *)rec)[0x94 + 31 * 6] = 0xAA;
+    dk_eng_FUN_1b20_0395(st, rec, 31);
+    check(((uint8_t *)rec)[0x94 + 31 * 6] == 0xAA,
+          "0395 slot outside 0..7 is a no-op");
+    dk_eng_FUN_1b20_0427(st, rec, 31);
+    dk_eng_FUN_1b20_0536(st, rec, 31);
+    ((uint8_t *)rec)[0x64 + 31 * 6] = 0xAA;
+    dk_eng_FUN_1b20_0f1e(st, rec, 31);
+    check(((uint8_t *)rec)[0x64 + 31 * 6] == 0xAA,
+          "0427/0536/0f1e slot outside 0..7 is a no-op");
+    {
+        dk_item_t item;
+        memset(&item, 0x55, sizeof(item));
+        st->unk_59bc.offset =
+            (uint16_t)offsetof(dk_engine_state_t, party_records);
+        st->unk_59bc.segment = DK_DGROUP_SEG;
+        dk_eng_FUN_1b20_01e0(st, &item, 31);
+        check(item.flags == 0x55, "01e0 slot outside 0..7");
+        dk_eng_FUN_1b20_0269(st, &item, 31);
+        check(item.flags == 0x55, "0269 slot outside 0..7");
+    }
+    rec->sprite_x = 100;
+    rec->sprite_y = 100;
+    memset(st->magic_item_points, 0, sizeof(st->magic_item_points));
+    st->unk_6d7a = 0xFFFF;
+    check(dk_eng_make_magic_item(st, rec, 3) == 0,
+          "06cf corrupt point count scans only the buffer");
+
     printf("%d checks, %d failures\n", g_checks, g_failures);
     free(st);
     free(dgroup);

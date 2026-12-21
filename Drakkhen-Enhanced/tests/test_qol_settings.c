@@ -472,6 +472,17 @@ int main(void)
         c.gamepad_deadzone = INT_MIN;
         CHECK(qol_controls_map_gamepad(&c, axes, 2, buttons, 2, &joy) &&
               joy.axis_x == 100 && joy.axis_y == -100);
+        /* A corrupt pointer state is normalised instead of
+         * overflowing the scaled-delta arithmetic. */
+        c.pointer_speed_percent = 200;
+        memset(&st, 0, sizeof(st));
+        st.initialized = true;
+        st.last_raw_x = INT_MIN;
+        st.virt_x = INT_MAX;
+        st.remainder_x = INT_MAX;
+        qol_pointer_apply(&c, &st, 319, 0, &px, &py);
+        CHECK(px >= 0 && px < DRAK_VIDEO_W &&
+              py >= 0 && py < DRAK_VIDEO_H);
     }
     /* More unknown settings than the old preservation bound
      * survive a save; an over-long unknown line fails the

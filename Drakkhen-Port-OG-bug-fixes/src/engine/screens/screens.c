@@ -804,7 +804,10 @@ void dk_eng_FUN_11dc_051c(dk_engine_state_t *st, int unused1, int unused2)
 /* 11dc:0521 -- FUN_11dc_0521 */
 void dk_eng_FUN_11dc_0521(dk_engine_state_t *st, int x, int y, int idx)
 {
-    int mode = (int)st->script_table[4 + idx];
+    int mode;
+    if (idx < -4 || idx > 17)
+        return;
+    mode = (int)st->script_table[4 + idx];
     dk_eng_FUN_2ca0_0190(mode, x, y, st->frame_buffer_ptr,
                          dk_scr_farptr_at(st, 0x6786));
 }
@@ -1288,7 +1291,10 @@ void dk_eng_FUN_11dc_0bd5(dk_engine_state_t *st, int idx)
  * disassembly (11dc:0cd8+0x1E..0x47) -- see NOTES.md. */
 void dk_eng_temple_service(dk_engine_state_t *st, int idx)
 {
-    dk_char_record_t *rec = &st->party_records[idx];
+    dk_char_record_t *rec;
+    if (idx < 0 || idx > 3)
+        return;
+    rec = &st->party_records[idx];
     uint32_t level3;
     uint32_t cost;
     int paid;
@@ -1341,6 +1347,8 @@ void dk_eng_temple_service(dk_engine_state_t *st, int idx)
 /* 11dc:0e65 -- FUN_11dc_0e65 */
 bool dk_eng_FUN_11dc_0e65(dk_engine_state_t *st, int idx)
 {
+    if (idx < 0 || idx > 3)
+        return true;
     return st->party_records[idx].hp_cur == 0;
 }
 
@@ -1869,7 +1877,8 @@ void dk_eng_FUN_11dc_1b81(dk_engine_state_t *st)
     int tx = (int)st->save_globals.x / 0x200;
     uint8_t flag = 0;
 
-    price = (int)(int8_t)st->sfx_table[0x0A + tx];
+    price = (int)(int8_t)dk_scr_dgroup_u8(
+        st, (uint16_t)(0x04D2 + 0x0A + tx));
     if (price < 0) {
         price = -price;
         flag = 1;
@@ -1884,7 +1893,8 @@ void dk_eng_FUN_11dc_1b81(dk_engine_state_t *st)
         }
     }
     if (price == 0x65) {
-        if ((int)(int8_t)st->sfx_table[0x2A + st->zone_sub] <
+        if ((int)(int8_t)dk_scr_dgroup_u8(
+                st, (uint16_t)(0x04D2 + 0x2A + st->zone_sub)) <
             (int)st->save_globals.unk_eb) {
             price = 0x5E;
         } else {
@@ -2609,6 +2619,10 @@ void dk_eng_FUN_1b20_0819(dk_engine_state_t *st, const dk_item_t *items,
     uint8_t idx;
     unsigned int kind;
 
+    if (items == NULL)
+        return;
+    if (count > 8)
+        count = 8;
     for (i = 0; i < count; i++) {
         slot = &items[i];
         if ((slot->flags & 0x10u) != 0) {
@@ -2758,6 +2772,8 @@ void dk_eng_FUN_1b20_0bfe(dk_engine_state_t *st, int count)
     int off = 0x0C14; /* DGROUP table of (x, y, value) triples */
     dk_farptr_t label_base = st->msg_base_ptr_3; /* msg_base_2 */
 
+    if (count > 0x17)
+        count = 0x17;
     dk_inventory_exit_restore();
     dk_eng_FUN_2d24_000a(0x40, 3, 0x13F, 0x4D, 0x0F);
     dk_eng_FUN_2d24_000a(0x50, 0x0F, 0x12F, 0x81, 0x67);
@@ -4234,8 +4250,12 @@ void dk_eng_FUN_2743_001d(dk_engine_state_t *st, const char *msg, int y)
 void dk_eng_FUN_2743_005b(dk_engine_state_t *st, int n)
 {
     volatile int i;
+    int total;
     (void)st;
-    for (i = 0; i < n * 100; i++) {
+    if (n <= 0)
+        return;
+    total = n > 100000 ? 10000000 : n * 100;
+    for (i = 0; i < total; i++) {
     }
 }
 
@@ -4311,8 +4331,11 @@ void dk_eng_FUN_2743_0198(dk_engine_state_t *st)
 /* 2743:01cc -- FUN_2743_01cc: price helper: returns value * 10. */
 int dk_eng_FUN_2743_01cc(dk_engine_state_t *st, int value)
 {
+    uint32_t wrapped = (uint32_t)value * 10u;
+    int result;
     (void)st;
-    return value * 10;
+    memcpy(&result, &wrapped, sizeof(result));
+    return result;
 }
 
 /* 2743:01d9 -- FUN_2743_01d9: the shop farewell loop: reset the
@@ -4323,6 +4346,7 @@ int dk_eng_FUN_2743_01cc(dk_engine_state_t *st, int value)
  * with 6dde == -1, reselect the shop item (0eb1). */
 void dk_eng_FUN_2743_01d9(dk_engine_state_t *st)
 {
+    int guard = 0;
     dk_scr_dgroup_set_farptr(st, 0x6DC6,
                              (dk_farptr_t){ 0x33F8, DK_DGROUP_SEG });
     st->unk_6dd4 = 1;
@@ -4340,7 +4364,9 @@ void dk_eng_FUN_2743_01d9(dk_engine_state_t *st)
         dk_eng_FUN_2743_0077(st);
         dk_eng_FUN_2b66_00e6();
         dk_eng_FUN_2743_005b(st, 0x14);
-    } while (st->unk_6dd4 != 0);
+    } while (st->unk_6dd4 != 0 && ++guard < 8192 &&
+             !dk_engine_quit_requested() &&
+             !dk_engine_frame_cap_reached());
     if (dk_scr_dgroup_i16(st, 0x6DDE) == -1) {
         st->unk_6dfa = (uint16_t)dk_eng_FUN_2743_0eb1(st);
     }
@@ -4351,6 +4377,7 @@ void dk_eng_FUN_2743_01d9(dk_engine_state_t *st)
  * touch shop_flag / haggle / 7054 or reselect at the end. */
 void dk_eng_FUN_2743_0261(dk_engine_state_t *st, int idx)
 {
+    int guard = 0;
     dk_scr_dgroup_set_farptr(st, 0x6DC6,
                              (dk_farptr_t){ 0x33F8, DK_DGROUP_SEG });
     st->unk_6dd4 = 1;
@@ -4366,7 +4393,9 @@ void dk_eng_FUN_2743_0261(dk_engine_state_t *st, int idx)
         dk_eng_FUN_2743_0077(st);
         dk_eng_FUN_2b66_00e6();
         dk_eng_FUN_2743_005b(st, 0x14);
-    } while (st->unk_6dd4 != 0);
+    } while (st->unk_6dd4 != 0 && ++guard < 8192 &&
+             !dk_engine_quit_requested() &&
+             !dk_engine_frame_cap_reached());
 }
 
 /* 2743:02cf -- switchD_2000:07e7::caseD_1: build the shop table
@@ -4684,7 +4713,8 @@ void dk_eng_conversation_handler(dk_engine_state_t *st)
         if (r == 1) {
             rec->jades = rec->jades + price;
             if (magic) {
-                ((uint8_t *)st + 0x700C)[shop_idx * 0x10 + qty]++;
+                if (shop_idx >= 0 && shop_idx * 0x10 + (int)qty < 0x40)
+                    ((uint8_t *)st + 0x700C)[shop_idx * 0x10 + qty]++;
                 rec->magic_items[slot].variant = 0;
                 /* The decompile passes the xp_credit_target
                  * segment word as a junk middle argument; the
@@ -4929,7 +4959,8 @@ void dk_eng_FUN_2743_0c38(dk_engine_state_t *st)
                     dk_eng_FUN_2743_0261(st, 7);
                 } else {
                     rec->jades = rec->jades - st->unk_6dfc;
-                    if (st->unk_6dfa < 0x200u)
+                    if (st->unk_6dfa < 0x200u &&
+                        dk_scr_quest_ptr(st)[st->unk_6dfa] != 0)
                         dk_scr_quest_ptr(st)[st->unk_6dfa]--;
                     st->unk_6ddc = 1;
                 }
@@ -5024,6 +5055,7 @@ int dk_eng_FUN_2743_0eb1(dk_engine_state_t *st)
      * magic range starting at 0, and the first step wraps to 0.
      * Reading it unsigned made that selection loop forever. */
     int i = (int)(int16_t)st->unk_6dfa;
+    int guard = 0;
     do {
         if (st->unk_6dd0 == 1) {
             i++;
@@ -5048,7 +5080,7 @@ int dk_eng_FUN_2743_0eb1(dk_engine_state_t *st)
         if (i > 0x1FF) {
             i = 0x1FF;
         }
-    } while (counters[i] == 0);
+    } while (counters[i] == 0 && ++guard < 0x400);
     st->unk_6dd0 = 0;
     if (st->unk_6df2 == 0) {
         st->unk_6de0.offset = (uint16_t)(i / 0x10);

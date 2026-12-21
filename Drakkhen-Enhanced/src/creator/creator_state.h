@@ -187,10 +187,21 @@ typedef struct {
 
 /* ---- file helpers (creator_files in creator_logic.c) ---- */
 
-/* Join dir + name into out (out_len bytes); returns false if it does
- * not fit. */
+/* Join dir + name into out (out_len bytes); returns false if it
+ * does not fit, or if dir or name is empty. */
 bool dk_creator_join_path(char *out, size_t out_len,
                           const char *dir, const char *name);
+
+/* True when both paths name the same existing file (files.c;
+ * links followed, basename case resolved). */
+bool drak_paths_same_file_utf8(const char *a, const char *b);
+
+/* True when PERSO.SAV in out_dir is the same existing file as
+ * OBJET.SAV / ACTIV.SAV there or as a .1sr template in
+ * game_dir: writing the save set would overwrite one member
+ * with another's bytes, so callers fail before writing. */
+bool dk_creator_perso_aliases(const char *game_dir,
+                              const char *out_dir);
 
 /* Read a game file (DOS filenames are case-insensitive; the
  * shipped files are uppercase, the creator's table names

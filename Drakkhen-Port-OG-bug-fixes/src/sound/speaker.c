@@ -83,6 +83,31 @@ void dk_spk_init(dk_spk_t *s) {
     s->sfx.flags = 0x40;
 }
 
+/* Rebase a pointer into the previous bank onto the new bank at
+ * the same offset.  The engine owns copies and frees the
+ * previous one on reload, while the voices and envelopes retain
+ * their note/pattern/instrument pointers across a bank install
+ * (the original buffer was overwritten in place), so leaving
+ * them would read through a pointer into freed memory -- in
+ * practice the bounds check then returned zero bytes and the
+ * envelope went flat.  Pointers outside the old bank (the SFX
+ * voice's own pattern list) are kept; an offset past the new
+ * end becomes NULL. */
+static const uint8_t *spk_rebase(const uint8_t *old_bank, size_t old_len,
+                                 const uint8_t *new_bank, size_t new_len,
+                                 const uint8_t *p) {
+    uintptr_t o, x;
+    size_t off;
+    if (!old_bank || !p)
+        return p;
+    o = (uintptr_t)old_bank;
+    x = (uintptr_t)p;
+    if (x < o || x >= o + old_len)
+        return p;
+    off = (size_t)(x - o);
+    return (off < new_len) ? new_bank + off : NULL;
+}
+
 bool dk_spk_load_bank(dk_spk_t *s, const uint8_t *bank, size_t len,
                       int index) {
     if (!bank || len < 8u || index < 0)
@@ -112,6 +137,18 @@ bool dk_spk_load_bank(dk_spk_t *s, const uint8_t *bank, size_t len,
         if ((size_t)base_off + off >= len)
             return false;
     }
+    s->music_env.inst = spk_rebase(s->bank, s->bank_len, base,
+                                   len - base_off, s->music_env.inst);
+    s->sfx_env.inst = spk_rebase(s->bank, s->bank_len, base,
+                                 len - base_off, s->sfx_env.inst);
+    s->music.note_pos = spk_rebase(s->bank, s->bank_len, base,
+                                   len - base_off, s->music.note_pos);
+    s->sfx.note_pos = spk_rebase(s->bank, s->bank_len, base,
+                                 len - base_off, s->sfx.note_pos);
+    s->music.pat_pos = spk_rebase(s->bank, s->bank_len, base,
+                                  len - base_off, s->music.pat_pos);
+    s->sfx.pat_pos = spk_rebase(s->bank, s->bank_len, base,
+                                len - base_off, s->sfx.pat_pos);
     s->bank = base;
     s->bank_len = len - base_off;
     s->note_table = base + 6;

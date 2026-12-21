@@ -46,6 +46,21 @@ static void sort_items(dk_item_t items[DK_ITEM_SLOTS],
     }
 }
 
+/* A held-weapon index or selected-magic marker that points
+ * at an empty slot is stale (corrupt save byte): clear it
+ * before anything fills that slot, or the incoming item
+ * silently becomes the wielded weapon / selected magic item.
+ * Out-of-range held values are preserved as stored. */
+static void clear_stale_pointers(dk_char_record_t *rec)
+{
+    if (rec->held_weapon_slot < DK_ITEM_SLOTS &&
+        rec->items[rec->held_weapon_slot].id == 0)
+        rec->held_weapon_slot = DK_HELD_EMPTY;
+    if (rec->unk_3f[2] != 0 &&
+        rec->magic_items[rec->unk_3f[2] & 0x07u].id == 0)
+        rec->unk_3f[2] = 0;
+}
+
 static void sort_record(dk_char_record_t *rec)
 {
     sort_items(rec->items, &rec->held_weapon_slot);
@@ -130,6 +145,7 @@ int qol_inventory_drop_all_unequipped(dk_char_record_t *rec,
             item_unequipped(
                 &before.magic_items[before.unk_3f[2] & 0x07u]))
             rec->unk_3f[2] = 0;
+        clear_stale_pointers(rec);
         sort_record(rec);
         memcpy(before.post_items, rec->items,
                sizeof(before.post_items));
@@ -194,9 +210,20 @@ int qol_inventory_transfer_all_unequipped(dk_char_record_t *src,
                                           dk_char_record_t *dst)
 {
     int moved;
+    uint8_t dst_held, dst_marker;
     if (!src || !dst || src == dst) return -1;
+    /* Clear stale destination pointers before a transferred
+     * item can land in the slot they point at; restore them
+     * if nothing actually moves. */
+    dst_held = dst->held_weapon_slot;
+    dst_marker = dst->unk_3f[2];
+    clear_stale_pointers(dst);
     moved = transfer_array(src->items, dst->items);
     moved += transfer_array(src->magic_items, dst->magic_items);
+    if (moved == 0) {
+        dst->held_weapon_slot = dst_held;
+        dst->unk_3f[2] = dst_marker;
+    }
     if (moved > 0) {
         /* If the selected magic item itself transferred, its
          * slot is empty now: clear the marker instead of
@@ -234,6 +261,7 @@ int qol_inventory_place_overflow(dk_char_record_t party[DK_PARTY_SIZE],
         for (slot = 0; slot < DK_ITEM_SLOTS; slot++)
             if (items[slot].id == 0) break;
         if (slot == DK_ITEM_SLOTS) continue;
+        clear_stale_pointers(rec);
         items[slot] = *item;
         items[slot].flags &= (uint8_t)~DK_ITEM_WORN;
         rec->effect_flags |= DK_EFF_RECUPERATION;

@@ -406,6 +406,28 @@ int main(void)
         dk_qol_map_draw_overlay(&map, fb, FB_W, FB_H);
         check(1, "stage41 corrupt party tile draw survives");
     }
+    /* Frame far edges beyond coordinate 100000 are drawn
+     * when the framebuffer really is that large. */
+    {
+        int w = 200020, h = 12;
+        uint8_t *big = calloc((size_t)w * (size_t)h, 1);
+        check(big != NULL, "large framebuffer allocated");
+        if (big) {
+            dk_qol_fb_frame(big, w, h, 200000, 2, 6, 6, 9);
+            check(big[5 * w + 200005] == 9,
+                  "frame right edge beyond 100000 drawn");
+            free(big);
+        }
+        w = 12; h = 200020;
+        big = calloc((size_t)w * (size_t)h, 1);
+        check(big != NULL, "tall framebuffer allocated");
+        if (big) {
+            dk_qol_fb_frame(big, w, h, 2, 200000, 6, 6, 9);
+            check(big[200005 * w + 4] == 9,
+                  "frame bottom edge beyond 100000 drawn");
+            free(big);
+        }
+    }
     printf("test_qol_map: %d passed, %d failed\n",
            checks_passed, checks_failed);
     return checks_failed == 0 ? 0 : 1;

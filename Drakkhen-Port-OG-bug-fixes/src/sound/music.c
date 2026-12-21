@@ -431,10 +431,44 @@ bool dk_ifgm_load_music_bank(dk_ifgm_t *d, const uint8_t *bank, size_t len) {
     return true;
 }
 
+/* Rebase a pointer into the previous SFX data onto the new data
+ * at the same offset.  The engine owns copies and frees the
+ * previous one on reload, while the SFX voices retain their
+ * sequence pointers across the handoff (the original buffer was
+ * overwritten in place), so leaving them would leave pointers
+ * into freed memory.  Pointers outside the old data are kept;
+ * an offset past the new end becomes NULL (or the new end for
+ * an end pointer). */
+static const uint8_t *ifgm_rebase(const uint8_t *old_data, size_t old_len,
+                                  const uint8_t *new_data, size_t new_len,
+                                  const uint8_t *p) {
+    uintptr_t o, x;
+    size_t off;
+    if (!old_data || !p)
+        return p;
+    o = (uintptr_t)old_data;
+    x = (uintptr_t)p;
+    if (x < o || x > o + old_len)
+        return p;
+    off = (size_t)(x - o);
+    if (off == old_len)
+        return new_data + new_len;
+    return (off < new_len) ? new_data + off : NULL;
+}
+
 bool dk_ifgm_load_sfx_data(dk_ifgm_t *d, const uint8_t *data, size_t len) {
     dk_sfx_data_info_t info;
     if (!dk_music_parse_sfx_data(data, len, &info))
         return false;
+    for (int i = 0; i < DK_IFGM_CHANNELS; i++) {
+        dk_ifgm_voice_t *v = &d->sfx[i];
+        v->seq_start = ifgm_rebase(d->sfx_data, d->sfx_data_len,
+                                   data, len, v->seq_start);
+        v->seq_pos = ifgm_rebase(d->sfx_data, d->sfx_data_len,
+                                 data, len, v->seq_pos);
+        v->seq_end = ifgm_rebase(d->sfx_data, d->sfx_data_len,
+                                 data, len, v->seq_end);
+    }
     d->sfx_data = data;
     d->sfx_data_len = len;
     d->sfx_base = data;
@@ -811,9 +845,15 @@ uint16_t dk_ifgm_sfx_cmd(dk_ifgm_t *d, uint16_t mask, uint16_t value,
 /* ---- play song (engine 2aac:004f) ---- */
 
 void dk_ifgm_play_song(dk_ifgm_t *d, int song_id) {
-    if (!d->sfx_base || song_id < 0 || d->sfx_data_len < 0x10u)
+    dk_sfx_data_info_t info;
+    /* The id must be within the parsed song table: bytes past
+     * the last song entry are other data, and reading them as a
+     * song entry started a bogus SFX instead of doing nothing. */
+    if (!d->sfx_base || song_id < 0 ||
+        !dk_music_parse_sfx_data(d->sfx_base, d->sfx_data_len, &info) ||
+        song_id >= info.song_count)
         return;
-    uint16_t table_off = rd16(d->sfx_base + 0xE);
+    uint16_t table_off = info.song_table_off;
     size_t eoff = (size_t)table_off + (size_t)song_id * 2u;
     if (eoff + 2u > d->sfx_data_len)
         return;

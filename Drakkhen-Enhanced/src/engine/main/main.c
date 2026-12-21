@@ -68,29 +68,38 @@ static void qol_reset_session(void);
 
 static uint8_t dg_u8(const dk_engine_state_t *st, uint16_t off)
 {
+    if (off >= sizeof(dk_engine_state_t))
+        return 0;
     return ((const uint8_t *)st)[off];
 }
 
 static void dg_set_u8(dk_engine_state_t *st, uint16_t off, uint8_t v)
 {
-    ((uint8_t *)st)[off] = v;
+    if (off < sizeof(dk_engine_state_t))
+        ((uint8_t *)st)[off] = v;
 }
 
 static uint16_t dg_u16(const dk_engine_state_t *st, uint16_t off)
 {
     uint16_t v;
+    if ((uint32_t)off + 2u > sizeof(dk_engine_state_t))
+        return 0;
     memcpy(&v, (const uint8_t *)st + off, 2);
     return v;
 }
 
 static void dg_set_u16(dk_engine_state_t *st, uint16_t off, uint16_t v)
 {
+    if ((uint32_t)off + 2u > sizeof(dk_engine_state_t))
+        return;
     memcpy((uint8_t *)st + off, &v, 2);
 }
 
 static int16_t dg_i16(const dk_engine_state_t *st, uint16_t off)
 {
     int16_t v;
+    if ((uint32_t)off + 2u > sizeof(dk_engine_state_t))
+        return 0;
     memcpy(&v, (const uint8_t *)st + off, 2);
     return v;
 }
@@ -2756,7 +2765,7 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     g_blob_59f2 = (dk_farptr_t){ 0, 0 };
     free(g_chunk_59f2);
     g_chunk_59f2 = load_table_chunk(st, DK_FILE_GAME_VGA,
-                                    (int)dg_u8(st, (uint16_t)(0x1C69 + zone)) + 0x12,
+                                    (int)dg_u8(st, (uint16_t)(0x1C69u + (uint16_t)zone)) + 0x12,
                                     &len_59f2);
     g_blob_59f2 = dk_eng_renderer_register_blob(g_chunk_59f2,
                                                 len_59f2);
@@ -2853,7 +2862,8 @@ void dk_eng_FUN_13ad_1205(dk_engine_state_t *st, int zone)
     g_npc_blob = (dk_farptr_t){ 0, 0 };
     free(g_chunk_6778);
     g_chunk_6778 = NULL;
-    g_chunk_6778 = load_table_chunk(st, DK_FILE_GAME_VGA, zone + 0x1B,
+    g_chunk_6778 = load_table_chunk(st, DK_FILE_GAME_VGA,
+                                    (int)(uint16_t)zone + 0x1B,
                                     &len_6778);
     st->unk_6778.offset = 0;
     st->unk_6778.segment = 0;
@@ -3446,10 +3456,12 @@ static int rand_n(int n)
 int dk_eng_FUN_2998_0216(int a, int b, int c, int d)
 {
     int32_t diff;
-    if (d == 0)
-        return a;
-    diff = (int32_t)(int16_t)(b - a);
-    return a + (int)((diff * (int32_t)(int16_t)c) / (int32_t)(int16_t)d);
+    int32_t denom = (int32_t)(int16_t)d;
+    if (denom == 0)
+        return (int)(int16_t)a;
+    diff = (int32_t)(int16_t)((uint16_t)b - (uint16_t)a);
+    return (int)(int16_t)a +
+           (int)((diff * (int32_t)(int16_t)c) / denom);
 }
 
 /* 2998:0234 -- write palette entry `step` of the DGROUP 0x4FF6
@@ -3473,7 +3485,8 @@ void dk_eng_FUN_2998_0234(dk_engine_state_t *st, int a, int b,
                                      step, div);
         if (v > 0xFF)
             v = 0x0F;
-        dg_set_u8(st, (uint16_t)(0x4FF6 + step * 3 + (8 - shift) / 4),
+        dg_set_u8(st, (uint16_t)(0x4FF6u + (uint16_t)step * 3u +
+                                 (unsigned)(8 - shift) / 4u),
                   (uint8_t)v);
     }
 }
@@ -3492,7 +3505,8 @@ void dk_eng_FUN_2998_0316(const uint8_t *pal, uint8_t *out, int start,
                           int count, int fade1, int fade2, int fade3)
 {
     int i;
-    if (!pal || !out || count <= 0)
+    if (!pal || !out || count <= 0 || start < 0 || start > 256 ||
+        count > 256)
         return;
     pal += start * 3;
     for (i = 0; i < count * 3; i++) {
@@ -3545,7 +3559,7 @@ void dk_eng_FUN_1055_0007(dk_engine_state_t *st)
     dg_set_u16(st, 0x048C, (uint16_t)(counter + 1));
     if (((uint16_t)(counter + 1) & 1u) != 0)
         return;
-    arc0 = (int)st->arc_table[0];
+    arc0 = (int)(st->arc_table[0] & 0x3Fu);
     iVar4 = (arc0 / 8) * 8;
     c0 = dk_eng_FUN_2998_038a((int)dg_u16(st, (uint16_t)(iVar4 + 0x41E)),
                               (int)dg_u16(st, (uint16_t)(iVar4 + 0x422)),
@@ -3944,6 +3958,8 @@ void dk_eng_FUN_1055_05ad(dk_engine_state_t *st)
     local_4 = (int)st->save_globals.y / 0x800;
     if (local_4 > 7)
         local_4 = 7;
+    if (local_4 < 0)
+        local_4 = 0;
     zone_var = (uint8_t)(local_4 / 2);
     st->save_globals.zone = zone_var;
     st->save_globals.unk_e4[2] = dg_u8(st, (uint16_t)(local_4 + 0x372));
@@ -4020,16 +4036,22 @@ void dk_eng_FUN_1055_0633(dk_engine_state_t *st)
             local_12 = local_12 - 0x200;
         }
         uVar6 = 0;
-        if (local_c >= 0)
+        if (local_c >= 0 && local_c < 0x400 &&
+            g_shape_4fb2_off + (size_t)local_c * 2 < g_exte_len)
             uVar6 = g_exte_buf[g_shape_4fb2_off + (size_t)local_c * 2];
         /* A negative tile index would read before the shape
          * table in the original (undefined); the port treats it
          * as "no shape" (shape byte 0). */
-        shape_off = g_shape_4fee_off +
-                    (size_t)read_u16(g_exte_buf + g_shape_53e2_off +
-                                     (size_t)uVar6 * 2);
+        shape_off = g_shape_53e2_off + (size_t)uVar6 * 2 + 2 <=
+                            g_exte_len
+                        ? g_shape_4fee_off +
+                              (size_t)read_u16(g_exte_buf +
+                                               g_shape_53e2_off +
+                                               (size_t)uVar6 * 2)
+                        : g_exte_len;
         if (local_14 < 0 || local_12 < 0 ||
-            local_14 > 0x3FFF || local_12 > 0x3FFF) {
+            local_14 > 0x3FFF || local_12 > 0x3FFF ||
+            shape_off >= g_exte_len) {
             vs->unk_a2 = 0;
             vs->unk_a0 = 0;
         } else {
@@ -4125,18 +4147,28 @@ void dk_eng_FUN_1055_0875(dk_engine_state_t *st, int x, int y,
     iVar2 = (int)st->save_globals.y;
     iVar1 = (int)st->save_globals.x;
     iVar3 = (int)st->save_globals.heading;
-    local_8 = y - (int)st->save_globals.y;
+    /* Word deltas, as in the original: an extreme target word
+     * cannot overflow the subtraction or run the draw loop for
+     * millions of steps.  Live targets are in-range words, so
+     * their deltas and step counts are unchanged. */
+    local_8 = (int)(int16_t)((uint16_t)y -
+                             (uint16_t)st->save_globals.y);
     if (local_8 < 0)
         local_8 = -local_8;
-    local_c = x - (int)st->save_globals.x;
+    local_c = (int)(int16_t)((uint16_t)x -
+                             (uint16_t)st->save_globals.x);
     if (local_c < 0)
         local_c = -local_c;
     local_a = (local_8 + local_c) / 0x28;
-    local_6 = heading - iVar3;
+    local_6 = (int)(int16_t)((uint16_t)heading - (uint16_t)iVar3);
     if (local_6 < 0)
         local_6 = -local_6;
     if (local_a < local_6)
         local_a = local_6;
+    if (local_a > 0x1000)
+        local_a = 0x1000;
+    if (local_6 > local_a)
+        local_6 = local_a;
     for (local_4 = 1; local_4 <= local_a; local_4++) {
         st->save_globals.x =
             (int16_t)dk_eng_FUN_2998_0216(iVar1, x, local_4, local_a);

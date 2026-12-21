@@ -206,13 +206,26 @@ void qol_wiring_note_load(const char *game_dir)
      * counts. */
     g_pending_original_save = false;
     g_pending_load = true;
-    (void)snprintf(g_pending_load_dir, sizeof(g_pending_load_dir),
-                   "%s", game_dir ? game_dir : "");
+    /* A directory too long to store whole is noted as empty
+     * (the caller falls back to its own game directory)
+     * rather than truncated: a truncated directory would
+     * switch the fog sidecar to a wrong, shorter path. */
+    if (!game_dir || strlen(game_dir) >= sizeof(g_pending_load_dir))
+        g_pending_load_dir[0] = '\0';
+    else
+        (void)snprintf(g_pending_load_dir,
+                       sizeof(g_pending_load_dir), "%s", game_dir);
 }
 
 bool qol_wiring_take_load(char *game_dir_out, size_t cap)
 {
     if (!g_pending_load) return false;
+    /* Too small a buffer must not silently truncate the
+     * directory and consume the note; leave it pending so
+     * the caller can retry with room for the whole path. */
+    if (game_dir_out && cap > 0 &&
+        cap <= strlen(g_pending_load_dir))
+        return false;
     g_pending_load = false;
     if (game_dir_out && cap > 0)
         (void)snprintf(game_dir_out, cap, "%s", g_pending_load_dir);

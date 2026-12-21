@@ -440,7 +440,10 @@ static const uint8_t *resolve_farptr_len(const dk_engine_state_t *st,
             return NULL;
         p = (const uint8_t *)dk_eng_dgroup_ptr_c(st, fp.offset);
         if (p && len_out)
-            *len_out = (size_t)(0x7550u - fp.offset);
+            /* Stop at the stack-alias region, which is not
+             * game state and must never be read or written
+             * through a resolved pointer. */
+            *len_out = (size_t)(0x70F0u - fp.offset);
         return p;
     }
     if (fp.segment == 0xA000u)
@@ -697,6 +700,37 @@ static int line_clamp_i64(int64_t v)
     return (int)v;
 }
 
+/* base + (edge - a1) * (b2 - b1) / (a2 - a1), truncating
+ * toward zero and clamped to int range.  Each difference can
+ * span the full int range, so the direct int64 product
+ * overflows for extreme endpoints under an extreme clip
+ * rectangle; splitting the second difference into 16-bit
+ * halves keeps every partial product inside int64, and the
+ * remainder term keeps the result exact. */
+static int line_clip_interp(int edge, int a1, int a2, int b1, int b2)
+{
+    int64_t e = (int64_t)edge - a1;
+    int64_t d = (int64_t)b2 - b1;
+    int64_t f = (int64_t)a2 - a1;
+    uint64_t ae, ad, af, d_hi, d_lo, q1, r1, q;
+    int neg;
+    if (f == 0)
+        return b1;
+    neg = ((e < 0) != (d < 0)) != (f < 0);
+    ae = e < 0 ? (uint64_t)-e : (uint64_t)e;
+    ad = d < 0 ? (uint64_t)-d : (uint64_t)d;
+    af = f < 0 ? (uint64_t)-f : (uint64_t)f;
+    d_hi = ad >> 16;
+    d_lo = ad & 0xFFFFu;
+    q1 = (ae * d_hi) / af;
+    r1 = (ae * d_hi) % af;
+    if (q1 > 70000u)
+        return neg ? -2147483647 - 1 : 2147483647;
+    q = q1 * 65536u + (r1 * 65536u + ae * d_lo) / af;
+    return line_clamp_i64((int64_t)b1 +
+                          (neg ? -(int64_t)q : (int64_t)q));
+}
+
 static int line_outcode(int x, int y)
 {
     int code = 0;
@@ -741,27 +775,19 @@ void dk_eng_FUN_2cf6_0004(int x1, int y1, int x2, int y2, int color)
             if ((c & 8) != 0) {
                 edge = g_clip_y1;
                 ny = edge;
-                nx = line_clamp_i64(((int64_t)edge - y1) *
-                                    ((int64_t)x2 - x1) /
-                                    ((int64_t)y2 - y1) + x1);
+                nx = line_clip_interp(edge, y1, y2, x1, x2);
             } else if ((c & 4) != 0) {
                 edge = g_clip_y0;
                 ny = edge;
-                nx = line_clamp_i64(((int64_t)edge - y1) *
-                                    ((int64_t)x2 - x1) /
-                                    ((int64_t)y2 - y1) + x1);
+                nx = line_clip_interp(edge, y1, y2, x1, x2);
             } else if ((c & 2) != 0) {
                 edge = g_clip_x1;
                 nx = edge;
-                ny = line_clamp_i64(((int64_t)edge - x1) *
-                                    ((int64_t)y2 - y1) /
-                                    ((int64_t)x2 - x1) + y1);
+                ny = line_clip_interp(edge, x1, x2, y1, y2);
             } else {
                 edge = g_clip_x0;
                 nx = edge;
-                ny = line_clamp_i64(((int64_t)edge - x1) *
-                                    ((int64_t)y2 - y1) /
-                                    ((int64_t)x2 - x1) + y1);
+                ny = line_clip_interp(edge, x1, x2, y1, y2);
             }
             if (c == c0) {
                 x1 = nx; y1 = ny; c0 = line_outcode(x1, y1);
@@ -1754,7 +1780,7 @@ static void display_list_draw(dk_engine_state_t *st, int idx, int x,
     const uint8_t *table;
     const uint8_t *entry;
     int count, r;
-    if (idx < 0)
+    if (!st || idx < 0)
         return;
     /* Clamp the origin: record offsets and points are
      * 16-bit, so anything this far out draws nothing on a
@@ -1780,8 +1806,9 @@ static void display_list_draw(dk_engine_state_t *st, int idx, int x,
     if (!table || (uintptr_t)table < (uintptr_t)base ||
         (uintptr_t)table - (uintptr_t)base >= blob_len)
         return;
-    if ((uintptr_t)table - (uintptr_t)base + (size_t)idx * 2 + 2 >
-        blob_len)
+    if ((uint64_t)((uintptr_t)table - (uintptr_t)base) +
+            (uint64_t)idx * 2u + 2u >
+        (uint64_t)blob_len)
         return;
     {
         size_t entry_off = (size_t)((uintptr_t)table -
@@ -2491,8 +2518,16 @@ int dk_eng_FUN_2ac6_021b(dk_engine_state_t *st, int param)
         return 0;
     prev = g_text_state_seg;
     if (param != -1 && param != 0) {
-        const uint8_t *p = (const uint8_t *)dk_eng_dgroup_ptr_c(
-            st, (uint16_t)(0x3CAF + (param - 1) * 4));
+        /* The entry offset in int64: an extreme param
+         * overflowed the int multiplication before the cast,
+         * and a wrapped offset could read an unrelated
+         * DGROUP word as the text-state segment.  The whole
+         * 4-byte entry must lie before the stack alias. */
+        int64_t off = 0x3CAF + ((int64_t)param - 1) * 4;
+        const uint8_t *p = off >= 0 && off + 4 <= 0x70F0
+                               ? (const uint8_t *)dk_eng_dgroup_ptr_c(
+                                     st, (uint16_t)off)
+                               : NULL;
         if (p) {
             dk_farptr_t fp = dk_eng_farptr_from_bytes(p);
             g_text_state_seg = fp.segment;
@@ -2557,13 +2592,17 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
         g_overlay_save_h = DRAK_VIDEO_H - y;
     {
         size_t base = (size_t)y * DRAK_VIDEO_W + (size_t)x;
-        g_overlay_save_dst = g_target + base;
+        /* A short target may end before the pointer
+         * position; do not even form a pointer past it. */
+        g_overlay_save_dst =
+            base < g_target_len ? g_target + base : NULL;
         g_overlay_save_dst_len =
             base < g_target_len ? g_target_len - base : 0;
         for (row = 0; row < g_overlay_save_h; row++) {
             size_t off = (size_t)row * DRAK_VIDEO_W;
             size_t n = (size_t)g_overlay_save_w;
-            if (off >= g_overlay_save_dst_len)
+            if (!g_overlay_save_dst ||
+                off >= g_overlay_save_dst_len)
                 continue;
             if (g_overlay_save_dst_len - off < n)
                 n = g_overlay_save_dst_len - off;
@@ -2613,7 +2652,10 @@ void dk_eng_overlay_post_present(dk_engine_state_t *st)
                 g_overlay_save_h = DRAK_VIDEO_H - y;
             {
                 size_t base = (size_t)y * DRAK_VIDEO_W + (size_t)x;
-                g_overlay_save_dst = g_target + base;
+                /* A short target may end before the pointer
+                 * position; do not even form a pointer past it. */
+                g_overlay_save_dst =
+                    base < g_target_len ? g_target + base : NULL;
                 g_overlay_save_dst_len =
                     base < g_target_len ? g_target_len - base : 0;
             }
@@ -2774,7 +2816,7 @@ static const uint8_t *dither_plot_len(dk_engine_state_t *st,
 {
     int bound = st ? (int)dg_u16(st, 0x02D6) : 0;
     int row, pt;
-    int bx = base_x;
+    int64_t bx = base_x;
     dk_eng_FUN_2d2d_00c2(color);
     if (!table)
         return table;
@@ -2785,13 +2827,20 @@ static const uint8_t *dither_plot_len(dk_engine_state_t *st,
             int x;
             if (at + 2 > table_len)
                 continue;
-            x = (int)table[at] + bx;
+            {
+                int64_t x64 = (int64_t)table[at] + bx;
+                x = x64 > 2147483647 ? 2147483647
+                    : x64 < -2147483647 - 1 ? -2147483647 - 1
+                                            : (int)x64;
+            }
             if (bound <= x && x < 0x140)
                 dk_eng_FUN_2d2d_0098(x, table[at + 1]);
         }
         bx += 0x40;
     }
-    return table + 8;
+    /* The threaded return advances 8 bytes, but a table
+     * shorter than that must not yield a pointer past it. */
+    return table + (table_len < 8 ? table_len : 8);
 }
 
 const uint8_t *dk_eng_FUN_2998_0522(dk_engine_state_t *st,

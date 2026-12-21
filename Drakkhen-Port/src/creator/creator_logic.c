@@ -22,13 +22,39 @@ bool dk_creator_join_path(char *out, size_t out_len,
 {
     int n;
     size_t dir_len;
-    if (!out || out_len == 0 || !dir || !name)
+    /* An empty dir used to join to "/name" -- the filesystem
+     * root -- so an empty --out-dir wrote saves there instead
+     * of failing.  An empty name likewise names the directory
+     * itself, never a save file. */
+    if (!out || out_len == 0 || !dir || !name || !dir[0] ||
+        !name[0])
         return false;
     dir_len = strlen(dir);
-    while (dir_len > 0 &&
-           (dir[dir_len - 1] == '/' || dir[dir_len - 1] == '\\'))
+    /* Backslash is a separator only on Windows; on POSIX it is
+     * a legal directory-name character, and stripping it
+     * joined into a different directory. */
+    while (dir_len > 0 && (dir[dir_len - 1] == '/'
+#ifdef _WIN32
+                           || dir[dir_len - 1] == '\\'
+#endif
+                           ))
         dir_len--;
-    n = snprintf(out, out_len, "%.*s/%s", (int)dir_len, dir, name);
+    if (dir_len == 0) {
+        /* The dir was all separators: the root. */
+        n = snprintf(out, out_len, "/%s", name);
+    }
+#ifdef _WIN32
+    else if (dir_len == 2 && dir[1] == ':' && dir[2] == '\0') {
+        /* A bare drive ("C:") is that drive's current
+         * directory; "C:/name" would be its root. */
+        n = snprintf(out, out_len, "%.*s%s", (int)dir_len, dir,
+                     name);
+    }
+#endif
+    else {
+        n = snprintf(out, out_len, "%.*s/%s", (int)dir_len, dir,
+                     name);
+    }
     return n > 0 && (size_t)n < out_len;
 }
 
@@ -437,6 +463,34 @@ int dk_creator_write_save(const dk_char_record_t party[DK_PARTY_SIZE],
 
 /* ---- 1283:0154 (part) -- OBJET.SAV / ACTIV.SAV copies ---- */
 
+bool dk_creator_perso_aliases(const char *game_dir,
+                              const char *out_dir)
+{
+    static const char *const others[2] = { "OBJET.SAV",
+                                           "ACTIV.SAV" };
+    static const char *const templates[2] = { "objet.1sr",
+                                              "activ.1sr" };
+    char perso_path[DRAK_PATH_MAX];
+    char other_path[DRAK_PATH_MAX];
+    int i;
+
+    if (!game_dir || !out_dir ||
+        !dk_creator_join_path(perso_path, sizeof(perso_path),
+                              out_dir, "PERSO.SAV"))
+        return true; /* fail closed */
+    for (i = 0; i < 2; i++) {
+        if (!dk_creator_join_path(other_path, sizeof(other_path),
+                                  out_dir, others[i]) ||
+            drak_paths_same_file_utf8(perso_path, other_path))
+            return true;
+        if (!dk_creator_join_path(other_path, sizeof(other_path),
+                                  game_dir, templates[i]) ||
+            drak_paths_same_file_utf8(perso_path, other_path))
+            return true;
+    }
+    return false;
+}
+
 int dk_creator_write_side_saves(const char *game_dir, const char *out_dir)
 {
     /* The original loads objet.1sr / activ.1sr and writes them out
@@ -478,6 +532,24 @@ int dk_creator_write_side_saves(const char *game_dir, const char *out_dir)
              * save is written, not after the first one. */
             if (drak_path_replace_state_utf8(out_path[i]) == 2)
                 goto done;
+        }
+        /* Linked outputs (or an output linked to a template)
+         * cannot each hold their own bytes: writing both
+         * would leave every name with the second file's
+         * content and report success.  Fail before writing. */
+        if (drak_paths_same_file_utf8(out_path[0], out_path[1]))
+            goto done;
+        for (i = 0; i < 2; i++) {
+            int j;
+            for (j = 0; j < 2; j++) {
+                char template_path[DRAK_PATH_MAX];
+                if (!dk_creator_join_path(template_path,
+                                          sizeof(template_path),
+                                          game_dir, templates[j]) ||
+                    drak_paths_same_file_utf8(out_path[i],
+                                              template_path))
+                    goto done;
+            }
         }
         for (i = 0; i < 2; i++) {
             if (!drak_write_file(out_path[i], data[i], sizes[i]))

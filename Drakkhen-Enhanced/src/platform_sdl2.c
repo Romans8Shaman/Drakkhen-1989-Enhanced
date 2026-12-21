@@ -635,7 +635,11 @@ static void track_scripted_event(const drak_event *ev) {
     case DRAK_EVENT_MOUSE_BUTTON:
         g_mouse_x = ev->mouse_x;
         g_mouse_y = ev->mouse_y;
-        if (ev->mouse_button >= 1 && ev->mouse_button <= 8) {
+        /* Only the three buttons the interface defines, as in
+         * the stub and the real SDL event path: tracking 4-8
+         * here set mouse-state bits the stub never set and the
+         * focus-loss release (buttons 1-3) never reported. */
+        if (ev->mouse_button >= 1 && ev->mouse_button <= 3) {
             if (ev->mouse_pressed)
                 g_mouse_buttons |= 1u << (ev->mouse_button - 1);
             else

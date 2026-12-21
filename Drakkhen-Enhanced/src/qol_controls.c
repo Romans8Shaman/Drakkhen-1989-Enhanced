@@ -381,9 +381,23 @@ void qol_pointer_apply(const qol_controls_t *controls,
         state->last_raw_y = state->virt_y = raw_y;
         state->remainder_x = state->remainder_y = 0;
     } else {
-        int total_x = state->remainder_x +
+        int total_x, total_y;
+        /* Normalise a hand-built or corrupt state into the
+         * ranges this function maintains (last/virtual inside
+         * the framebuffer, remainder under one pixel): the
+         * delta and accumulation arithmetic below overflowed
+         * on extreme field values. */
+        state->last_raw_x =
+            clamp_int(state->last_raw_x, 0, DRAK_VIDEO_W - 1);
+        state->last_raw_y =
+            clamp_int(state->last_raw_y, 0, DRAK_VIDEO_H - 1);
+        state->virt_x = clamp_int(state->virt_x, 0, DRAK_VIDEO_W - 1);
+        state->virt_y = clamp_int(state->virt_y, 0, DRAK_VIDEO_H - 1);
+        state->remainder_x = clamp_int(state->remainder_x, -99, 99);
+        state->remainder_y = clamp_int(state->remainder_y, -99, 99);
+        total_x = state->remainder_x +
                       (raw_x - state->last_raw_x) * speed;
-        int total_y = state->remainder_y +
+        total_y = state->remainder_y +
                       (raw_y - state->last_raw_y) * speed;
         state->virt_x = clamp_int(state->virt_x + total_x / 100,
                                   0, DRAK_VIDEO_W - 1);

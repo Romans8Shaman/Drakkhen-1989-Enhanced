@@ -221,6 +221,27 @@ int main(void)
               "stage56 pending load keeps 699-char dir");
     }
 
+    /* An over-long load directory is noted as empty (caller
+     * fallback), never truncated to a wrong directory; a
+     * too-small take buffer leaves the note pending. */
+    {
+        static char long_dir[6000];
+        static char out_dir[8192];
+        char small[5];
+        memset(long_dir, 'a', 5000);
+        long_dir[5000] = '\0';
+        qol_wiring_reset_pending();
+        qol_wiring_note_load(long_dir);
+        check(qol_wiring_take_load(out_dir, sizeof(out_dir)) &&
+                  out_dir[0] == '\0',
+              "over-long pending load dir noted empty, not truncated");
+        qol_wiring_note_load("game-directory");
+        check(!qol_wiring_take_load(small, sizeof(small)) &&
+                  qol_wiring_take_load(out_dir, sizeof(out_dir)) &&
+                  strcmp(out_dir, "game-directory") == 0,
+              "too-small take buffer leaves load note pending");
+    }
+
     /* Modal panel button suppression until release. */
     {
         uint16_t suppressed = 0;

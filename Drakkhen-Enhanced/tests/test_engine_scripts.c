@@ -2763,6 +2763,16 @@ static void test_refresh(dk_engine_state_t *st) {
           st->script_table[2] == 0xFFFF &&
           st->script_table[1] == 1,
           "0210: clears both 5s, leaves the 1");
+    /* Extreme indices wrap as words, never overflow. */
+    (void)dk_eng_script_ptr_at(st, 2147483647, 0);
+    (void)dk_eng_script_array2_read(st, -2147483647 - 1);
+    (void)dk_eng_script_extract(st, 2147483647, 0x10, 0);
+    dk_eng_script_insert(st, -2147483647 - 1, 0x10, 1, 0);
+    dk_eng_script_reset_count(st, 2147483647, 0);
+    dk_eng_script_clear_count(st, -2147483647 - 1, 0);
+    check(dk_eng_script_slot_alive(st, 2147483647) == 0,
+          "0245: extreme slot reads as empty");
+    dk_eng_script_action(st, -2147483647 - 1);
     check(dk_eng_script_slot_alive(st, 0) == 0,
           "0245: empty slot reads 0");
     check(dk_eng_script_slot_alive(st, 1) == 0x40,

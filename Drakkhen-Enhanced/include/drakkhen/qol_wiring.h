@@ -101,7 +101,11 @@ bool qol_autosave_on_zone(qol_autosave_state_t *state, bool enabled,
  * top-level frame and applies fog/pause/log reset (load) or
  * the opt-in autosave (original save).  Each note is consumed
  * exactly once; a second note before polling replaces the
- * first (only the newest load matters). */
+ * first (only the newest load matters).  A load directory
+ * too long to store whole is noted as empty (caller
+ * fallback) instead of truncated, and taking a load into a
+ * buffer too small for the whole directory returns false
+ * and leaves the note pending. */
 void qol_wiring_note_load(const char *game_dir);
 bool qol_wiring_take_load(char *game_dir_out, size_t cap);
 void qol_wiring_note_original_save(void);

@@ -124,10 +124,15 @@ static int parse_line(const char *line, dk_creator_script_char_t *out)
     for (i = 0; spins_tok[i] != '\0'; i++) {
         if (spins_tok[i] < '0' || spins_tok[i] > '9')
             return -1;
-        if (spins > 429496729ul) return -1; /* Portable */
-        spins = spins * 10ul + (unsigned long)(spins_tok[i] - '0');
-        if (spins > 0xFFFFFFFFul)
+        /* Reject before multiplying: where unsigned long is
+         * 32 bits (Windows), 4294967296 wrapped to 0 and the
+         * old post-multiply check could never fire. */
+        if (spins >
+            (4294967295ul -
+             (unsigned long)(spins_tok[i] - '0')) /
+                10ul)
             return -1;
+        spins = spins * 10ul + (unsigned long)(spins_tok[i] - '0');
     }
     if (parse_class(cls, &out->class_mask) != 0)
         return -1;
