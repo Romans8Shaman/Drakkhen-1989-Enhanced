@@ -38,7 +38,7 @@ jobs:
           cat /tmp/assets-before.txt
           test "$(jq -r .name /tmp/release-before.json)" = "Drakkhen 1989 Enhanced Rebuild"
           test "$(jq -r .draft /tmp/release-before.json)" = "false"
-          test "$(jq '.assets|length' /tmp/release-before.json)" -eq 5
+          test "$(jq '.assets|length' /tmp/release-before.json)" -eq 3
           if [ "$DRY_RUN" = "true" ]; then
             echo "dry_run=true; nothing changed"
             exit 0
