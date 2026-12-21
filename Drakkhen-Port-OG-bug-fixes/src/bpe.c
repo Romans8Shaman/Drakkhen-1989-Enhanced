@@ -300,8 +300,8 @@ uint8_t *bpe_decode(const uint8_t *packed, size_t packed_len,
     }
     if (expected_len > BPE_MAX_DECODED) {
         snprintf(g_error, sizeof(g_error),
-                 "expected length %zu exceeds maximum %u",
-                 expected_len, BPE_MAX_DECODED);
+                 "expected length %llu exceeds maximum %u",
+                 (unsigned long long)expected_len, BPE_MAX_DECODED);
         return NULL;
     }
     for (;;) {
@@ -326,14 +326,14 @@ uint8_t *bpe_decode(const uint8_t *packed, size_t packed_len,
     if (out_len != expected_len) {
         free(out);
         snprintf(g_error, sizeof(g_error),
-                 "decoded %zu bytes, expected %zu", out_len, expected_len);
+                 "decoded %llu bytes, expected %llu", (unsigned long long)out_len, (unsigned long long)expected_len);
         return NULL;
     }
     if (pos != packed_len) {
         free(out);
         snprintf(g_error, sizeof(g_error),
-                 "decoded stream consumed %zu of %zu packed bytes",
-                 pos, packed_len);
+                 "decoded stream consumed %llu of %llu packed bytes",
+                 (unsigned long long)pos, (unsigned long long)packed_len);
         return NULL;
     }
     if (!out) {

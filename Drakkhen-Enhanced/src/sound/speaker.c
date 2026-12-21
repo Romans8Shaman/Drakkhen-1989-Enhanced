@@ -184,7 +184,7 @@ static uint16_t spk_envelope_step(dk_spk_t *s, dk_spk_envelope_t *env,
         int8_t delta = (int8_t)spk_bank_byte(s, tri + 1);
         env->bend = (uint16_t)(env->bend + (uint16_t)(delta * 2));
     }
-    env->flags &= (uint8_t)~0x01u; /* bit 1 is cleared unconditionally */
+    env->flags &= 0xFEu; /* bit 1 is cleared unconditionally */
     /* DX += bend (16-bit wraparound); DX -= pitch_off, and if that
      * subtraction overflows as a SIGNED 16-bit value, DX = 0. */
     uint16_t d = (uint16_t)(dx + env->bend);
@@ -317,7 +317,7 @@ static void spk_reset_envelope(dk_spk_envelope_t *env) {
     env->count = 0;
     env->dur_count = 0;
     env->flags |= 0x01;
-    env->flags &= (uint8_t)~0x04u;
+    env->flags &= 0xFBu;
 }
 
 /* 2b83:00F7: one voice step.  The gotos mirror the original's jump
@@ -330,7 +330,7 @@ static void spk_voice_step(dk_spk_t *s, dk_spk_voice_t *v) {
     if (v->flags & 0x01) {
         /* Restart: pattern position = sequence start, counter = 0,
          * then read the next pattern byte. */
-        v->flags &= (uint16_t)~0x01u;
+        v->flags &= 0xFFFEu;
         v->pat_pos = v->seq_start;
         v->pat_counter = 0;
         goto read_pattern;
@@ -407,14 +407,14 @@ read_pattern:
                  * nothing for shipped data; the voice stops
                  * instead, as at a non-looping end. */
                 loop_restarted = true;
-                v->flags &= (uint16_t)~0x01u;
+                v->flags &= 0xFFFEu;
                 v->pat_pos = v->seq_start;
                 v->pat_counter = 0;
                 goto read_pattern;
             }
             /* Stop: clear the parent's SFX-active bit, set stopped,
              * counter = 0xFFFF, speaker off. */
-            v->parent->flags &= (uint16_t)~0x02u;
+            v->parent->flags &= 0xFFFDu;
             v->flags |= 0x40;
             v->pat_counter = 0xFFFF;
             s->gate = 0;
@@ -479,7 +479,7 @@ uint16_t dk_spk_sfx_cmd(dk_spk_t *s, uint16_t value, uint16_t cmd) {
     dk_spk_voice_t *v = &s->sfx;
     if (cmd & 0x40) {
         v->flags |= 0x40;
-        m->flags &= (uint16_t)~0x02u;
+        m->flags &= 0xFFFDu;
         if (m->flags & 0x40)
             s->gate = 0; /* silence only if the music is stopped too */
     }

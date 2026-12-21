@@ -17,9 +17,6 @@
  *   RESI_VGA.6C0 bare chunk decodes to 40,256 bytes
  */
 
-#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
-#define _DARWIN_C_SOURCE /* mkdtemp (tests) */
-#endif
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L /* symlink/link (tests) */
 #endif
@@ -74,21 +71,21 @@ static void check_container_chunk(const char *game_dir,
         return;
     }
     if (got_len != ref_len) {
-        printf("FAIL %s chunk %d: size %zu, expected %zu\n",
-               container, chunk, got_len, ref_len);
+        printf("FAIL %s chunk %d: size %llu, expected %llu\n",
+               container, chunk, (unsigned long long)got_len, (unsigned long long)ref_len);
         g_failures++;
     } else if (memcmp(got, ref, ref_len) != 0) {
         size_t first = 0;
         while (first < ref_len && got[first] == ref[first])
             first++;
-        printf("FAIL %s chunk %d: bytes differ, first at offset %zu "
+        printf("FAIL %s chunk %d: bytes differ, first at offset %llu "
                "(got 0x%02x, expected 0x%02x)\n",
-               container, chunk, first, got[first], ref[first]);
+               container, chunk, (unsigned long long)first, got[first], ref[first]);
         g_failures++;
     } else {
-        printf("PASS %s chunk %d: %zu bytes in %d blocks, "
+        printf("PASS %s chunk %d: %llu bytes in %d blocks, "
                "byte-identical to %s\n",
-               container, chunk, got_len, blocks, reference);
+               container, chunk, (unsigned long long)got_len, blocks, reference);
     }
     free(ref);
     free(got);
@@ -107,12 +104,12 @@ static void check_bare_chunk(const char *game_dir, const char *file,
         return;
     }
     if (got_len != expected_len) {
-        printf("FAIL %s: size %zu, expected %zu\n",
-               file, got_len, expected_len);
+        printf("FAIL %s: size %llu, expected %llu\n",
+               file, (unsigned long long)got_len, (unsigned long long)expected_len);
         g_failures++;
     } else {
-        printf("PASS %s: %zu bytes in %d blocks (bare .C0 chunk)\n",
-               file, got_len, blocks);
+        printf("PASS %s: %llu bytes in %d blocks (bare .C0 chunk)\n",
+               file, (unsigned long long)got_len, blocks);
     }
     free(got);
 }
@@ -391,8 +388,8 @@ static void check_alloc_zero_and_null(void) {
     blocks = -7;
     out = bpe_decode_bare(bare_empty, sizeof(bare_empty), &len, &blocks);
     check_alloc(out != NULL && len == 0 && blocks == 1,
-                "zero bare: out=%p len=%zu blocks=%d",
-                (void *)out, len, blocks);
+                "zero bare: out=%p len=%llu blocks=%d",
+                (void *)out, (unsigned long long)len, blocks);
     free(out);
 
     /* Zero expected but stream produces bytes: clean failure. */
@@ -443,16 +440,16 @@ static void check_alloc_overflow_corrupt(void) {
         uint8_t *out = bpe_decode(packed, plen, huge[i], NULL);
         check_alloc(out == NULL &&
                         strcmp(bpe_error(), "out of memory") != 0,
-                    "huge expected %zu: out=%p err=%s",
-                    huge[i], (void *)out, bpe_error());
+                    "huge expected %llu: out=%p err=%s",
+                    (unsigned long long)huge[i], (void *)out, bpe_error());
         free(out);
         out = bpe_decode(packed, plen, elen, NULL);
         check_alloc(out == NULL,
-                    "huge expected %zu consumed armed failure", huge[i]);
+                    "huge expected %llu consumed armed failure", (unsigned long long)huge[i]);
         free(out);
         out = bpe_decode(packed, plen, elen, NULL);
         check_alloc(out && memcmp(out, expect, elen) == 0,
-                    "huge expected %zu: recovery failed", huge[i]);
+                    "huge expected %llu: recovery failed", (unsigned long long)huge[i]);
         free(out);
     }
 
@@ -735,7 +732,7 @@ static void check_alloc_disk(const char *game_dir) {
         free(out);
         out = bpe_load_bare_chunk(path, &len, NULL);
         check_alloc(out && len == 40256,
-                    "missing+OOM: recovery failed (len %zu)", len);
+                    "missing+OOM: recovery failed (len %llu)", (unsigned long long)len);
         if (out) {
             /* Real-file sweep against the recovered bytes. */
             int m = sweep_bpe_load("bare load RESI_VGA.6C0", path, -1,
@@ -774,7 +771,7 @@ static void check_alloc_files(void) {
     drak_read_file_fail_alloc_for_test(0, 1);
     buf = drak_read_file(path, &len);
     check_alloc(buf == NULL && len == 999,
-                "read OOM: buf=%p len=%zu", (void *)buf, len);
+                "read OOM: buf=%p len=%llu", (void *)buf, (unsigned long long)len);
     free(buf);
     buf = drak_read_file(path, &len);
     check_alloc(buf && len == sizeof(data) &&
@@ -795,7 +792,7 @@ static void check_alloc_files(void) {
     len = 999;
     buf = drak_read_file(path, &len);
     check_alloc(buf != NULL && len == 0,
-                "empty read: buf=%p len=%zu", (void *)buf, len);
+                "empty read: buf=%p len=%llu", (void *)buf, (unsigned long long)len);
     free(buf);
     drak_read_file_fail_alloc_for_test(0, 1);
     buf = drak_read_file(path, &len);
@@ -1021,138 +1018,112 @@ static bool read_via_is(const char *path, const char *want) {
     free(data);
     return ok;
 }
-#ifndef _WIN32
-#include <unistd.h>
-/* Unique per-process directory for the case tests: fixed /tmp
- * names collided when the three versions' suites (or parallel
- * CTest runs) ran at once -- ambiguous-write checks failed on
- * another run's files. Rotating buffers: callers use each path
- * immediately; the cleanup list holds basenames, not paths. */
-static char g_case_dir[256];
-static const char *case_path(const char *name) {
-    static char bufs[32][512];
-    static unsigned next_buf;
-    char *buf;
-    if (!g_case_dir[0]) {
-        char tmpl[] = "/tmp/dkcase-XXXXXX";
-        char *dir = mkdtemp(tmpl);
-        snprintf(g_case_dir, sizeof(g_case_dir), "%s",
-                 dir ? dir : "/tmp");
-    }
-    buf = bufs[next_buf++ % 32u];
-    snprintf(buf, 512, "%s/%s", g_case_dir, name);
-    return buf;
-}
-#endif
-
 static void check_case_resolution(const char *game_dir) {
 #ifdef _WIN32
     (void)game_dir;
     printf("PASS case: skipped on Windows (case-insensitive FS)\n");
 #else
-    static const char *const cleanup[] = { /* basenames */
-        "DkCase2oGame_Vga.7c1",
-        "DKCASE2OPREF.TXT", "dkcase2opref.txt",
-        "DkCase2oPref.Txt",
-        "DkCase2oAmbig.One", "dKcAsE2oAmbig.oNe",
-        "DKCASE2OAMBIG.ONE",
-        "DkCase2oPerso.Sav", "DKCASE2OPERSO.SAV",
-        "DkCase2oNew.Sav", "DkCase2oBare.6c0",
-        "drakkhen_test_bpe_font_trailing.tmp",
+    static const char *const cleanup[] = {
+        "/tmp/DkCase2oGame_Vga.7c1",
+        "/tmp/DKCASE2OPREF.TXT", "/tmp/dkcase2opref.txt",
+        "/tmp/DkCase2oPref.Txt",
+        "/tmp/DkCase2oAmbig.One", "/tmp/dKcAsE2oAmbig.oNe",
+        "/tmp/DKCASE2OAMBIG.ONE",
+        "/tmp/DkCase2oPerso.Sav", "/tmp/DKCASE2OPERSO.SAV",
+        "/tmp/DkCase2oNew.Sav", "/tmp/DkCase2oBare.6c0",
+        "/tmp/drakkhen_test_bpe_font_trailing.tmp",
     };
     char resolved[512];
     size_t i;
     for (i = 0; i < sizeof(cleanup) / sizeof(cleanup[0]); i++)
-        remove(case_path(cleanup[i]));
+        remove(cleanup[i]);
 
     /* Default macOS APFS is case-insensitive like Windows: the
      * case-variant files below cannot coexist there.  Probe at
      * runtime (a case-sensitive APFS volume still runs the test)
      * and skip cleanly instead of failing.. */
-    if (write_exact(case_path("DkCaseProbe.Txt"), "x", 1)) {
-        FILE *probe = fopen(case_path("DKCASEPROBE.TXT"), "rb");
+    if (write_exact("/tmp/DkCaseProbe.Txt", "x", 1)) {
+        FILE *probe = fopen("/tmp/DKCASEPROBE.TXT", "rb");
         if (probe) {
             fclose(probe);
-            remove(case_path("DkCaseProbe.Txt"));
-            if (g_case_dir[0])
-                (void)rmdir(g_case_dir);
+            remove("/tmp/DkCaseProbe.Txt");
             printf("PASS case: skipped (case-insensitive FS)\n");
             return;
         }
-        remove(case_path("DkCaseProbe.Txt"));
+        remove("/tmp/DkCaseProbe.Txt");
     }
 
     /* Unique mixed-case spelling found from any request case. */
-    check_alloc(write_exact(case_path("DkCase2oGame_Vga.7c1"), "mixed", 5),
+    check_alloc(write_exact("/tmp/DkCase2oGame_Vga.7c1", "mixed", 5),
                 "case: write mixed file");
-    check_alloc(read_via_is(case_path("DKCASE2OGAME_VGA.7C1"), "mixed"),
+    check_alloc(read_via_is("/tmp/DKCASE2OGAME_VGA.7C1", "mixed"),
                 "case: upper request missed mixed file");
-    check_alloc(read_via_is(case_path("dkcase2ogame_vga.7c1"), "mixed"),
+    check_alloc(read_via_is("/tmp/dkcase2ogame_vga.7c1", "mixed"),
                 "case: lower request missed mixed file");
-    check_alloc(read_via_is(case_path("Dkcase2oGAME_vga.7C1"), "mixed"),
+    check_alloc(read_via_is("/tmp/Dkcase2oGAME_vga.7C1", "mixed"),
                 "case: distinct mixed request missed mixed file");
     check_alloc(drak_resolve_path_case_insensitive(
-                    case_path("dkcase2ogame_vga.7c1"), resolved,
+                    "/tmp/dkcase2ogame_vga.7c1", resolved,
                     sizeof(resolved)) &&
-                strcmp(resolved, case_path("DkCase2oGame_Vga.7c1")) == 0,
+                strcmp(resolved, "/tmp/DkCase2oGame_Vga.7c1") == 0,
                 "case: resolver returned %s", resolved);
 
     /* Preference: UPPER over lower+mixed, then lower over
      * mixed; an exact spelling always wins. */
-    check_alloc(write_exact(case_path("DKCASE2OPREF.TXT"), "upper", 5) &&
-                write_exact(case_path("dkcase2opref.txt"), "lower", 5) &&
-                write_exact(case_path("DkCase2oPref.Txt"), "mixed", 5),
+    check_alloc(write_exact("/tmp/DKCASE2OPREF.TXT", "upper", 5) &&
+                write_exact("/tmp/dkcase2opref.txt", "lower", 5) &&
+                write_exact("/tmp/DkCase2oPref.Txt", "mixed", 5),
                 "case: write preference files");
-    check_alloc(read_via_is(case_path("dKcAsE2OpReF.tXt"), "upper"),
+    check_alloc(read_via_is("/tmp/dKcAsE2OpReF.tXt", "upper"),
                 "case: UPPER not preferred over lower/mixed");
-    check_alloc(read_via_is(case_path("dkcase2opref.txt"), "lower"),
+    check_alloc(read_via_is("/tmp/dkcase2opref.txt", "lower"),
                 "case: exact lower did not win");
-    check_alloc(read_via_is(case_path("DKCASE2OPREF.TXT"), "upper"),
+    check_alloc(read_via_is("/tmp/DKCASE2OPREF.TXT", "upper"),
                 "case: exact UPPER did not win");
-    remove(case_path("DKCASE2OPREF.TXT"));
-    check_alloc(read_via_is(case_path("dKcAsE2OpReF.tXt"), "lower"),
+    remove("/tmp/DKCASE2OPREF.TXT");
+    check_alloc(read_via_is("/tmp/dKcAsE2OpReF.tXt", "lower"),
                 "case: lower not preferred over mixed");
-    remove(case_path("dkcase2opref.txt"));
-    check_alloc(read_via_is(case_path("dKcAsE2OpReF.tXt"), "mixed"),
+    remove("/tmp/dkcase2opref.txt");
+    check_alloc(read_via_is("/tmp/dKcAsE2OpReF.tXt", "mixed"),
                 "case: unique mixed not found after lower removed");
 
     /* Ambiguous mixed spellings: read and write fail closed,
      * no new file is created, existing files are untouched. */
-    check_alloc(write_exact(case_path("DkCase2oAmbig.One"), "aaa", 3) &&
-                write_exact(case_path("dKcAsE2oAmbig.oNe"), "bbb", 3),
+    check_alloc(write_exact("/tmp/DkCase2oAmbig.One", "aaa", 3) &&
+                write_exact("/tmp/dKcAsE2oAmbig.oNe", "bbb", 3),
                 "case: write ambiguous files");
     check_alloc(!drak_resolve_path_case_insensitive(
-                    case_path("DKCASE2OAMBIG.ONE"), resolved,
+                    "/tmp/DKCASE2OAMBIG.ONE", resolved,
                     sizeof(resolved)),
                 "case: ambiguous name resolved to %s", resolved);
-    check_alloc(drak_read_file(case_path("DKCASE2OAMBIG.ONE"), NULL) == NULL,
+    check_alloc(drak_read_file("/tmp/DKCASE2OAMBIG.ONE", NULL) == NULL,
                 "case: ambiguous read opened a file");
-    check_alloc(!drak_write_file(case_path("DKCASE2OAMBIG.ONE"),
+    check_alloc(!drak_write_file("/tmp/DKCASE2OAMBIG.ONE",
                                  (const uint8_t *)"zzz", 3),
                 "case: ambiguous write accepted");
-    check_alloc(!read_exact_is(case_path("DKCASE2OAMBIG.ONE"), "zzz") &&
-                read_exact_is(case_path("DkCase2oAmbig.One"), "aaa") &&
-                read_exact_is(case_path("dKcAsE2oAmbig.oNe"), "bbb"),
+    check_alloc(!read_exact_is("/tmp/DKCASE2OAMBIG.ONE", "zzz") &&
+                read_exact_is("/tmp/DkCase2oAmbig.One", "aaa") &&
+                read_exact_is("/tmp/dKcAsE2oAmbig.oNe", "bbb"),
                 "case: ambiguous write touched a file");
 
     /* Write reuses an existing mixed spelling; a name with no
      * existing spelling is created exactly as given. */
-    check_alloc(write_exact(case_path("DkCase2oPerso.Sav"), "old", 3),
+    check_alloc(write_exact("/tmp/DkCase2oPerso.Sav", "old", 3),
                 "case: write mixed save");
-    check_alloc(drak_write_file(case_path("DKCASE2OPERSO.SAV"),
+    check_alloc(drak_write_file("/tmp/DKCASE2OPERSO.SAV",
                                 (const uint8_t *)"new", 3),
                 "case: write over mixed save failed");
     {
-        FILE *exact = fopen(case_path("DKCASE2OPERSO.SAV"), "rb");
-        check_alloc(read_exact_is(case_path("DkCase2oPerso.Sav"), "new") &&
+        FILE *exact = fopen("/tmp/DKCASE2OPERSO.SAV", "rb");
+        check_alloc(read_exact_is("/tmp/DkCase2oPerso.Sav", "new") &&
                     exact == NULL,
                     "case: write created a second save spelling");
         if (exact)
             fclose(exact);
     }
-    check_alloc(drak_write_file(case_path("DkCase2oNew.Sav"),
+    check_alloc(drak_write_file("/tmp/DkCase2oNew.Sav",
                                 (const uint8_t *)"fresh", 5) &&
-                read_exact_is(case_path("DkCase2oNew.Sav"), "fresh"),
+                read_exact_is("/tmp/DkCase2oNew.Sav", "fresh"),
                 "case: write of new file failed");
 
     /* BPE disk reader resolves mixed case too, and a bare
@@ -1166,10 +1137,10 @@ static void check_case_resolution(const char *game_dir) {
         uint8_t *out;
         memcpy(padded, bare, sizeof(bare));
         padded[15] = 0xEE;
-        check_alloc(write_exact(case_path("DkCase2oBare.6c0"), bare,
+        check_alloc(write_exact("/tmp/DkCase2oBare.6c0", bare,
                                 sizeof(bare)),
                     "case: write mixed bare file");
-        out = bpe_load_bare_chunk(case_path("DKCASE2OBARE.6C0"), &len, NULL);
+        out = bpe_load_bare_chunk("/tmp/DKCASE2OBARE.6C0", &len, NULL);
         check_alloc(out && len == 3 && memcmp(out, "abc", 3) == 0,
                     "case: bpe load missed mixed bare file");
         free(out);
@@ -1186,10 +1157,10 @@ static void check_case_resolution(const char *game_dir) {
         check_alloc(out && len == 3,
                     "bare recovery after trailing+OOM failed");
         free(out);
-        check_alloc(write_exact(case_path("DkCase2oBare.6c0"), padded,
+        check_alloc(write_exact("/tmp/DkCase2oBare.6c0", padded,
                                 sizeof(padded)),
                     "case: write padded bare file");
-        check_alloc(bpe_load_bare_chunk(case_path("DkCase2oBare.6c0"),
+        check_alloc(bpe_load_bare_chunk("/tmp/DkCase2oBare.6c0",
                                         NULL, NULL) == NULL,
                     "padded bare file loaded from disk");
     }
@@ -1204,7 +1175,7 @@ static void check_case_resolution(const char *game_dir) {
         check_alloc(spoc != NULL, "font trailing: read real SPOC");
         if (spoc) {
             const char *tmp =
-                case_path("drakkhen_test_bpe_font_trailing.tmp");
+                "/tmp/drakkhen_test_bpe_font_trailing.tmp";
             FILE *f = fopen(tmp, "wb");
             bool wrote = f && fwrite(spoc, 1, spoc_len, f) ==
                                   spoc_len &&
@@ -1225,9 +1196,7 @@ static void check_case_resolution(const char *game_dir) {
     }
 
     for (i = 0; i < sizeof(cleanup) / sizeof(cleanup[0]); i++)
-        remove(case_path(cleanup[i]));
-    if (g_case_dir[0])
-        (void)rmdir(g_case_dir);
+        remove(cleanup[i]);
     printf("PASS case: mixed-case resolution + bare trailing "
            "rejection\n");
 #endif
@@ -1344,8 +1313,8 @@ static void check_stage50_files(void) {
         }
         strcat(long_path, "/PERSO.SAV");
         check_alloc(strlen(long_path) > 260,
-                    "stage50: long path only %zu chars",
-                    strlen(long_path));
+                    "stage50: long path only %llu chars",
+                    (unsigned long long)strlen(long_path));
         check_alloc(drak_write_file(long_path,
                                     (const uint8_t *)"long", 4) &&
                     read_exact_is(long_path, "long"),
