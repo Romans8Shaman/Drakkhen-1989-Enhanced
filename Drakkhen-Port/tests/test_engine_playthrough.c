@@ -177,7 +177,7 @@ static void ev_key(int type, int key, int delay)
 {
     drak_event ev;
     memset(&ev, 0, sizeof(ev));
-    ev.type = type;
+    ev.type = (drak_event_type)type;
     ev.key = key;
     drak_script_inject_delayed(&ev, delay);
 }

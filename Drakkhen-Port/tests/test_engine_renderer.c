@@ -1406,7 +1406,7 @@ static void test_0f5e(const char *game_dir)
               g_st.magic_item_points[2] == 0x03 && g_st.magic_item_points[3] == 0x04,
           "0f5e: zone rect bytes unpacked");
     CHECK(g_st.monster_spawn_rects[1].y0 ==
-              (uint16_t)(2u - 0x28u),
+              0xFFDAu,
           "0f5e: spawn rect y0 = unk_697e-0x28");
     CHECK(g_st.monster_spawn_rects[1].y1 == 4,
           "0f5e: spawn rect y1 = unk_697e+2");
@@ -2527,8 +2527,8 @@ static void test_stage2n_branches(const char *game_dir)
     dk_eng_overlay_pre_present(&g_st);
     dk_eng_overlay_post_present(&g_st);
     memset(FB(), 0x99, 64000);
-    g_st.pointer_state.ptr_x = -5;
-    g_st.pointer_state.ptr_y = -5;
+    g_st.pointer_state.ptr_x = 0xFFFBu;
+    g_st.pointer_state.ptr_y = 0xFFFBu;
     dk_eng_overlay_pre_present(&g_st);
     dk_eng_overlay_post_present(&g_st);
     CHECK(pix(100, 60) == 0x99,
@@ -2545,8 +2545,8 @@ static void test_stage2n_branches(const char *game_dir)
         dk_eng_renderer_set_target(NULL);
         dk_eng_renderer_unregister_blob(heap_fp);
         free(heap);
-        g_st.pointer_state.ptr_x = -5;
-        g_st.pointer_state.ptr_y = -5;
+        g_st.pointer_state.ptr_x = 0xFFFBu;
+        g_st.pointer_state.ptr_y = 0xFFFBu;
         dk_eng_overlay_pre_present(&g_st);
         dk_eng_overlay_post_present(&g_st);
         dk_eng_FUN_2ac6_040d(&g_st);

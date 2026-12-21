@@ -1217,7 +1217,7 @@ static void test_1c58(dk_engine_state_t *st)
     if (found >= 0) {
         int8_t price = (int8_t)st->sfx_table[0x0A + found];
         dg_set_u16(st, 0x030A, dg_u16(st, 0x030A) | 0x0080u);
-        st->save_globals.x = (uint16_t)(found * 0x200);
+        st->save_globals.x = (i16)(found * 0x200);
         st->unk_53f2 = 0;
         st->unk_04b4 = 0xFFFF;
         check(dk_eng_FUN_11dc_1c58(st) == 0,
@@ -4058,7 +4058,7 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         int ok = 0;
         for (p = 0; p < sizeof(prices) / sizeof(prices[0]); p++) {
             reset_state(st);
-            st->save_globals.x = (uint16_t)(prices[p].tx * 0x200);
+            st->save_globals.x = (i16)(prices[p].tx * 0x200);
             st->unk_53f2 = (uint16_t)prices[p].f2;
             st->zone_sub = (uint8_t)prices[p].zone_sub;
             dk_eng_FUN_11dc_1b81(st);
