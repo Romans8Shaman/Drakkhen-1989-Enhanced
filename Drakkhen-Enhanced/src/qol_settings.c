@@ -4,7 +4,11 @@
 #include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <ctype.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#else
 #include <stdatomic.h>
+#endif
 #include <stdint.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -648,13 +652,22 @@ static bool g_current_ready = true;
      ((uint64_t)(mono) << 22) | ((uint64_t)(limiter) << 23) |     \
      ((uint64_t)(ceiling) << 24) |                                \
      ((uint64_t)(captions) << 31) | ((uint64_t)(f9) << 32))
+#if defined(_MSC_VER)
+/* MSVC's C11 atomics support is experimental and is not enabled
+ * by a plain /std:c11 build, so use the equivalent interlocked
+ * operations for this single packed word.  The exchange store
+ * and compare-exchange load preserve the release/acquire
+ * publication of the whole audio snapshot. */
+static volatile __int64 g_audio_packed =
+    (__int64)QOL_AUDIO_PACK(100, 0, -1, -1, 0, 0, 90, 0, 0);
+#else
 static _Atomic uint64_t g_audio_packed =
     QOL_AUDIO_PACK(100, 0, -1, -1, 0, 0, 90, 0, 0);
+#endif
 
 static void publish_audio_settings(void)
 {
-    atomic_store_explicit(
-        &g_audio_packed,
+    uint64_t packed =
         QOL_AUDIO_PACK(g_current.master_volume, g_current.mute,
                        g_current.sound.music_volume_percent,
                        g_current.sound.sfx_volume_percent,
@@ -662,8 +675,13 @@ static void publish_audio_settings(void)
                        g_current.sound.limiter,
                        g_current.sound.limiter_ceiling_percent,
                        g_current.sound.captions_enabled,
-                       g_current.sound.f9_restore_configured_volume),
-        memory_order_release);
+                       g_current.sound.f9_restore_configured_volume);
+#if defined(_MSC_VER)
+    (void)_InterlockedExchange64(&g_audio_packed, (__int64)packed);
+#else
+    atomic_store_explicit(&g_audio_packed, packed,
+                          memory_order_release);
+#endif
 }
 
 void qol_settings_audio_snapshot(qol_audio_settings_t *out)
@@ -671,8 +689,13 @@ void qol_settings_audio_snapshot(qol_audio_settings_t *out)
     uint64_t packed;
     if (!out)
         return;
+#if defined(_MSC_VER)
+    packed = (uint64_t)_InterlockedCompareExchange64(
+        &g_audio_packed, 0, 0);
+#else
     packed = atomic_load_explicit(&g_audio_packed,
                                   memory_order_acquire);
+#endif
     out->master_volume = (int)(packed & 0x7Fu);
     out->mute = ((packed >> 7) & 1u) != 0;
     out->sound.music_volume_percent =
