@@ -93,6 +93,10 @@
 #include <unistd.h>
 #endif
 
+/* File-scope declaration: MSVC warns (C4210) on a function
+ * declaration given file scope from inside a block. */
+void dk_eng_screens_set_game_dir(const char *dir);
+
 #ifndef DRAKKHEN_DEFAULT_GAME_DIR
 #define DRAKKHEN_DEFAULT_GAME_DIR "Drakkhen/game"
 #endif
@@ -1848,7 +1852,6 @@ static void test_actions(dk_engine_state_t *st, const char *game_dir) {
     check(dk_eng_script_extract(st, 0x56, 0x60, 0) == 0x02,
           "1054 case 11: 0f25 param is var 0x56 = entry 2 (mode 1)");
     {
-        extern void dk_eng_screens_set_game_dir(const char *dir);
         dk_eng_screens_set_game_dir(game_dir);
         st->unk_676a = 0;
         st->pointer_state.last_scancode = 0;

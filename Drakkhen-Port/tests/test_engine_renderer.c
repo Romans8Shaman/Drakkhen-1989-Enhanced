@@ -65,6 +65,12 @@
 #include "renderer.h"
 #include "renderer_internal.h"
 
+/* File-scope declaration: MSVC warns (C4210) on a function
+ * declaration given file scope from inside a block. */
+void dk_eng_set_shape_data_ex(uint8_t *base, size_t base_len,
+                              const uint8_t *offsets,
+                              size_t offsets_count);
+
 /* ------------------------------------------------------------------ */
 /* Harness                                                            */
 /* ------------------------------------------------------------------ */
@@ -802,10 +808,6 @@ static void test_display_lists_and_polygons(void)
      * colour 5^6 = 3. */
     reset_all();
     {
-        extern void dk_eng_set_shape_data_ex(uint8_t *base,
-                                             size_t base_len,
-                                             const uint8_t *offsets,
-                                             size_t offsets_count);
         static uint8_t shape_base[8] = { 5, 3, 25, 25,
                                          50, 25, 50, 50 };
         static uint16_t shape_offsets[1] = { 0 };
