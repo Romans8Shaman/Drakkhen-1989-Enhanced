@@ -67,6 +67,8 @@
 /* Harness                                                            */
 /* ------------------------------------------------------------------ */
 
+void dk_eng_set_shape_data_ex(uint8_t *base, size_t base_len,
+                              const uint8_t *offsets, size_t offsets_count);
 static int g_checks = 0;
 static int g_failures = 0;
 
@@ -800,10 +802,6 @@ static void test_display_lists_and_polygons(void)
      * colour 5^6 = 3. */
     reset_all();
     {
-        extern void dk_eng_set_shape_data_ex(uint8_t *base,
-                                             size_t base_len,
-                                             const uint8_t *offsets,
-                                             size_t offsets_count);
         static uint8_t shape_base[8] = { 5, 3, 25, 25,
                                          50, 25, 50, 50 };
         static uint16_t shape_offsets[1] = { 0 };
@@ -1402,7 +1400,7 @@ static void test_0f5e(const char *game_dir)
               g_st.magic_item_points[2] == 0x03 && g_st.magic_item_points[3] == 0x04,
           "0f5e: zone rect bytes unpacked");
     CHECK(g_st.monster_spawn_rects[1].y0 ==
-              (uint16_t)(2u - 0x28u),
+              0xFFDAu,
           "0f5e: spawn rect y0 = unk_697e-0x28");
     CHECK(g_st.monster_spawn_rects[1].y1 == 4,
           "0f5e: spawn rect y1 = unk_697e+2");

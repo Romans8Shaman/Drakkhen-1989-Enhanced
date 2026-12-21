@@ -98,14 +98,11 @@
 #define DRAKKHEN_DEFAULT_ENGINE_BIN "unpacked/DRAKM.01.bin"
 #endif
 
-/* Declared at file scope: a block-scope extern function
- * declaration is MSVC warning C4210 under /W4. */
-void dk_eng_screens_set_game_dir(const char *dir);
-
 #define DK_ENGINE_BIN_SIZE 159904u
 #define DK_MZ_HEADER_SIZE  0x2A00u
 #define DK_DGROUP_IMG_OFF  0x1FD40u
 
+void dk_eng_screens_set_game_dir(const char *dir);
 static int g_failures;
 static int g_checks;
 
@@ -700,7 +697,7 @@ static void test_resolution_cursor(dk_engine_state_t *st) {
     /* A negative advance is added ZERO-extended to the counter
      * (the original's add/adc adds 0 to the high word). */
     dk_eng_script_advance(st, -1);
-    check(st->unk_6dac == (uint16_t)(13 + 0xFFFFu) &&
+    check(st->unk_6dac == 0x000Cu &&
           st->unk_6dae == 1,
           "0001 negative advance adds 0xFFFF to the counter");
     check(st->unk_6d9c.offset == (uint16_t)(0x20 + 13 * 2 - 2),
