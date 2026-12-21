@@ -420,6 +420,10 @@ static bool slot_is_empty(const dk_spell_effect_t *s) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [engine_bin]\n", argv[0]);
+        return 2;
+    }
     const char *path = (argc > 1) ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
     unsigned char *bin;
     long bin_size = 0;
@@ -943,6 +947,16 @@ int main(int argc, char **argv) {
     rec->effects[0].rec_0d = 3;
     dk_eng_FUN_170e_0ac9(&st, rec->effects, rec, 0);
     check(rec->unk_48 == 0, "applier add wraps at 255 like the original");
+    /* A slot whose duration was zeroed before its first
+     * tick (death in the same frame as the cast) never added
+     * its amount, so expiry must not subtract it. */
+    reset_state(&st, dgroup);
+    rec = &st.party_records[0];
+    set_slot(rec, 0, 6, 0, 0);
+    rec->effects[0].rec_0d = 3;
+    dk_eng_FUN_170e_0ac9(&st, rec->effects, rec, 0);
+    check(rec->unk_48 == 0 && slot_is_empty(&rec->effects[0]),
+          "0ac9 expiry before first tick does not subtract");
 
     /* ---- INVISIB / timed-flag handlers (0b7c, 0dd2, 1544..1691) ---- */
     reset_state(&st, dgroup);
@@ -1044,6 +1058,15 @@ int main(int argc, char **argv) {
     check(rec->unk_5d[1] == 0 && st.unk_6d82 == 7,
           "1229 on expiry lowers light by 2 and refreshes");
     check(slot_is_empty(&rec->effects[0]), "1229 removes the slot on expiry");
+    /* Same zeroed-before-first-tick case for LIGHT: the
+     * +2 was never applied, so expiry must not take 2 away. */
+    reset_state(&st, dgroup);
+    rec = &st.party_records[0];
+    set_slot(rec, 0, 5, 0, 0);
+    rec->effects[0].rec_0d = 21;
+    dk_eng_FUN_170e_1229(&st, rec->effects, rec, 0);
+    check(rec->unk_5d[1] == 0 && slot_is_empty(&rec->effects[0]),
+          "1229 expiry before first tick does not lower light");
 
     /* ---- SHIELD (1295) ---- */
     reset_state(&st, dgroup);
@@ -1217,7 +1240,7 @@ int main(int argc, char **argv) {
           "17f9 announces \"cures the group\"");
     check(slot_is_empty(&rec->effects[0]), "17f9 removes the slot");
 
-    /* ---- remove-only handlers (07d9 / 1700 / 187f) ---- */
+    /* ---- remove-only handlers (07d9 / 1700) ---- */
     reset_state(&st, dgroup);
     rec = &st.party_records[0];
     set_slot(rec, 0, 1, 5, 0);
@@ -1233,6 +1256,47 @@ int main(int argc, char **argv) {
     rec->effects[0].rec_0d = 33;
     dk_eng_FUN_170e_187f(&st, rec->effects, rec, 0);
     check(slot_is_empty(&rec->effects[0]), "187f (ANTIMAT) removes the slot");
+
+    /* ANTIMAT strike: the projectile records its target in
+     * fired_once (0502 status 33); the handler must run the
+     * spell-damage attack (0d14 spell 11) on that target.
+     * Caster level 5, stats[1] 21: fee 30, base 20, damage 6.
+     * Only the 33a7 kinds (29/30/37/55/57/58) can be hurt. */
+    reset_state(&st, dgroup);
+    rec = &st.party_records[0];
+    rec->effect_flags |= 0x08000000u; /* party side */
+    rec->stats[1] = 21;
+    st.monster_records[0].effect_flags = 0; /* monster side */
+    st.monster_records[0].unk_194[3] = 0x1D;
+    set_slot(rec, 0, 11, 5, 1);
+    rec->effects[0].rec_0d = 33;
+    dk_eng_FUN_170e_187f(&st, rec->effects, rec, 0);
+    check(st.monster_records[0].hp_cur == 4 &&
+              slot_is_empty(&rec->effects[0]),
+          "187f ANTIMAT deals 6 to a kind-29 target, removes slot");
+    reset_state(&st, dgroup);
+    rec = &st.party_records[0];
+    rec->effect_flags |= 0x08000000u;
+    rec->stats[1] = 21;
+    st.monster_records[0].effect_flags = 0;
+    st.monster_records[0].unk_194[3] = 0;
+    set_slot(rec, 0, 11, 5, 1);
+    rec->effects[0].rec_0d = 33;
+    dk_eng_FUN_170e_187f(&st, rec->effects, rec, 0);
+    check(st.monster_records[0].hp_cur == 10,
+          "187f ANTIMAT cannot hurt a kind-0 target");
+    reset_state(&st, dgroup);
+    rec = &st.party_records[0];
+    rec->effect_flags |= 0x08000000u;
+    rec->stats[1] = 21;
+    st.monster_records[0].effect_flags = 0;
+    st.monster_records[0].unk_194[3] = 0x1D;
+    set_slot(rec, 0, 11, 5, 0);
+    rec->effects[0].rec_0d = 33;
+    dk_eng_FUN_170e_187f(&st, rec->effects, rec, 0);
+    check(st.monster_records[0].hp_cur == 10 &&
+              slot_is_empty(&rec->effects[0]),
+          "187f ANTIMAT with no recorded target only removes slot");
 
     /* ---- door messages (0f9f) ---- */
     reset_state(&st, dgroup);

@@ -53,7 +53,6 @@
 /* mkdir() takes a mode on POSIX; Windows has _mkdir (direct.h)
  * with no mode.  (Windows-build fix, 2026-11-28; MSVC name
  * fixed  -- plain mkdir is only a MinGW/deprecated alias.) */
-void dk_eng_FUN_2f44_0037(dk_engine_state_t *st, const char *text);
 static int make_dir(const char *path)
 {
 #ifdef _WIN32
@@ -613,6 +612,10 @@ static void dk_test_touch_unasserted_recorders(void)
 }
 
 int main(int argc, char **argv) {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [engine_bin] [game_dir]\n", argv[0]);
+        return 2;
+    }
     dk_test_touch_unasserted_recorders();
     const char *bin_path =
         (argc > 1) ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
@@ -1921,6 +1924,17 @@ int main(int argc, char **argv) {
               "2d8c:0004 unresolvable table -> 0");
         dk_eng_FUN_2d8c_0085(st, 0, table, &w, &h);
         check(w == 0 && h == 0, "2d8c:0085 unresolvable -> 0, 0");
+        /* An entry target in the stack-alias region
+         * is not game state and must not be read. */
+        ((uint8_t *)st)[0x7000] = 0xF0;
+        ((uint8_t *)st)[0x7001] = 0x00;
+        ((uint8_t *)st)[0x7002] = 0;
+        ((uint8_t *)st)[0x7003] = 0;
+        ((uint8_t *)st)[0x70F0] = 0xAB;
+        table.offset = 0x7000;
+        table.segment = DK_DGROUP_SEG;
+        check(dk_eng_FUN_2d8c_0004(st, 0, table) == 0,
+              "2d8c: stack-alias target rejected");
     }
     /* Heap path: the 1126 buffer is malloc'd fresh (zeroed). */
     dk_eng_FUN_1f9d_1126(st);
@@ -2458,17 +2472,33 @@ int main(int argc, char **argv) {
             test_put_u16(st, 0x60C0u + 8u, DK_DGROUP_SEG);
             memcpy((uint8_t *)st + 0x60D0, "ABCDEFGH", 8);
             memcpy((uint8_t *)st + 0x60D8, "IJKL", 4);
+            /* A total other than exactly 360 is not the ACTIV
+             * shape the loader accepts: nothing is written. */
+            test_join(path, sizeof(path), tmpdir, "activ.sav");
+            remove(path);
+            rc = dk_eng_script_save_blocks(
+                st, tmpdir, (const uint8_t *)st + 0x6098, 6);
+            raw = drak_read_file(path, &len);
+            check(rc == 0 && raw == NULL,
+                  "0f67 short ACTIV total: 0, activ.sav not written");
+            free(raw);
+            /* Exact shape: five 68-byte blocks and one 20-byte
+             * block total 360. */
+            test_put_u16(st, 0x60B0u, 34); /* 68 bytes */
+            test_put_u16(st, 0x60C0u, 10); /* 20 bytes */
+            test_put_u16(st, 0x60C0u + 6u, 0x6120);
+            memset((uint8_t *)st + 0x60D0, 'A', 68);
+            memset((uint8_t *)st + 0x6120, 'B', 20);
             rc = dk_eng_script_save_blocks(
                 st, tmpdir, (const uint8_t *)st + 0x6098, 6);
             check(rc == 1, "0f67 script_save_blocks returns 1");
             test_join(path, sizeof(path), tmpdir, "activ.sav");
             raw = drak_read_file(path, &len);
-            check(raw && len == 44, "0f67 activ.sav is 44 bytes");
-            if (raw && len == 44) {
-                check(memcmp(raw, "ABCDEFGH", 8) == 0 &&
-                          memcmp(raw + 8, "IJKL", 4) == 0 &&
-                          memcmp(raw + 12, "ABCDEFGH", 8) == 0 &&
-                          memcmp(raw + 36, "ABCDEFGH", 8) == 0,
+            check(raw && len == 360, "0f67 activ.sav is 360 bytes");
+            if (raw && len == 360) {
+                check(raw[0] == 'A' && raw[67] == 'A' &&
+                          raw[68] == 'B' && raw[87] == 'B' &&
+                          raw[88] == 'A' && raw[359] == 'A',
                       "0f67 activ.sav blocks in order");
             }
             free(raw);
@@ -2478,12 +2508,96 @@ int main(int argc, char **argv) {
                 st, tmpdir, (const uint8_t *)st + 0x6098, 6);
             test_join(path, sizeof(path), tmpdir, "activ.sav");
             raw = drak_read_file(path, &len);
-            check(rc == 0 && raw && len == 44,
+            check(rc == 0 && raw && len == 360,
                   "0f67 corrupt block count: 0, activ.sav unchanged");
             free(raw);
             check(dk_eng_script_save_blocks(
                       st, tmpdir, (const uint8_t *)st + 0x6098, 7) == 0,
                   "0f67 block count 7 fails cleanly");
+            check(dk_eng_script_save_blocks(
+                      st, tmpdir, (const uint8_t *)st + 0x6098, 0) == 0,
+                  "0f67 block count 0 fails cleanly");
+            raw = drak_read_file(path, &len);
+            check(raw && len == 360,
+                  "0f67 block count 0 leaves activ.sav unchanged");
+            free(raw);
+        }
+
+        /* ---- save trio guards: a filename-table entry must
+         * not escape the game directory, a blocked member
+         * fails the whole save before perso.sav is replaced,
+         * and linked members are not written through each
+         * other. ---- */
+        {
+            char sub[512], other[512];
+            reset_state(st, dgroup);
+            g_objet_data = objet;
+            g_objet_len = sizeof(objet);
+            test_join(sub, sizeof(sub), tmpdir, "saveguard");
+            make_dir(sub);
+            test_join(other, sizeof(other), tmpdir, "evil.sav");
+            remove(other);
+            memcpy(st->sprintf_buf, "../evil.sav", 12);
+            st->filename_table_1.entry[DK_FILE_PERSO_SAV].offset =
+                (uint16_t)offsetof(dk_engine_state_t, sprintf_buf);
+            st->filename_table_1.entry[DK_FILE_PERSO_SAV].segment =
+                DK_DGROUP_SEG;
+            check(dk_eng_save_load(st, sub) == 0,
+                  "save_load rejects escaping perso name");
+            raw = drak_read_file(other, &len);
+            check(raw == NULL, "save_load wrote outside game dir");
+            free(raw);
+            test_join(other, sizeof(other), sub, "objet.sav");
+            raw = drak_read_file(other, &len);
+            check(raw == NULL,
+                  "escaping save left side files unwritten");
+            free(raw);
+
+            reset_state(st, dgroup);
+            g_objet_data = objet;
+            g_objet_len = sizeof(objet);
+            test_join(sub, sizeof(sub), tmpdir, "saveblocked");
+            make_dir(sub);
+            test_join(other, sizeof(other), sub, "objet.sav");
+            make_dir(other); /* blocked member */
+            test_join(other, sizeof(other), sub, "perso.sav");
+            (void)drak_write_file(other, (const uint8_t *)"OLD", 3);
+            test_join(other, sizeof(other), sub, "activ.sav");
+            remove(other);
+            check(dk_eng_save_load(st, sub) == 0,
+                  "save_load reports blocked objet member");
+            test_join(other, sizeof(other), sub, "perso.sav");
+            raw = drak_read_file(other, &len);
+            check(raw && len == 3 && memcmp(raw, "OLD", 3) == 0,
+                  "blocked save left perso.sav untouched");
+            free(raw);
+            test_join(other, sizeof(other), sub, "activ.sav");
+            raw = drak_read_file(other, &len);
+            check(raw == NULL, "blocked save wrote activ.sav");
+            free(raw);
+#ifndef _WIN32
+            reset_state(st, dgroup);
+            g_objet_data = objet;
+            g_objet_len = sizeof(objet);
+            test_join(sub, sizeof(sub), tmpdir, "savealias");
+            make_dir(sub);
+            test_join(other, sizeof(other), sub, "objet.sav");
+            (void)drak_write_file(other, (const uint8_t *)"OLD", 3);
+            test_join(path, sizeof(path), sub, "activ.sav");
+            remove(path);
+            if (link(other, path) == 0) {
+                test_join(path, sizeof(path), sub, "perso.sav");
+                (void)drak_write_file(path,
+                                      (const uint8_t *)"OLD", 3);
+                check(dk_eng_save_load(st, sub) == 0,
+                      "save_load rejects linked trio members");
+                raw = drak_read_file(other, &len);
+                check(raw && len == 3 &&
+                          memcmp(raw, "OLD", 3) == 0,
+                      "linked save members untouched");
+                free(raw);
+            }
+#endif
         }
 
         /* ---- save_load + save_loader round-trip ---- */
@@ -2523,6 +2637,24 @@ int main(int argc, char **argv) {
         g_objet_len = sizeof(objet);
         test_join(path, sizeof(path), tmpdir, "activ.sav");
         remove(path);
+        /* A failed OBJET or ACTIV write is a failed save, not
+         * a successful one over mismatched files. */
+        g_objet_data = NULL;
+        g_objet_len = 0;
+        check(dk_eng_save_load(st, tmpdir) == 0,
+              "save_load objet write failure -> 0");
+        g_objet_data = objet;
+        g_objet_len = sizeof(objet);
+        {
+            uint8_t saved_table[24];
+            memcpy(saved_table, st->unk_2490 + 0x30A,
+                   sizeof(saved_table));
+            memset(st->unk_2490 + 0x30A, 0, 4);
+            check(dk_eng_save_load(st, tmpdir) == 0,
+                  "save_load activ write failure -> 0");
+            memcpy(st->unk_2490 + 0x30A, saved_table,
+                   sizeof(saved_table));
+        }
         check(dk_eng_save_load(st, tmpdir) == 1,
               "save_load writes perso.sav");
         test_join(path, sizeof(path), tmpdir, "activ.sav");
@@ -2900,6 +3032,8 @@ int main(int argc, char **argv) {
      * so the sink writes to stdout (exit banner/messages), it
      * does not discard.  Capture stdout to a file and verify. */
     {
+        extern void dk_eng_FUN_2f44_0037(dk_engine_state_t *st,
+                                         const char *text);
         const char *cap = "helpers_formatter_out.txt";
         char buf[64];
         FILE *f;

@@ -520,6 +520,10 @@ static void check_stage61_corrupt_structs(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *game_dir =
         argc > 1 ? argv[1] : DRAKKHEN_DEFAULT_GAME_DIR;
 

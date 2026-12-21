@@ -1426,8 +1426,8 @@ void dk_eng_FUN_1f9d_2880(dk_engine_state_t *st, dk_char_record_t *rec,
     }
 }
 
-/* 1f9d:28cc -- restore a monster's HP byte (+0x51 <- +0x50).
- * Re-recovered from disassembly (11 bytes). */
+/* 1f9d:28cc -- save a monster's HP byte (+0x50 <- +0x51,
+ * +0x51 = 0): the monster goes dormant. */
 void dk_eng_FUN_1f9d_28cc(dk_engine_state_t *st, dk_char_record_t *rec)
 {
     (void)st;
@@ -1435,13 +1435,13 @@ void dk_eng_FUN_1f9d_28cc(dk_engine_state_t *st, dk_char_record_t *rec)
     rec->hp_cur = 0;
 }
 
-/* 1f9d:28e1 -- restore a monster's HP byte and clear its flags.
- * Re-recovered from disassembly. */
+/* 1f9d:28e1 -- restore a monster's saved HP byte
+ * (+0x51 <- +0x50, +0x50 = 0) and clear its flags. */
 void dk_eng_FUN_1f9d_28e1(dk_engine_state_t *st, dk_char_record_t *rec)
 {
     (void)st;
-    dk_combat_set_rec_flag_50(rec, rec->hp_cur);
-    rec->hp_cur = 0;
+    rec->hp_cur = dk_combat_rec_flag_50(rec);
+    dk_combat_set_rec_flag_50(rec, 0);
     dk_combat_set_rec_cnt_199(rec, 0);
     dk_combat_set_rec_flags_194(rec, 0);
 }

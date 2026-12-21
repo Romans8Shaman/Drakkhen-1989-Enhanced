@@ -85,10 +85,12 @@ static void draw_test_pattern(bool ok, size_t engine_size,
 
     /* Two bars encoding the decoded sizes, scaled to the engine size. */
     uint8_t bar = ok ? PAL_GREEN : PAL_RED;
-    int engine_w = (int)((engine_size * 280u) / EXPECTED_ENGINE_SIZE);
-    int creator_w = (int)((creator_size * 280u) / EXPECTED_ENGINE_SIZE);
-    if (engine_w > 280) engine_w = 280;
-    if (creator_w > 280) creator_w = 280;
+    /* Clamp before scaling: size * 280 overflowed size_t on
+     * 32-bit builds for a chunk decoding past ~15 MB. */
+    int engine_w = engine_size >= EXPECTED_ENGINE_SIZE ? 280
+        : (int)((engine_size * 280u) / EXPECTED_ENGINE_SIZE);
+    int creator_w = creator_size >= EXPECTED_ENGINE_SIZE ? 280
+        : (int)((creator_size * 280u) / EXPECTED_ENGINE_SIZE);
     fill_rect(fb, 20, 60, engine_w, 24, bar);
     fill_rect(fb, 20, 100, creator_w, 24, bar);
     /* White frames around the bars. */

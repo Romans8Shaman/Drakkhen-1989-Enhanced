@@ -14,7 +14,7 @@
  *
  * Compile (from build/, after a normal build):
  *   gcc -std=c11 -Wall -Wextra -I../include -I../src/engine \
- *     -I../src/engine/main../tests/probe_fb.c -o probe_fb \
+ *     -I../src/engine/main ../tests/probe_fb.c -o probe_fb \
  *     -Wl,--start-group src/engine/main/libdrakkhen_engine_main.a \
  *     src/engine/helpers/libdrakkhen_engine_helpers.a \
  *     src/engine/combat/libdrakkhen_engine_combat.a \
@@ -74,21 +74,58 @@ static unsigned dg16(const dk_engine_state_t *st, unsigned off)
  * next to the index frame as "<out>.pal", so the actual colours
  * can be compared with a DOSBox screenshot's palette -- the raw
  * index dump alone cannot see palette/fade errors. */
-static void dump_palette_sidecar(const char *out)
+static int dump_palette_sidecar(const char *out)
 {
     char path[1024];
     drak_color pal[256];
     FILE *f;
     if (snprintf(path, sizeof(path), "%s.pal", out) >=
-        (int)sizeof(path))
-        return;
+        (int)sizeof(path)) {
+        printf("FAIL: palette path too long\n");
+        return 1;
+    }
     drak_get_palette(pal, 0, 256);
     f = fopen(path, "wb");
-    if (f) {
-        fwrite(pal, 1, sizeof(pal), f);
-        fclose(f);
-        printf("wrote %s\n", path);
+    if (!f || fwrite(pal, 1, sizeof(pal), f) != sizeof(pal) ||
+        fclose(f) != 0) {
+        printf("FAIL: cannot write %s\n", path);
+        if (f)
+            fclose(f);
+        return 1;
     }
+    printf("wrote %s\n", path);
+    return 0;
+}
+
+/* Write one 320x200 index frame plus its palette sidecar.
+ * The mode branches used to ignore fopen/fwrite failure and
+ * exit 0 with no output file written. */
+static int dump_frame(const char *out, const uint8_t *fb)
+{
+    FILE *f = fopen(out, "wb");
+    if (!f) {
+        printf("FAIL: cannot open %s\n", out);
+        return 1;
+    }
+    if (fwrite(fb, 1, 64000, f) != 64000 || fclose(f) != 0) {
+        printf("FAIL: short write to %s\n", out);
+        return 1;
+    }
+    printf("wrote %s\n", out);
+    return dump_palette_sidecar(out);
+}
+
+static int parse_count(const char *text, int *out)
+{
+    char *end = NULL;
+    long v;
+    if (!text || !*text)
+        return 0;
+    v = strtol(text, &end, 10);
+    if (!end || *end != '\0' || v < 0 || v > 1000000)
+        return 0;
+    *out = (int)v;
+    return 1;
 }
 
 static int region_nonzero(const uint8_t *fb, int x0, int y0, int x1,
@@ -110,24 +147,57 @@ int main(int argc, char **argv)
     uint8_t *fb;
     FILE *f;
 
-    if (argc < 6) {
+    if (argc < 6 || argc > 7) {
         fprintf(stderr,
                 "usage: probe_fb <engine_bin> <perso> <game_dir> "
-                "<frames> <out.raw> [press_return]\n");
+                "<frames|screen|walk|p0|p0loop> <out.raw> "
+                "[press_return|n]\n");
         return 2;
     }
     engine_bin = argv[1];
     perso = argv[2];
     game_dir = argv[3];
-    frames = atoi(argv[4]);
     out = argv[5];
-    if (argc >= 7)
-        press_return = atoi(argv[6]) != 0;
+    /* An unknown mode word used to fall through atoi() to a
+     * zero-frame dump and exit 0; extra arguments were
+     * ignored.  Validate the mode/count arguments exactly. */
+    if (strcmp(argv[4], "screen") == 0 ||
+        strcmp(argv[4], "walk") == 0) {
+        frames = 0;
+        if (argc != 6) {
+            fprintf(stderr, "probe_fb: %s takes no extra "
+                            "argument\n", argv[4]);
+            return 2;
+        }
+    } else if (strcmp(argv[4], "p0") == 0 ||
+               strcmp(argv[4], "p0loop") == 0) {
+        int n = 0;
+        frames = 0;
+        if (argc == 7 && !parse_count(argv[6], &n)) {
+            fprintf(stderr, "probe_fb: bad iteration count "
+                            "'%s'\n", argv[6]);
+            return 2;
+        }
+    } else if (!parse_count(argv[4], &frames)) {
+        fprintf(stderr, "probe_fb: bad frames/mode '%s'\n",
+                argv[4]);
+        return 2;
+    } else if (argc == 7) {
+        if (!parse_count(argv[6], &press_return) ||
+            press_return > 1) {
+            fprintf(stderr, "probe_fb: press_return must be "
+                            "0 or 1\n");
+            return 2;
+        }
+    }
 
     st = (dk_engine_state_t *)calloc(1, sizeof(*st));
     if (!st)
         return 1;
-    dk_engine_load_dgroup(st, engine_bin);
+    if (dk_engine_load_dgroup(st, engine_bin) != 0) {
+        printf("FAIL: load_dgroup %s\n", engine_bin);
+        return 1;
+    }
     dk_engine_set_game_dir(game_dir);
     dk_lcg_reset();
     dk_lfsr_reset();
@@ -185,13 +255,7 @@ int main(int argc, char **argv)
                 after++;
         printf("screen: 139f returned %d, drawbuf before=%d after=%d\n",
                r, before, after);
-        f = fopen(out, "wb");
-        if (f) {
-            fwrite(db, 1, 64000, f);
-            fclose(f);
-        }
-        dump_palette_sidecar(out);
-        return 0;
+        return dump_frame(out, db);
     }
 
     printf("font_installed=%d font_mode=%d\n",
@@ -269,7 +333,7 @@ int main(int argc, char **argv)
                (int)st->save_globals.x - x0,
                (int)st->save_globals.y - y0,
                (int)st->save_globals.heading);
-        return 0;
+        return dump_frame(out, drak_framebuffer());
     }
 
     /* P0LOOP mode (supplementary): the load state as
@@ -293,7 +357,9 @@ int main(int argc, char **argv)
      *   probe_fb <bin> <perso> <game_dir> p0loop <out.raw> [n]
      * Default n=30. Each iteration waits one retrace in 14e9. */
     if (strcmp(argv[4], "p0loop") == 0) {
-        int n = argc >= 7 ? atoi(argv[6]) : 30;
+        int n = 30;
+        if (argc == 7)
+            (void)parse_count(argv[6], &n);
         int k;
         uint16_t flags030a;
         st->unk_6cec = 0xFFFFu;
@@ -362,13 +428,7 @@ int main(int argc, char **argv)
                    region_nonzero(fb, 57, 131, 235, 194),
                    region_nonzero(fb, 261, 131, 319, 183));
         }
-        f = fopen(out, "wb");
-        if (f) {
-            fwrite(fb, 1, 64000, f);
-            fclose(f);
-        }
-        dump_palette_sidecar(out);
-        return 0;
+        return dump_frame(out, fb);
     }
 
     /* P0 mode: direct per-frame draw with no Return -- fresh_state,
@@ -379,7 +439,9 @@ int main(int argc, char **argv)
      * post-load state machine does not advance into story text).
      * Usage: probe_fb <bin> <perso> <game_dir> p0 <out.raw> [n] */
     if (strcmp(argv[4], "p0") == 0) {
-        int n = argc >= 7 ? atoi(argv[6]) : 1;
+        int n = 1;
+        if (argc == 7)
+            (void)parse_count(argv[6], &n);
         int k;
         /* The real DGROUP string 13ad:0d84 queues has
          * EIGHT leading spaces (helpers.c fallback); the old
@@ -518,13 +580,7 @@ int main(int argc, char **argv)
                    region_nonzero(fb, 57, 131, 235, 194),
                    region_nonzero(fb, 261, 131, 319, 183));
         }
-        f = fopen(out, "wb");
-        if (f) {
-            fwrite(fb, 1, 64000, f);
-            fclose(f);
-        }
-        dump_palette_sidecar(out);
-        return 0;
+        return dump_frame(out, fb);
     }
 
     if (press_return) {
@@ -606,8 +662,10 @@ int main(int argc, char **argv)
         fclose(f);
         return 1;
     }
-    fclose(f);
+    if (fclose(f) != 0) {
+        printf("FAIL: short write to %s\n", out);
+        return 1;
+    }
     printf("wrote %s\n", out);
-    dump_palette_sidecar(out);
-    return 0;
+    return dump_palette_sidecar(out);
 }

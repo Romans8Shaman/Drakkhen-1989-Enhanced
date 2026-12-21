@@ -127,6 +127,19 @@ static void test_extreme_args(dk_engine_state_t *st)
     dk_eng_FUN_2998_0316(pal, out, 2147483647, 1, 0, 1, 17);
     dk_eng_FUN_2998_0316(pal, out, 0, 2147483647, 0, 1, 17);
     dk_eng_FUN_2998_0316(pal, out, -1, 1, 0, 1, 17);
+    /* start + count past the 256-colour palette read
+     * past the source; only the in-palette part transforms. */
+    memset(out, 0xEE, sizeof(out));
+    dk_eng_FUN_2998_0316(pal, out, 200, 100, 0, 17, 17);
+    CHECK(out[55 * 3] == 0x40 && out[56 * 3] == 0xEE);
+    /* A sky-buffer step outside its 64 entries wrote
+     * into neighbouring DGROUP fields. */
+    {
+        uint8_t before = ((const uint8_t *)st)[0x4FF6 + 300];
+        dk_eng_FUN_2998_0234(st, 0x123, 0x456, 100, 0x3F);
+        dk_eng_FUN_2998_0234(st, 0x123, 0x456, -1, 0x3F);
+        CHECK(((const uint8_t *)st)[0x4FF6 + 300] == before);
+    }
     st->arc_table[0] = 0xFFFFu;
     dk_eng_FUN_1055_0007(st);
     dk_eng_FUN_1055_0007(st);
@@ -423,6 +436,32 @@ static void test_input_pump(dk_engine_state_t *st)
     dk_input_pump(st);
     CHECK(st->pointer_state.buttons_b == 0);
     CHECK(st->pointer_state.last_scancode == 0);
+    /* A held button whose release never arrives as an event
+     * (here the script is cleared mid-hold) must not stick:
+     * buttons_b is derived from held state each pump. */
+    {
+        drak_event ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_KEY_DOWN;
+        ev.key = DRAK_KEY_SPACE;
+        CHECK(drak_script_inject(&ev));
+    }
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 1);
+    drak_script_clear();
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    st->pointer_state.last_scancode = 0;
+    /* Forcing the speaker selects the platform speaker driver,
+     * not just the engine sound_mode (speaker banks handed to
+     * the AdLib parser were rejected and stayed silent). */
+    if (drak_sound_init() == 0) {
+        dk_engine_set_force_speaker(1);
+        CHECK(drak_sound_driver() == DRAK_SOUND_SPEAKER);
+        dk_engine_set_force_speaker(0);
+        CHECK(drak_sound_driver() == DRAK_SOUND_ADLIB);
+        drak_sound_shutdown();
+    }
     /* 'q' is the AZERTY button-2 key (hardware scancode 0x1E,
      * the QWERTY 'a' position) -> buttons_b == 2 while held. */
     {
@@ -1307,6 +1346,14 @@ static void test_monster_heap_teardown(dk_engine_state_t *st)
     CHECK(st->heap_buffer_ptr.segment == st->unk_5988.segment);
     CHECK(dk_eng_renderer_blob_remaining(st->unk_5988) == 35000);
     CHECK(dk_eng_resolve_farptr_c(st, st->unk_5988) != NULL);
+
+    /* Repeated view-heap setup without the matching teardown
+     * must not leak blob registry slots. */
+    dk_eng_FUN_1055_0979(st);
+    blobs = dk_eng_renderer_blob_count();
+    dk_eng_FUN_1055_0979(st);
+    CHECK(dk_eng_renderer_blob_count() == blobs);
+    CHECK(st->unk_4fae.segment != 0);
 }
 
 static void test_stage2k_gaps(dk_engine_state_t *st)
@@ -1616,6 +1663,29 @@ static void test_loader_failures(dk_engine_state_t *st,
     dk_eng_FUN_13ad_1205(st, 5);
     CHECK(st->npc_record_count == 30 && st->ui_char_flag == 16);
 
+    /* A palette name escaping the game directory (corrupt
+     * filename table) must not be read. */
+    {
+        static uint8_t pal[768];
+        memset(pal, 0x40, sizeof(pal));
+        (void)drak_mkdir_utf8("drakkhen_main_test");
+        (void)drak_mkdir_utf8("drakkhen_main_test/game");
+        CHECK(drak_write_file("drakkhen_main_test/pal.al", pal,
+                              sizeof(pal)));
+        dk_engine_set_game_dir("drakkhen_main_test/game");
+        memset(st->sprintf_buf, 0, 0x300);
+        dk_eng_FUN_1055_0f53(st, "../pal.al");
+        CHECK(st->sprintf_buf[10] == 0);
+        dk_eng_FUN_1055_0f53(st, "..\\pal.al");
+#ifdef _WIN32
+        CHECK(st->sprintf_buf[10] == 0);
+#endif
+        dk_engine_set_game_dir(game_dir);
+        (void)drak_remove_utf8("drakkhen_main_test/pal.al");
+        (void)drak_remove_utf8("drakkhen_main_test/game");
+        (void)drak_remove_utf8("drakkhen_main_test");
+    }
+
     /* Invalid zone: no NPC chunk, no script chunk, no crash. */
     st->unk_6d76 = 100;
     dk_eng_FUN_13ad_1205(st, 99);
@@ -1907,6 +1977,10 @@ static void test_credits_dragons(const char *engine_bin,
 
 int main(int argc, char **argv)
 {
+    if (argc > 4) {
+        fprintf(stderr, "usage: %s [engine_bin] [perso] [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *engine_bin =
         argc > 1 ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
     const char *perso =

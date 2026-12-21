@@ -6,8 +6,12 @@
 #include <limits.h>
 static int fails, checks;
 #define CHECK(c) do{checks++; if(!(c)){fails++; printf("FAIL %d %s\n",__LINE__,#c);}}while(0)
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     qol_help_settings_t h; qol_help_defaults(&h);
     CHECK(h.durability_warning && h.breakage_percent==100 && h.friendly_protection && h.wait_ticks==60);
     h.breakage_percent=999; h.wait_ticks=0; qol_help_sanitize(&h);

@@ -761,7 +761,11 @@ void dk_eng_spell_effect_applier(dk_engine_state_t *st,
     }
 
     if (s->duration == 0) {
-        *counter = (uint8_t)(*counter - spell->amount);
+        /* Only subtract what the first tick added: a slot
+         * whose duration was zeroed before that tick (death
+         * in the cast frame) never applied its amount. */
+        if (s->fired_once != 0)
+            *counter = (uint8_t)(*counter - spell->amount);
         dk_eng_FUN_170e_0673(st, effects, slot);
     } else {
         s->duration--;
@@ -1095,8 +1099,11 @@ void dk_eng_FUN_170e_1229(dk_engine_state_t *st, dk_spell_effect_t *effects,
     dk_spell_effect_t *s = &effects[slot];
 
     if (s->duration == 0) {
-        rec->unk_5d[1] = (uint8_t)(rec->unk_5d[1] - 2);
-        dk_eng_FUN_1564_000c(st);
+        /* Only take back the +2 the first tick applied. */
+        if (s->fired_once != 0) {
+            rec->unk_5d[1] = (uint8_t)(rec->unk_5d[1] - 2);
+            dk_eng_FUN_1564_000c(st);
+        }
         dk_eng_FUN_170e_0673(st, effects, slot);
     } else {
         s->duration--;
@@ -1311,10 +1318,31 @@ void dk_eng_FUN_170e_17f9(dk_engine_state_t *st, dk_spell_effect_t *effects,
     dk_eng_FUN_170e_0673(st, effects, slot);
 }
 
-/* 170e:187f -- handler 33 (ANTIMAT): remove the slot, nothing else. */
+/* 170e:187f -- handler 33 (ANTIMAT).  The original handler
+ * only removed the slot: the projectile (0502 status 33)
+ * recorded its target in fired_once, but nothing ever ran
+ * the spell-damage attack, so the spell-11 branch of
+ * 1c82:0d14 was dead and ANTIMAT could not hurt anything.
+ * Run that attack on the recorded opposite-side target,
+ * then remove the slot. */
 void dk_eng_FUN_170e_187f(dk_engine_state_t *st, dk_spell_effect_t *effects,
                           dk_char_record_t *rec, int slot) {
-    (void)rec;
+    dk_spell_effect_t *effect;
+
+    if (slot < 0 || slot > 7)
+        return;
+    effect = &effects[slot];
+
+    if (effect->fired_once >= 1 && effect->fired_once <= 4) {
+        /* Party casters carry DK_EFF_LEVELUP_OK and aim at
+         * monsters; monster casters aim at the party (as in
+         * 0beb). */
+        dk_char_record_t *target =
+            ((rec->effect_flags & DK_EFF_LEVELUP_OK) != 0)
+                ? &st->monster_records[effect->fired_once - 1]
+                : &st->party_records[effect->fired_once - 1];
+        dk_eng_FUN_1c82_0d14(st, rec, target, effect);
+    }
     dk_eng_FUN_170e_0673(st, effects, slot);
 }
 
@@ -1366,7 +1394,7 @@ const dk_eng_spell_effect_handler_t dk_eng_spell_effect_handlers[DK_SPELL_EFFECT
     dk_eng_FUN_170e_0931,              /* 30: HEALMAJ */
     dk_eng_FUN_170e_1714,              /* 31: DISPELL */
     dk_eng_FUN_170e_17f9,              /* 32: CURE */
-    dk_eng_FUN_170e_187f,              /* 33: ANTIMAT (remove slot) */
+    dk_eng_FUN_170e_187f,              /* 33: ANTIMAT strike */
     dk_eng_FUN_170e_1893,              /* 34: BLINDNE */
 };
 

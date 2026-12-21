@@ -91,11 +91,19 @@ const char *dk_qol_saves_result_str(dk_qol_save_result_t result)
 static bool join_path(char *buf, size_t buf_len, const char *dir,
                       const char *name)
 {
-    size_t dir_len = strlen(dir);
+    size_t dir_len;
     int n;
-    /* '/' is accepted by Windows file APIs as well as POSIX. */
-    if (dir_len > 0 && (dir[dir_len - 1] == '/' ||
-                        dir[dir_len - 1] == '\\'))
+    if (!dir || dir[0] == '\0' || !name || name[0] == '\0')
+        return false;
+    dir_len = strlen(dir);
+    /* '/' is accepted by Windows file APIs as well as POSIX.
+     * A trailing backslash is a separator only on Windows; on
+     * POSIX it is part of the directory name. */
+    if (dir[dir_len - 1] == '/'
+#ifdef _WIN32
+        || dir[dir_len - 1] == '\\'
+#endif
+        )
         n = snprintf(buf, buf_len, "%s%s", dir, name);
     else
         n = snprintf(buf, buf_len, "%s/%s", dir, name);
@@ -179,9 +187,18 @@ static bool ensure_dir(const char *path)
 static dk_qol_save_result_t read_exact(const char *path, uint8_t *out,
                                        size_t size)
 {
-    FILE *f = drak_fopen_utf8(path, "rb");
+    FILE *f;
     size_t got;
     int extra;
+    /* Only regular files: opening a FIFO planted as a save
+     * member blocks until a writer appears. */
+    if (!drak_is_regular_file_utf8(path)) {
+        bool is_dir;
+        return drak_stat_utf8(path, &is_dir, NULL, NULL)
+                   ? DK_QOL_SAVE_ERR_IO
+                   : DK_QOL_SAVE_ERR_NOT_FOUND;
+    }
+    f = drak_fopen_utf8(path, "rb");
     if (!f)
         return errno == ENOENT ? DK_QOL_SAVE_ERR_NOT_FOUND
                                : DK_QOL_SAVE_ERR_IO;
@@ -242,7 +259,10 @@ static bool write_all_tmp(const char *final_path,
         if (!f)
             continue; /* exists (or unwritable): try next name */
         ok = size == 0 || fwrite(data, 1, size, f) == size;
-        if (fflush(f) != 0)
+        /* Sync before the rename, as the central atomic writer
+         * does, so a crash cannot rename a save whose bytes
+         * never reached storage. */
+        if (ok && !drak_sync_file(f))
             ok = false;
         if (fclose(f) != 0)
             ok = false;
@@ -306,17 +326,30 @@ static void parse_perso_meta(const uint8_t perso_raw[DK_PERSO_SIZE],
 static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
 {
     char line[256];
-    FILE *f = drak_fopen_utf8(path, "r");
+    FILE *f;
+    size_t total = 0;
+    /* Only a regular file, and only so much of it: META.TXT
+     * is three short lines, and an endless planted file must
+     * not loop the slot listing forever. */
+    if (!drak_is_regular_file_utf8(path))
+        return;
+    f = drak_fopen_utf8(path, "r");
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
+        total += strlen(line);
+        if (total > 64u * 1024u)
+            break;
         /* Skip an over-long line whole; its tail
          * used to be parsed as a fresh timestamp=/label=. */
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
             do {
                 ch = fgetc(f);
-            } while (ch != EOF && ch != '\n');
+            } while (ch != EOF && ch != '\n' &&
+                     ++total <= 64u * 1024u);
+            if (total > 64u * 1024u)
+                break;
             continue;
         }
         if (strncmp(line, "timestamp=", 10) == 0) {
@@ -527,6 +560,17 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
             drak_path_replace_state_utf8(final_paths[i]);
         if (replace_state[i] == 2)
             return DK_QOL_SAVE_ERR_IO;
+    }
+    /* No two members may be the same file through links:
+     * writing each in turn would leave every linked name
+     * holding the last member's bytes while reporting
+     * success (hard-linked OBJET/ACTIV proved it). */
+    for (i = 0; i < 4; i++) {
+        int j;
+        for (j = i + 1; j < 4; j++)
+            if (drak_paths_same_file_utf8(final_paths[i],
+                                         final_paths[j]))
+                return DK_QOL_SAVE_ERR_IO;
     }
     /* Phase 1: every tmp fully written and closed.  A failure
      * here leaves the previous slot completely untouched, and

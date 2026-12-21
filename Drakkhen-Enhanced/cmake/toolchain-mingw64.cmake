@@ -30,7 +30,7 @@ set(MINGW_TRIPLE x86_64-w64-mingw32 CACHE STRING
 set(MINGW_PREFIX "" CACHE STRING
   "Prefix holding bin/<triple>-gcc (e.g. /usr, or a local .deb extraction)")
 
-if(NOT MINGW_TRIPLE MATCHES "^[A-Za-z0-9_.-]+$")
+if(NOT MINGW_TRIPLE MATCHES "^[A-Za-z0-9][A-Za-z0-9_.-]*$")
   message(FATAL_ERROR
     "MINGW_TRIPLE '${MINGW_TRIPLE}' is not a plain target triple "
     "(expected e.g. x86_64-w64-mingw32).")
@@ -44,6 +44,11 @@ if(MINGW_PREFIX AND NOT IS_ABSOLUTE "${MINGW_PREFIX}")
     "'${MINGW_PREFIX}'); pass e.g. -DMINGW_PREFIX=/usr or the "
     "absolute path of the extracted MinGW prefix.")
 endif()
+if(MINGW_PREFIX MATCHES "[;\n\r]")
+  message(FATAL_ERROR
+    "MINGW_PREFIX must not contain ';' or a newline "
+    "(got '${MINGW_PREFIX}').")
+endif()
 if(MINGW_PREFIX
    AND NOT EXISTS "${MINGW_PREFIX}/bin/${MINGW_TRIPLE}-gcc")
   message(FATAL_ERROR
@@ -51,7 +56,18 @@ if(MINGW_PREFIX
     "${MINGW_PREFIX}/bin/${MINGW_TRIPLE}-gcc -- check "
     "MINGW_PREFIX and MINGW_TRIPLE.")
 endif()
+if(MINGW_PREFIX
+   AND NOT EXISTS "${MINGW_PREFIX}/bin/${MINGW_TRIPLE}-windres")
+  message(FATAL_ERROR
+    "MinGW resource compiler not found: "
+    "${MINGW_PREFIX}/bin/${MINGW_TRIPLE}-windres -- check "
+    "MINGW_PREFIX and MINGW_TRIPLE.")
+endif()
 if(NOT MINGW_PREFIX)
+  # Drop any cached result: reconfiguring with a different
+  # MINGW_TRIPLE reused the previous triple's compiler path
+  # and passed this check with the new compiler absent.
+  unset(_dk_mingw_gcc CACHE)
   find_program(_dk_mingw_gcc NAMES "${MINGW_TRIPLE}-gcc")
   if(NOT _dk_mingw_gcc)
     message(FATAL_ERROR

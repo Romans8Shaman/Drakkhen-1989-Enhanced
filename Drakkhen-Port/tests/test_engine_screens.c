@@ -2752,6 +2752,44 @@ static void test_139f(dk_engine_state_t *st)
     check(r == 0 && st->unk_54f0 == 2,
           "139f carry: selected item sells on next iteration");
 
+    /* Corrupt selected slot: 0f88 must not index past the
+     * 8 item slots; it clears the selection and returns 0. */
+    setup_139f_sell(st, 0);
+    set_credit_rec(st, 0);
+    st->unk_59e2 = 100;
+    st->unk_59d0 = 1;
+    r = dk_eng_FUN_1b20_0f88(st);
+    check(r == 0 && st->unk_59c8 == 0 && st->unk_59d0 == 0 &&
+              st->unk_54f0 == 0,
+          "0f88 corrupt slot: rejected, no sell state");
+    setup_139f_sell(st, 0);
+    set_credit_rec(st, 0);
+    st->unk_6ce4 = 0;
+    st->unk_59e2 = 100;
+    r = dk_eng_FUN_1b20_0f88(st);
+    check(r == 0 && st->unk_54f0 == 0,
+          "0f88 corrupt magic slot: rejected, no sell state");
+
+    /* Corrupt item counts: 1110 must not select a row past
+     * slot 7 even when the count claims more rows. */
+    reset_state(st);
+    set_credit_rec(st, 0);
+    st->main_loop_flag = 1;
+    st->shop_flag = 1;
+    st->unk_59c8 = 0;
+    st->unk_6752 = 100;
+    st->unk_6ce6 = 100;
+    st->pointer_state.ptr_x = 0xC0;
+    st->pointer_state.ptr_y = 0x1B + 10 * 8; /* row 10 */
+    st->pointer_state.buttons_b = 2;
+    dk_eng_FUN_1b20_1110(st);
+    check(st->unk_59c8 == 0,
+          "1110 corrupt counts: row 10 not selected");
+    st->pointer_state.ptr_x = 0xF0;
+    dk_eng_FUN_1b20_1110(st);
+    check(st->unk_59c8 == 0,
+          "1110 corrupt counts: magic row 10 not selected");
+
     /* 0ef0 menu Save row -> confirm Y -> 0d1a -> 0749, with
      * callback/overlay restore observable in DGROUP. */
     reset_state(st);
@@ -4303,6 +4341,10 @@ static void dk_test_touch_unasserted_recorders(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [engine_bin] [game_dir]\n", argv[0]);
+        return 2;
+    }
     dk_test_touch_unasserted_recorders();
     const char *path =
         argc > 1 ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;

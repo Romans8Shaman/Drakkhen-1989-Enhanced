@@ -1893,13 +1893,13 @@ static void check_full_flow(const char *game_dir)
         return;
     }
     sched_reset();
-    queue_character(0, 0, "A", 0, 0);
+    queue_character(0, 0, "LONGNAME", 0, 0);
     queue_character(0, 1, "B", 0, 0);
     queue_character(0, 2, "C", 0, 0);
     queue_character(0, 3, "D", 0, 0);
     sched_click(296, 172); /* keep NO: redo */
-    queue_character(0, 0, "E", 0, 0);
-    queue_character(0, 1, "F", 0, 0);
+    queue_character(0, 1, "E", 0, 0);
+    queue_character(0, 0, "F", 0, 0);
     queue_character(0, 2, "G", 0, 0);
     queue_character(0, 3, "H", 0, 0);
     sched_click(268, 172); /* keep YES */
@@ -1907,11 +1907,16 @@ static void check_full_flow(const char *game_dir)
     dk_creator_create_party(&st);
     {
         static const char *const names[4] = { "E", "F", "G", "H" };
-        static const uint8_t masks[4] = { 1, 2, 4, 8 };
+        static const uint8_t masks[4] = { 2, 1, 4, 8 };
         static const int female[4] = { 0, 0, 0, 0 };
         check(!st.quit &&
                   party_sane(st.party, names, masks, female),
               "fullflow B: keep NO redoes party, combos reusable");
+        check(st.party[0].items[5].id == 0,
+              "fullflow B: redo scout has no stale fighter sword");
+        check(((const char *)&st.party[0])[2] == '\0' &&
+                  ((const char *)&st.party[0])[8] == '\0',
+              "fullflow B: redo name has no stale tail bytes");
     }
     fullflow_state_shutdown(&st);
 
@@ -2766,6 +2771,14 @@ static void check_stage2m_coverage(const char *game_dir)
               st.fb_draw[199 * 320 + 116] == 10 &&
               stage2m_count_color(st.fb_draw, 8) == 0,
           "stage2m creator: line clipping on all four edges");
+    /* Extreme endpoints under an extreme clip rectangle
+     * overflowed the int64 clip interpolation product. */
+    dk_creator_clip_x(INT_MIN, INT_MAX);
+    dk_creator_clip_y(INT_MAX, INT_MAX);
+    dk_creator_draw_line(&st, INT_MIN, INT_MIN, INT_MAX, INT_MAX, 7);
+    dk_creator_clip_x(0, 319);
+    dk_creator_clip_y(0, 199);
+    check(1, "creator: extreme line clip interpolation");
 
     /* Synthetic sprite: top-row skipping and corrupt-blob rejects. */
     {
@@ -3025,6 +3038,10 @@ static void check_stage2m_coverage(const char *game_dir)
 
 int main(int argc, char **argv)
 {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [reference_save] [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *ref = DRAKKHEN_REFERENCE_SAVE;
     if (argc > 1)
         ref = argv[1];

@@ -35,8 +35,29 @@ unpacked/
 *.7XT
 *.6C1
 *.6C0
+# Numbered game-file extensions (the plain *.C1-style
+# patterns above do not match e.g. REG.7C1 or MUSIC.8C1),
+# plus the remaining original file kinds.  No tracked file
+# matches any of these.
+*.[0-9]C0
+*.[0-9]C1
+*.[0-9]XT
+*.[0-9]AL
+*.[0-9]SR
+*.[0-9]IN
+*.BAK
+*.COM
+*.FNT
+*.TAT
+*.UPD
+*.DIZ
+*.DOC
+DRK[0-9]
 # Packaging placeholder is the only tracked file under game/
+**/packaging/package/game/*
 !**/packaging/package/game/PLACE_YOUR_GAME_FILES_HERE.txt
+**/packaging/game/*
+!**/packaging/game/PLACE_YOUR_GAME_FILES_HERE.txt
 
 # Saves / runtime state. Tracked fixture is tests/data/PERSO.SAV.b64.
 tests/data/PERSO.SAV

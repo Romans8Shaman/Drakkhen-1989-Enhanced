@@ -400,10 +400,25 @@ static bool join_game_path(char *out, size_t out_len, const char *game_dir,
     size_t dir_len, name_len, slash;
     if (!game_dir || !name)
         return false;
+    /* The name can come from the live filename table, so it
+     * must be a plain basename (see helpers.c); backslash and
+     * colon are separator/drive syntax only on Windows, and a
+     * trailing backslash in game_dir is part of the directory
+     * name on POSIX, not a separator. */
+    if (!name[0] || strcmp(name, ".") == 0 ||
+        strcmp(name, "..") == 0 || strchr(name, '/') != NULL)
+        return false;
+#ifdef _WIN32
+    if (strchr(name, '\\') != NULL || strchr(name, ':') != NULL)
+        return false;
+#endif
     dir_len = strlen(game_dir);
     name_len = strlen(name);
-    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
-             game_dir[dir_len - 1] == '\\') ? 0 : 1;
+    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/'
+#ifdef _WIN32
+             || game_dir[dir_len - 1] == '\\'
+#endif
+             ) ? 0 : 1;
     if (dir_len + slash + name_len + 1 > out_len)
         return false;
     memcpy(out, game_dir, dir_len);
@@ -2672,16 +2687,33 @@ void dk_eng_FUN_1e21_08c1(dk_engine_state_t *st, dk_char_record_t *rec,
  * st->filename_table_ptr entry 0 (the table is installed by the
  * loader; its entries are DGROUP far pointers to filename
  * strings).  Returns a malloc'd decoded buffer, or NULL. */
+/* Resolve filename-table entry `idx` to its name, bounded:
+ * the entry itself must lie inside DGROUP (before the stack
+ * alias) and the name must be NUL-terminated inside the state
+ * allocation.  The unbounded form read the entry and then
+ * strcmp'd the name past the allocation for a corrupt table
+ * pointer near the DGROUP end. */
+static const char *table_entry_name(dk_engine_state_t *st, int idx)
+{
+    size_t off;
+    dk_farptr_t name_fp;
+    if (!st || idx < 0 ||
+        st->filename_table_ptr.segment != DK_DGROUP_SEG)
+        return NULL;
+    off = (size_t)st->filename_table_ptr.offset + (size_t)idx * 4u;
+    if (off + 4u > DK_ENGINE_STACK_ALIAS)
+        return NULL;
+    memcpy(&name_fp, (const uint8_t *)st + off, sizeof(name_fp));
+    return dk_eng_farptr_cstr(st, name_fp);
+}
+
 static uint8_t *load_table_chunk(dk_engine_state_t *st, const char *game_dir,
                                  int chunk, size_t *len_out)
 {
-    const uint8_t *ft = dk_eng_farptr(st, st->filename_table_ptr);
     const char *name;
     int i;
 
-    if (!ft)
-        return NULL;
-    name = (const char *)dk_eng_farptr(st, dk_load_farptr(ft));
+    name = table_entry_name(st, 0);
     if (!name)
         return NULL;
     /* The table names the same files as dk_filenames[] (entry 0 is
@@ -2830,7 +2862,6 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
  * frame-buffer/visible-page swap at the end is a no-op. */
 void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
 {
-    const uint8_t *ft;
     uint8_t *chunk0;
     size_t chunk0_len = 0;
     uint8_t *chunk2;
@@ -2846,11 +2877,7 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
     dk_eng_FUN_2b66_00e6();
     dk_eng_FUN_2b66_00d6();
     chunk0 = load_table_chunk(st, game_dir, 0, &chunk0_len);
-    ft = dk_eng_farptr(st, st->filename_table_ptr);
-    if (ft)
-        dk_eng_FUN_1055_0f53(
-            st, (const char *)dk_eng_farptr(
-                    st, dk_load_farptr(ft + 25 * 4)));
+    dk_eng_FUN_1055_0f53(st, table_entry_name(st, 25));
     dk_eng_FUN_1a4a_0461((const uint8_t *)st->sprintf_buf,
                          (uint8_t *)st->unk_54f2, 0x300);
     if (chunk0)

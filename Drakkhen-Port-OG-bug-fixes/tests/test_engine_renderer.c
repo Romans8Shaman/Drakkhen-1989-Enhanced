@@ -3,7 +3,9 @@
  * Usage: test_engine_renderer [game_dir]
  *   game_dir defaults to "Drakkhen/game" (relative to the project
  *   root); the font / image tests read the real game files from it
- *   and skip gracefully when they are missing. Exits 0 if every
+ *   and skip gracefully only when no game_dir argument was
+ *   given (CTest always passes one, and then a missing file
+ *   is a failure, not a skip). Exits 0 if every
  *   check passes, 1 otherwise.
  *
  * The test renders into the renderer's draw buffer (and the visible
@@ -67,8 +69,6 @@
 /* Harness                                                            */
 /* ------------------------------------------------------------------ */
 
-void dk_eng_set_shape_data_ex(uint8_t *base, size_t base_len,
-                              const uint8_t *offsets, size_t offsets_count);
 static int g_checks = 0;
 static int g_failures = 0;
 
@@ -802,6 +802,10 @@ static void test_display_lists_and_polygons(void)
      * colour 5^6 = 3. */
     reset_all();
     {
+        extern void dk_eng_set_shape_data_ex(uint8_t *base,
+                                             size_t base_len,
+                                             const uint8_t *offsets,
+                                             size_t offsets_count);
         static uint8_t shape_base[8] = { 5, 3, 25, 25,
                                          50, 25, 50, 50 };
         static uint16_t shape_offsets[1] = { 0 };
@@ -1400,7 +1404,7 @@ static void test_0f5e(const char *game_dir)
               g_st.magic_item_points[2] == 0x03 && g_st.magic_item_points[3] == 0x04,
           "0f5e: zone rect bytes unpacked");
     CHECK(g_st.monster_spawn_rects[1].y0 ==
-              0xFFDAu,
+              (uint16_t)(2u - 0x28u),
           "0f5e: spawn rect y0 = unk_697e-0x28");
     CHECK(g_st.monster_spawn_rects[1].y1 == 4,
           "0f5e: spawn rect y1 = unk_697e+2");
@@ -1891,6 +1895,7 @@ static void test_particles(void)
 /* ------------------------------------------------------------------ */
 
 static int g_font_installed = 0;
+static int g_require_game_files = 0;
 
 /* The 614-byte font blob test_font registers
  * so 2e33:00df can install it; its mode argument is the text
@@ -2233,7 +2238,12 @@ static void test_font(const char *game_dir)
     }
     g_font_installed = ok;
     if (!ok) {
-        printf("SKIP font: SPOC_VGA.6C0 not found in %s\n", game_dir);
+        if (g_require_game_files) {
+            CHECK(0, "font: SPOC_VGA.6C0 loads from %s", game_dir);
+        } else {
+            printf("SKIP font: SPOC_VGA.6C0 not found in %s\n",
+                   game_dir);
+        }
         return;
     }
     CHECK(dk_font_glyph_width(&font, 'A') > 0, "font: glyph A has width");
@@ -2414,6 +2424,8 @@ static void test_117e_11ec(const char *game_dir)
     if (file_exists(path)) {
         CHECK(count_color(FB(), 0, 0, 0, 319, 199) < 64000,
               "11ec: gardevga image blitted onto the framebuffer");
+    } else if (g_require_game_files) {
+        CHECK(0, "11ec: gardevga.6c1 present in %s", game_dir);
     } else {
         printf("SKIP 11ec image blit: gardevga.6c1 not found in %s\n",
                game_dir);
@@ -2500,6 +2512,45 @@ static void test_stage2n_branches(const char *game_dir)
      * mode-on path (text-state seg matches) redraws nothing. */
     CHECK(g_st.unk_3640[0x30] == 0 && pix(315, 195) == 0x88,
           "overlay mode 0x40: byte cleared, 040d no-op");
+    dk_set_overlay_mode(0);
+    /* A present with the pointer off-screen captures
+     * nothing, so its post-present must not restore the
+     * previous capture over the new frame; and a capture
+     * into a heap target that is then unregistered and
+     * freed must not be restored or redrawn afterwards. */
+    dk_eng_FUN_2ac6_02be(&g_st);
+    memset(FB(), 0x11, 64000);
+    g_st.pointer_state.ptr_x = 100;
+    g_st.pointer_state.ptr_y = 60;
+    dk_eng_overlay_pre_present(&g_st);
+    dk_eng_overlay_post_present(&g_st);
+    memset(FB(), 0x99, 64000);
+    g_st.pointer_state.ptr_x = -5;
+    g_st.pointer_state.ptr_y = -5;
+    dk_eng_overlay_pre_present(&g_st);
+    dk_eng_overlay_post_present(&g_st);
+    CHECK(pix(100, 60) == 0x99,
+          "overlay: off-screen present restores nothing stale");
+    {
+        uint8_t *heap = (uint8_t *)malloc(64000);
+        dk_farptr_t heap_fp;
+        memset(heap, 0x44, 64000);
+        heap_fp = dk_eng_renderer_register_blob(heap, 64000);
+        dk_eng_renderer_set_target_len(heap, 64000);
+        g_st.pointer_state.ptr_x = 10;
+        g_st.pointer_state.ptr_y = 10;
+        dk_eng_overlay_pre_present(&g_st);
+        dk_eng_renderer_set_target(NULL);
+        dk_eng_renderer_unregister_blob(heap_fp);
+        free(heap);
+        g_st.pointer_state.ptr_x = -5;
+        g_st.pointer_state.ptr_y = -5;
+        dk_eng_overlay_pre_present(&g_st);
+        dk_eng_overlay_post_present(&g_st);
+        dk_eng_FUN_2ac6_040d(&g_st);
+        CHECK(pix(10, 10) == 0x99,
+              "overlay: freed capture target never written");
+    }
     dk_set_overlay_mode(0);
     dk_eng_overlay_attach_state(NULL);
     dk_eng_FUN_2ac6_02be(NULL);
@@ -3344,9 +3395,14 @@ static void test_blob_generation_wrap(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [game_dir]\n", argv[0]);
+        return 2;
+    }
     dk_test_touch_unasserted_recorders();
     const char *game_dir =
         argc > 1 ? argv[1] : "Drakkhen/game";
+    g_require_game_files = argc > 1;
     init_shared_sprites();
     test_stage54_bounds();
     test_blitter();

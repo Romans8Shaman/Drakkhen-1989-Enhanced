@@ -33,10 +33,24 @@ void qol_settings_defaults(qol_settings_t *out)
     qol_help_defaults(&out->help);
 }
 
+
+/* A bool field filled from arbitrary bytes (a hand-built or
+ * corrupt settings struct) can hold a value other than 0/1;
+ * reading it as bool is undefined behaviour, so sanitising
+ * normalises it through its byte representation first. */
+static void normalize_bool(bool *value)
+{
+    unsigned char byte;
+    memcpy(&byte, value, sizeof(byte));
+    *value = byte != 0;
+}
+
 void qol_settings_sanitize(qol_settings_t *settings)
 {
     if (!settings)
         return;
+    normalize_bool(&settings->fullscreen);
+    normalize_bool(&settings->mute);
     if (settings->window_scale < 0)
         settings->window_scale = 0;
     if (settings->window_scale > 8)
@@ -298,18 +312,38 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
     if (drak_resolve_path_case_insensitive(path, resolved,
                                            sizeof(resolved)))
         path = resolved;
+    /* Only a regular file of bounded size: a FIFO would block
+     * the open, and an endless file would loop the parser.
+     * The writer's own output (known keys plus at most 1024
+     * preserved lines of 511 chars) is well under the bound. */
+    if (!drak_is_regular_file_utf8(path))
+        return false;
     f = drak_fopen_utf8(path, "r");
     if (!f)
         return false;
+    {
+        size_t total = 0;
     while (fgets(line, sizeof(line), f)) {
         char *text;
+        total += strlen(line);
+        if (total > 1024u * 1024u) {
+            fclose(f);
+            qol_settings_defaults(out);
+            return false;
+        }
         /* An over-long line must be skipped whole;
          * its tail used to be parsed as a fresh key=value. */
         if (!strchr(line, '\n') && !feof(f)) {
             int ch;
             do {
                 ch = fgetc(f);
-            } while (ch != EOF && ch != '\n');
+            } while (ch != EOF && ch != '\n' &&
+                     ++total <= 1024u * 1024u);
+            if (total > 1024u * 1024u) {
+                fclose(f);
+                qol_settings_defaults(out);
+                return false;
+            }
             continue;
         }
         text = trim(skip_bom(trim(line)));
@@ -322,6 +356,7 @@ bool qol_settings_load(const char *path, qol_settings_t *out)
         *eq = '\0';
         strip_inline_comment(eq + 1);
         (void)apply_pair(out, trim(text), trim(eq + 1));
+    }
     }
     if (ferror(f)) {
         /* A directory opens successfully on POSIX and then
@@ -348,11 +383,23 @@ static int collect_unknown_lines(const char *path,
                                  char lines[][512])
 {
     char line[512];
-    FILE *f = drak_fopen_utf8(path, "r");
+    FILE *f;
     int n = 0;
+    size_t total = 0;
+    /* As in the loader: only a regular, bounded file.  An
+     * existing non-regular or oversized file fails the save
+     * untouched rather than blocking or looping. */
+    if (!drak_is_regular_file_utf8(path))
+        return drak_stat_utf8(path, NULL, NULL, NULL) ? -1 : 0;
+    f = drak_fopen_utf8(path, "r");
     if (!f)
         return drak_stat_utf8(path, NULL, NULL, NULL) ? -1 : 0;
     while (fgets(line, sizeof(line), f)) {
+        total += strlen(line);
+        if (total > 1024u * 1024u) {
+            fclose(f);
+            return -1;
+        }
         char copy[512];
         char *text, *eq;
         qol_settings_t probe;
@@ -376,7 +423,12 @@ static int collect_unknown_lines(const char *path,
             }
             do {
                 ch = fgetc(f);
-            } while (ch != EOF && ch != '\n');
+            } while (ch != EOF && ch != '\n' &&
+                     ++total <= 1024u * 1024u);
+            if (total > 1024u * 1024u) {
+                fclose(f);
+                return -1;
+            }
             if (!known) {
                 fclose(f);
                 return -1;

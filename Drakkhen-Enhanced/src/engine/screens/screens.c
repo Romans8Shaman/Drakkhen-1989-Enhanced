@@ -2918,6 +2918,13 @@ int dk_eng_FUN_1b20_0f88(dk_engine_state_t *st)
     if (rec == NULL) {
         return 0;
     }
+    /* The selected slot is set from a bounded row, but a
+     * corrupt value indexed past the 8 item slots below and
+     * the click handler wrote through it. */
+    if (st->unk_59e2 > 7) {
+        st->unk_59d0 = 0;
+        return 0;
+    }
     if (st->unk_6ce4 == 1) {
         clicked = (uint8_t)dk_eng_FUN_1b20_0701(
             st, 1, (int)st->unk_59e2,
@@ -3038,9 +3045,11 @@ void dk_eng_FUN_1b20_1110(dk_engine_state_t *st)
         }
         if ((int16_t)st->unk_59e2 < 0 ||
             (int16_t)st->unk_6752 <= (int16_t)st->unk_59e2 ||
+            st->unk_59e2 >= 8 ||
             st->unk_5a2c < 0xB4 || st->unk_5a2c > 0xE5) {
             if ((int16_t)st->unk_59e2 > -1 &&
                 (int16_t)st->unk_59e2 < (int16_t)st->unk_6ce6 &&
+                st->unk_59e2 < 8 &&
                 st->unk_5a2c > 0xE5 && st->unk_5a2c < 300) {
                 row = (int)st->unk_59e2;
                 st->unk_59f6 = (uint16_t)rec->magic_items[row].id;

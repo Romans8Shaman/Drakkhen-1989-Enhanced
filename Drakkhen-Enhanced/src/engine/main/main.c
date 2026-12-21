@@ -231,7 +231,31 @@ void dk_engine_set_game_dir(const char *dir)
 
 void dk_engine_set_force_speaker(int force)
 {
+    int want;
     g_force_speaker = force ? 1 : 0;
+    /* Forcing the speaker must select the speaker driver, not
+     * just the engine's sound_mode: the platform engine
+     * defaults to AdLib, so a forced-MB run used to hand
+     * speaker banks to the IFGM parser, which rejected them,
+     * and every song/SFX stayed silent.  Apply it to a live
+     * sound engine here; the startup paths apply it after
+     * drak_sound_init (sound_init_for_mode below), since this
+     * is normally called before sound is up. */
+    want = g_force_speaker ? DRAK_SOUND_SPEAKER : DRAK_SOUND_ADLIB;
+    if (drak_sound_driver() != 0 && drak_sound_driver() != want)
+        drak_sound_set_driver(want);
+}
+
+/* Bring sound up in the driver the engine's sound_mode names
+ * (see dk_engine_set_force_speaker).  A driver already in the
+ * wanted mode is left alone: selecting it again would reset
+ * the sequencers and drop the loaded banks. */
+static void sound_init_for_mode(dk_engine_state_t *st)
+{
+    (void)drak_sound_init();
+    if (drak_sound_driver() != 0 &&
+        drak_sound_driver() != st->sound_mode)
+        drak_sound_set_driver(st->sound_mode);
 }
 
 /* (dk_engine_set_frame_cap / frame_count / frame_cap_reached /
@@ -385,8 +409,20 @@ static int read_game_file(const char *name, uint8_t **out,
     if (!name || !out)
         return -1;
     *out = NULL;
-    if (g_game_dir[0] == '\0' || name[0] == '\0')
+    /* The name comes from the live filename table or another
+     * DGROUP string, so it must be a plain basename: a corrupt
+     * entry such as "../outside.al" must not read outside the
+     * game directory.  Backslash/colon are separator/drive
+     * syntax only on Windows; on POSIX they are legal filename
+     * characters. */
+    if (g_game_dir[0] == '\0' || name[0] == '\0' ||
+        strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
+        strchr(name, '/') != NULL)
         return -1;
+#ifdef _WIN32
+    if (strchr(name, '\\') != NULL || strchr(name, ':') != NULL)
+        return -1;
+#endif
     wrote = snprintf(path, sizeof(path), "%s/%s", g_game_dir, name);
     if (wrote < 0 || (size_t)wrote >= sizeof(path))
         return -1;
@@ -570,17 +606,6 @@ uint8_t dk_engine_key_to_scancode(int key)
     return 0;
 }
 
-/* The mouse's contribution to buttons_b, kept separately from the
- * keyboard's (s_kb_buttons_b) so the two sources OR together
- * without clobbering each other.  Wave 3 (2026-11-28). */
-static uint16_t s_mouse_buttons_b;
-
-/* The keyboard's contribution to buttons_b, kept separately from
- * the mouse's value so the two sources OR together without
- * clobbering each other (see pump_pointer_key).  Wave 3
- * (2026-11-28). */
-static uint16_t s_kb_buttons_b;
-
 /* Sticky-button state and modal-panel button
  * suppression, file-scope so session/panel resets can clear
  * them (they were pump-local statics). */
@@ -617,51 +642,8 @@ static void pump_pointer_key(dk_engine_state_t *st, uint8_t sc,
         break;
     }
     st->pointer_state.dir_bits = bits;
-    /* Keyboard button keys (decoded from the DGROUP key table at
-     * 0x3D87 and the keyboard ISR's flag handling, 2b27:0093):
-     * the table's flag bits 4-5 are a 2-bit button value OR-ed
-     * into DS:0x3DD8 (buttons_b) while the key is held -- a
-     * LEVEL, not a one-shot.  Button 1 (value 1): Space 0x39,
-     * W-position 0x2C (AZERTY Z), Delete 0x53.  Button 2: Q-position 0x1E (AZERTY A), Insert
-     * 0x52.  (The 0x77/0x7D/0x7E/0x55 entries are synthetic
-     * mouse codes the platform never produces as key events.)
-     * Before Wave 3 the pump never set buttons_b from the
-     * keyboard at all, so the character screen's exit path
-     * (139f case 1, which needs buttons_b == 1) was unreachable
-     * by keyboard -- and the mouse's 2-then-1 transient was
-     * consumed by 139f's entry wait, so it was unreachable by
-     * mouse too.  The bits are kept in s_kb_buttons_b and
-     * OR-ed into buttons_b at the end of dk_input_pump; on
-     * release the bit is re-derived from the other keys that
-     * share it, so releasing Space while Z is held keeps it. */
-    switch (sc) {
-    case 0x39: /* space -> button 1 */
-    case 0x2C: /* W position (AZERTY Z) -> button 1 */
-    case 0x53: /* Delete -> button 1 */
-        if (down) {
-            s_kb_buttons_b = (uint16_t)(s_kb_buttons_b | 1u);
-        } else {
-            s_kb_buttons_b = (uint16_t)(s_kb_buttons_b & ~1u);
-            if (drak_key_is_down(DRAK_KEY_SPACE) ||
-                drak_key_is_down('w') ||
-                drak_key_is_down(DRAK_KEY_DELETE))
-                s_kb_buttons_b = (uint16_t)(s_kb_buttons_b | 1u);
-        }
-        break;
-    case 0x1E: /* Q position (AZERTY A) -> button 2 */
-    case 0x52: /* Insert -> button 2 */
-        if (down) {
-            s_kb_buttons_b = (uint16_t)(s_kb_buttons_b | 2u);
-        } else {
-            s_kb_buttons_b = (uint16_t)(s_kb_buttons_b & ~2u);
-            if (drak_key_is_down('q') ||
-                drak_key_is_down(DRAK_KEY_INSERT))
-                s_kb_buttons_b = (uint16_t)(s_kb_buttons_b | 2u);
-        }
-        break;
-    default:
-        break;
-    }
+    /* The keyboard button keys are derived from held state at
+     * the end of the pump (see dk_input_pump_internal). */
     /* The pointer itself is stepped from dir_bits by the timer
      * update at the end of the pump (2b27:031c); a
      * mouse move event sets the pointer directly (below). */
@@ -929,23 +911,11 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
                     break; /* physical release swallowed */
                 ev.mouse_pressed = logical;
             }
-            if (ev.mouse_button == 1) {
+            if (ev.mouse_button == 1)
                 st->pointer_state.buttons_a =
                     (uint16_t)(ev.mouse_pressed ? 2 : 0);
-                if (ev.mouse_pressed)
-                    s_mouse_buttons_b =
-                        (uint16_t)(s_mouse_buttons_b | 2u);
-                else
-                    s_mouse_buttons_b =
-                        (uint16_t)(s_mouse_buttons_b & ~2u);
-            } else {
-                if (ev.mouse_pressed)
-                    s_mouse_buttons_b =
-                        (uint16_t)(s_mouse_buttons_b | 1u);
-                else
-                    s_mouse_buttons_b =
-                        (uint16_t)(s_mouse_buttons_b & ~1u);
-            }
+            /* buttons_b is derived from the held mouse/keyboard
+             * state after the drain, below. */
             break;
         }
         default:
@@ -1008,14 +978,40 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             if (joy.buttons & 2u)
                 joy_buttons_b |= 2u;
         }
-        /* OR in the mouse's and the keyboard's button bits
-         * (mouse left/Q-position/Insert = 2, mouse
-         * right/Space/W-position/Delete = 1; both held as
-         * levels).  The sources share the word, as in the
-         * original. */
-        st->pointer_state.buttons_b =
-            (uint16_t)(s_mouse_buttons_b | s_kb_buttons_b |
-                       joy_buttons_b);
+        /* Mouse + keyboard button bits, derived from held
+         * state every pump (mouse left/Q-position/Insert = 2,
+         * mouse right+middle/Space/W-position/Delete = 1;
+         * DGROUP key table 0x3D87 + mouse table 0x3CF6, both
+         * levels).  Event-latched bits used to stick when a
+         * release never arrived as an event -- focus loss, a
+         * cleared script, or quitting to the launcher menu
+         * with a button held and starting again.  Sticky
+         * buttons are the one logical level that outlives the
+         * physical release, so they read the sticky state. */
+        {
+            uint32_t mouse_mask = 0;
+            uint16_t level_buttons_b = joy_buttons_b;
+            bool sticky =
+                qol_settings_current()->accessibility.sticky_buttons &&
+                s_qol_sticky_ready;
+            drak_mouse_state(NULL, NULL, &mouse_mask);
+            if (sticky ? s_qol_sticky.logical_down[1]
+                       : (mouse_mask & 1u) != 0)
+                level_buttons_b = (uint16_t)(level_buttons_b | 2u);
+            if (sticky ? s_qol_sticky.logical_down[3]
+                       : (mouse_mask & 4u) != 0)
+                level_buttons_b = (uint16_t)(level_buttons_b | 1u);
+            if (mouse_mask & 2u)
+                level_buttons_b = (uint16_t)(level_buttons_b | 1u);
+            if (drak_key_is_down(DRAK_KEY_SPACE) ||
+                drak_key_is_down('w') ||
+                drak_key_is_down(DRAK_KEY_DELETE))
+                level_buttons_b = (uint16_t)(level_buttons_b | 1u);
+            if (drak_key_is_down('q') ||
+                drak_key_is_down(DRAK_KEY_INSERT))
+                level_buttons_b = (uint16_t)(level_buttons_b | 2u);
+            st->pointer_state.buttons_b = level_buttons_b;
+        }
     }
     qol_movement_state_set(
         &qol_settings_current()->movement,
@@ -1033,15 +1029,13 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
          * A mouse/stick/keyboard button pressed or held
          * inside the panel used to fire in the game the
          * moment the panel closed (buttons_b is a level,
-         * re-derived from s_mouse/s_kb/joystick each pump).
+         * re-derived from held mouse/keyboard/joystick state).
          * Record and mask held bits until release, and clear
-         * the event-state sources + sticky latch. */
+         * the sticky latch. */
         st->pointer_state.buttons_b = qol_panel_button_suppress(
             &s_qol_suppressed_buttons, true,
             st->pointer_state.buttons_b);
         st->pointer_state.buttons_a = 0;
-        s_mouse_buttons_b = 0;
-        s_kb_buttons_b = 0;
         qol_sticky_buttons_init(&s_qol_sticky, true);
         s_qol_sticky_ready = 1;
         qol_movement_state_reset();
@@ -1351,13 +1345,9 @@ void dk_engine_resume_init(dk_engine_state_t *st)
     st->isr_chain_flag = 0;
     st->unk_7056.offset = 0;
     st->unk_7056.segment = 0;
-    if (dk_eng_FUN_13ad_17ea(st) == 1) {
-        st->sound_mode = 0x4D41;
-        (void)drak_sound_init();
-    } else {
-        st->sound_mode = 0x4D42;
-        (void)drak_sound_init();
-    }
+    st->sound_mode =
+        (uint16_t)(dk_eng_FUN_13ad_17ea(st) == 1 ? 0x4D41 : 0x4D42);
+    sound_init_for_mode(st);
     /* 182f hands the INTRO chunk 4 SFX data to the
      * driver (2aac:0152, AH=08); resume_init bypasses 182f, so
      * do the same handoff here or every song/SFX is silent on
@@ -1567,8 +1557,6 @@ static void qol_reset_session(void)
     qol_sticky_buttons_init(&s_qol_sticky, true);
     s_qol_sticky_ready = 1;
     s_qol_suppressed_buttons = 0;
-    s_mouse_buttons_b = 0;
-    s_kb_buttons_b = 0;
 }
 
 static int qol_current_member(dk_engine_state_t *st)
@@ -1675,7 +1663,7 @@ static int qol_marshal_trio(dk_engine_state_t *st,
         return 0;
     memset(&save, 0, sizeof(save));
     save.flags_byte0 = 0;
-    save.zone_flags = (uint8_t)(st->zone_sub | 0x10);
+    save.zone_flags = (uint8_t)(0x10u | (st->zone_sub & 0x0Fu));
     save.current_char_index = (uint16_t)st->current_char_index;
     memcpy(save.party, st->party_records, sizeof(save.party));
     memcpy(&save.globals, &st->save_globals, sizeof(save.globals));
@@ -2020,6 +2008,10 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
                     dk_eng_FUN_1c82_1027(st, rec);
                 rec->unk_54[0] = 0x20;
                 rec->unk_54[1] = (uint8_t)spell;
+                /* Mirror the original hotkey selection,
+                 * which also records the spell in the
+                 * weapon/spell toggle restore slot. */
+                rec->class_group = (uint8_t)spell;
                 rec->unk_39 = (uint8_t)(rec->unk_39 | 1u);
                 g_qol_overlay = 0;
             }
@@ -3251,12 +3243,11 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
     if (dk_eng_FUN_13ad_17ea(st) == 1) {
         st->sound_mode = 0x4D41;
         local_4 = 2;
-        (void)drak_sound_init();
     } else {
         st->sound_mode = 0x4D42;
         local_4 = 0;
-        (void)drak_sound_init();
     }
+    sound_init_for_mode(st);
     /* The driver workspace (2c84:0008 0x1C20 / 0x80C into unk_7056)
      * is platform-owned in the port; the slot stays {0, 0}. */
     st->unk_7056.offset = 0;
@@ -3520,7 +3511,11 @@ void dk_eng_FUN_2998_0234(dk_engine_state_t *st, int a, int b,
                           int step, int div)
 {
     int shift;
-    if (!st)
+    /* The sky buffer holds 64 entries (installed at DAC
+     * 128 with count 64); a step outside it wrote into the
+     * neighbouring DGROUP fields, wrapping the offset for
+     * extreme steps. */
+    if (!st || step < 0 || step >= 64)
         return;
     for (shift = 8; shift >= 0; shift -= 4) {
         int v = dk_eng_FUN_2998_0216(((a >> shift) & 0xF) << 2,
@@ -3550,6 +3545,13 @@ void dk_eng_FUN_2998_0316(const uint8_t *pal, uint8_t *out, int start,
     int i;
     if (!pal || !out || count <= 0 || start < 0 || start > 256 ||
         count > 256)
+        return;
+    /* Entries past the 256-colour palette do not
+     * exist; start + count beyond it read past the source
+     * palette (and wrote past a 768-byte destination). */
+    if (count > 256 - start)
+        count = 256 - start;
+    if (count <= 0)
         return;
     pal += start * 3;
     for (i = 0; i < count * 3; i++) {
@@ -4059,7 +4061,7 @@ void dk_eng_FUN_1055_0633(dk_engine_state_t *st)
         dk_view_struct_t *vs = &vb.structs[local_1a];
         int local_14 = uVar4, local_12 = uVar5;
         uint8_t uVar6;
-        size_t shape_off;
+        size_t shape_off, shape_need;
         local_c = iVar8;
         bVar2 = dg_u8(st, (uint16_t)((int)cVar1 * 4 + 0x332 + local_1a));
         if ((bVar2 & 1u) != 0) {
@@ -4092,9 +4094,27 @@ void dk_eng_FUN_1055_0633(dk_engine_state_t *st)
                                                g_shape_53e2_off +
                                                (size_t)uVar6 * 2)
                         : g_exte_len;
+        /* 02a4 reads the 2 header bytes, then the flag and
+         * point arrays at +6+src[0] (plus 3*count more when
+         * view-code bit 0x40 is set), with count capped at 32.
+         * Validate that whole capped layout against the
+         * remaining buffer, and that the offset fits the u16
+         * farptr slot below, before calling it; a corrupt
+         * shape offset near the end otherwise reads past the
+         * exterior buffer. */
+        shape_need = 0;
+        if (shape_off < g_exte_len && g_exte_len - shape_off >= 2) {
+            size_t count = g_exte_buf[shape_off + 1];
+            if (count > 32) count = 32;
+            shape_need = 6u + g_exte_buf[shape_off] + 3u * count;
+            if ((st->save_globals.unk_e4[6] & 0x40u) != 0)
+                shape_need += 3u * count;
+        }
         if (local_14 < 0 || local_12 < 0 ||
             local_14 > 0x3FFF || local_12 > 0x3FFF ||
-            shape_off >= g_exte_len) {
+            shape_off >= g_exte_len || shape_off > 0xFFFFu ||
+            shape_need == 0 ||
+            shape_need > g_exte_len - shape_off) {
             vs->unk_a2 = 0;
             vs->unk_a0 = 0;
         } else {
@@ -4246,6 +4266,12 @@ void dk_eng_FUN_1055_0979(dk_engine_state_t *st)
 {
     if (!st)
         return;
+    /* Unregister the previous registration first, as the
+     * neighbouring loaders do, so repeated setup without the
+     * matching teardown stays slot-neutral. */
+    if (g_decode_blob.segment != 0)
+        dk_eng_renderer_unregister_blob(g_decode_blob);
+    g_decode_blob = (dk_farptr_t){ 0, 0 };
     g_decode_blob =
         dk_eng_renderer_register_blob(g_decode_buf, sizeof(g_decode_buf));
     st->unk_4fae = g_decode_blob;
@@ -4275,6 +4301,8 @@ static void clear_exte_slots(dk_engine_state_t *st)
     st->unk_4fda = (dk_farptr_t){ 0, 0 };
     st->unk_4fea = (dk_farptr_t){ 0, 0 };
     st->unk_4ff2 = (dk_farptr_t){ 0, 0 };
+    st->unk_4fc6 = 0;
+    st->unk_4fc8 = 0;
     dk_eng_set_shape_data_ex(NULL, 0, NULL, 0);
 }
 
@@ -4351,13 +4379,17 @@ void dk_eng_FUN_1055_0a5b(dk_engine_state_t *st)
         free(table);
         return;
     }
-    /* Entries 0..4 must point inside the decoded file before any
+    /* Entries 0..4 must point inside the decoded file and fit
+     * the u16 farptr offsets they are installed into before any
      * slot is installed (a corrupt table installed
-     * bogus sprite farptrs and only failed later, if at all). */
+     * bogus sprite farptrs and only failed later, if at all;
+     * an oversized decode past 64 KiB would truncate the
+     * offset and point into the wrong part of the buffer). */
     {
         int i;
         for (i = 0; i < 5; i++) {
-            if ((size_t)read_u32(table + (size_t)i * 4) >= table_len) {
+            if ((size_t)read_u32(table + (size_t)i * 4) >= table_len ||
+                read_u32(table + (size_t)i * 4) > 0xFFFFu) {
                 free(table);
                 return;
             }
@@ -4404,6 +4436,14 @@ void dk_eng_FUN_1055_0a5b(dk_engine_state_t *st)
     g_shape_53c8_off =
         g_shape_53e2_off + (size_t)st->save_globals.unk_e4[1] * 2 +
         (size_t)local_e;
+    /* The derived shape-table offsets are installed into u16
+     * farptr slots (4fc6) and used as buffer offsets with
+     * lengths derived from them; fail closed rather than
+     * truncate one past 0xFFFF.  53c8 >= 4fc6 by construction,
+     * so bounding 53c8 bounds 4fc6 too. */
+    if (g_shape_4fb2_off > 0xFFFFu || g_shape_4fee_off > 0xFFFFu ||
+        g_shape_53e2_off > 0xFFFFu || g_shape_53c8_off > 0xFFFFu)
+        return;
     st->unk_4fc6 = (uint16_t)(g_shape_53e2_off +
                               (size_t)st->save_globals.unk_e4[1] * 2);
     st->unk_4fc8 = 0;

@@ -406,6 +406,10 @@ static void set_door(dk_engine_state_t *st, int idx, uint8_t flags,
 /* ------------------------------------------------------------------ */
 
 int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [engine_bin]\n", argv[0]);
+        return 2;
+    }
     const char *path =
         (argc > 1) ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
     long size = 0;
@@ -917,10 +921,11 @@ int main(int argc, char **argv) {
         dk_combat_set_rec_cnt_199(rec, 9);
         dk_combat_set_rec_flags_194(rec, 0x1234);
         dk_eng_FUN_1f9d_28e1(st, rec);
-        check(rec->unk_50 == 7 && rec->hp_cur == 0 &&
+        check(rec->unk_50 == 0 && rec->hp_cur == 3 &&
                   dk_combat_rec_cnt_199(rec) == 0 &&
                   dk_combat_rec_flags_194(rec) == 0,
-              "28e1: HP restored, countdown and flags cleared");
+              "28e1: +0x51 takes the saved HP, +0x50 clears, "
+              "countdown and flags cleared");
     }
 
     /* N. Reach / range / visibility (3241 / 32ba / 331d). */
@@ -3342,9 +3347,10 @@ int main(int argc, char **argv) {
         dk_combat_set_rec_flag_50(rec, 5);
         dk_combat_set_rec_flags_194(rec, 0x1234);
         dk_eng_FUN_1f9d_2b6c(st, rec);
-        check(dk_combat_rec_flag_50(rec) == 0 &&
+        check(rec->hp_cur == 5 &&
+                  dk_combat_rec_flag_50(rec) == 0 &&
                   dk_combat_rec_flags_194(rec) == 0,
-              "2b6c v!=0 dormant restores via 28e1");
+              "2b6c v!=0 dormant restores HP via 28e1");
     }
     reset_state(st, dgroup);
     {

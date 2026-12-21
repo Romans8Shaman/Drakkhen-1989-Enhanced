@@ -15,8 +15,12 @@ static void check(int ok, const char *msg)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     qol_spell_grid_t grid;
     qol_caster_info_t caster;
     qol_journal_t journal;
@@ -124,6 +128,19 @@ int main(void)
               strstr(buf, "Marker 10: not set") != NULL &&
               strstr(buf, "unlabelled") != NULL,
           "journal format verified state only");
+    {
+        char small[16];
+        int full = qol_journal_format(buf, sizeof(buf), &journal);
+        int need = qol_journal_format(small, sizeof(small), &journal);
+        check(need == full && need >= (int)sizeof(small) &&
+                  strlen(small) == sizeof(small) - 1,
+              "journal format truncation reports full length");
+        journal.zone_sub = 99;
+        qol_journal_format(buf, sizeof(buf), &journal);
+        check(strstr(buf, "Progress step (zone_sub): 14 of 14") != NULL,
+              "journal zone_sub clamped for display");
+        journal.zone_sub = 13;
+    }
     memset(fb, 0, sizeof(fb));
     qol_journal_draw(&journal, fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
                      &palette, 1);

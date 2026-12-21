@@ -444,6 +444,10 @@ static int read_file(const char *path, uint8_t **out, size_t *len)
 
 int main(int argc, char **argv)
 {
+    if (argc > 4) {
+        fprintf(stderr, "usage: %s [engine_bin] [perso] [game_dir]\n", argv[0]);
+        return 2;
+    }
     const char *engine_bin =
         argc > 1 ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
     const char *perso =

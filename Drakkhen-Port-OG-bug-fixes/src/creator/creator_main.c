@@ -211,6 +211,13 @@ void dk_creator_create_party(dk_creator_state_t *st)
     st->stat_bonus = 0;
     do {
         int i;
+        /* Reinitialise the records on every pass: the
+         * original initialised them once before this loop, so
+         * a discarded party leaked into the redo -- a fighter
+         * replaced by another class kept the fighter's sword
+         * in slot 5, and a shorter name kept the old name's
+         * tail bytes in the save. */
+        dk_creator_records_init(st->party);
         st->chars_created = 0;
         st->abort = 0;
         st->edited = 0;

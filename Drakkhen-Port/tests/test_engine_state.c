@@ -118,6 +118,10 @@ static unsigned char *read_file_copy(const char *path, long *out_size) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 2) {
+        fprintf(stderr, "usage: %s [engine_bin]\n", argv[0]);
+        return 2;
+    }
     const char *path = (argc > 1) ? argv[1] : DRAKKHEN_DEFAULT_ENGINE_BIN;
     unsigned char *bin;
     long bin_size = 0;

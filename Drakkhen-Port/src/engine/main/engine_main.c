@@ -118,7 +118,8 @@ static void usage(const char *prog)
 static const char *option_value(int argc, char **argv, int *i,
                                 const char *opt)
 {
-    if (*i + 1 >= argc || strncmp(argv[*i + 1], "--", 2) == 0) {
+    if (*i + 1 >= argc || argv[*i + 1][0] == '\0' ||
+        strncmp(argv[*i + 1], "--", 2) == 0) {
         fprintf(stderr, "drakkhen: %s requires a value\n", opt);
         return NULL;
     }
@@ -161,9 +162,16 @@ static void headless_abort(void *ctx)
 static int join_path(char *out, size_t out_size, const char *dir,
                      const char *name)
 {
-    size_t n = strlen(dir);
+    size_t n;
     int wrote;
-    if (n > 0 && dir[n - 1] == '/')
+    if (!dir || dir[0] == '\0' || !name || name[0] == '\0')
+        return -1;
+    n = strlen(dir);
+    if (dir[n - 1] == '/'
+#ifdef _WIN32
+        || dir[n - 1] == '\\'
+#endif
+        )
         wrote = snprintf(out, out_size, "%s%s", dir, name);
     else
         wrote = snprintf(out, out_size, "%s/%s", dir, name);

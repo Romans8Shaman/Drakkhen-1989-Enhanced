@@ -26,8 +26,12 @@ static dk_item_t item(int id, int flags)
     return it;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     dk_char_record_t party[DK_PARTY_SIZE];
     qol_inventory_snapshot_t snap;
     int i, n;

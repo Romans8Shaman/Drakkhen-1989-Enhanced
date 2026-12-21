@@ -127,7 +127,9 @@ bool drak_script_inject_key_tap(int key)
 
 void drak_script_set_key(int key, int down)
 {
-    if (key >= 0 && key < DK_SCRIPT_MAX_KEY &&
+    /* Key 0 is DRAK_KEY_NONE, never a held key: the SDL2
+     * drak_key_is_down reports it false, so the stub must too. */
+    if (key > 0 && key < DK_SCRIPT_MAX_KEY &&
         s_held[key] != (down != 0)) {
         s_held[key] = down != 0;
         s_held_count += down ? 1 : -1;
@@ -136,7 +138,7 @@ void drak_script_set_key(int key, int down)
 
 bool drak_script_key_is_down(int key)
 {
-    if (key < 0 || key >= DK_SCRIPT_MAX_KEY)
+    if (key <= 0 || key >= DK_SCRIPT_MAX_KEY)
         return false;
     return s_held[key];
 }
@@ -216,4 +218,5 @@ void drak_script_clear(void)
     s_held_count = 0;
     s_joy_present = false;
     s_joy_count = 0;
+    drak_platform_reset_mouse_buttons();
 }

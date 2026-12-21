@@ -57,13 +57,22 @@ static bool rend_join_path(char *out, size_t out_len,
      * containing a separator or drive colon -- e.g.
      * "../secret" -- must not escape the game directory,
      * matching the other renderer loaders. */
-    if (!name[0] || strchr(name, '/') || strchr(name, '\\') ||
-        strchr(name, ':'))
+    if (!name[0] || strcmp(name, ".") == 0 ||
+        strcmp(name, "..") == 0 || strchr(name, '/'))
         return false;
+#ifdef _WIN32
+    /* Backslash/colon are separator/drive syntax only on
+     * Windows; on POSIX they are legal filename characters. */
+    if (strchr(name, '\\') || strchr(name, ':'))
+        return false;
+#endif
     dir_len = strlen(game_dir);
     name_len = strlen(name);
-    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/' ||
-             game_dir[dir_len - 1] == '\\') ? 0 : 1;
+    slash = (dir_len == 0 || game_dir[dir_len - 1] == '/'
+#ifdef _WIN32
+             || game_dir[dir_len - 1] == '\\'
+#endif
+             ) ? 0 : 1;
     if (dir_len + slash + name_len + 1 > out_len)
         return false;
     memcpy(out, game_dir, dir_len);
@@ -1539,10 +1548,16 @@ void dk_eng_FUN_1f9d_2eba(dk_engine_state_t *st, int idx, int base_x,
                           int base_y, dk_farptr_t sprite)
 {
     const uint8_t *coords;
+    int64_t off;
     if (!st)
         return;
-    coords = (const uint8_t *)dk_eng_dgroup_ptr_c(
-        st, (uint16_t)(0x1840u + (uint16_t)idx * 10));
+    /* The whole 6-byte coordinate entry must lie
+     * before the stack-alias region; the wrapped offset
+     * could land at its edge and the blit read past it. */
+    off = 0x1840 + (int64_t)idx * 10;
+    if (off < 0 || off + 6 > 0x70F0)
+        return;
+    coords = (const uint8_t *)dk_eng_dgroup_ptr_c(st, (uint16_t)off);
     if (!coords)
         return;
     dk_eng_FUN_1f9d_2e2f(st, 1, 4, coords, base_x, base_y, sprite);

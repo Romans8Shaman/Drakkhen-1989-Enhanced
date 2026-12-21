@@ -62,7 +62,7 @@ static uint16_t dg_u16(const dk_engine_state_t *st, uint16_t off)
 {
     const uint8_t *p;
     uint16_t v = 0;
-    if (!st)
+    if (!st || (uint32_t)off + 2u > 0x70F0u)
         return 0;
     p = (const uint8_t *)dk_eng_dgroup_ptr_c(st, off);
     if (p)
@@ -244,6 +244,58 @@ static uint8_t *g_overlay_save_dst = NULL;
 static size_t g_overlay_save_dst_len = 0; 
 static int g_overlay_ptr_x = -1; /* last drawn pointer position */
 static int g_overlay_ptr_y = -1;
+/* A pre-present capture is waiting for its post-present
+ * restore.  Without this, a present whose pointer is
+ * off-screen (so pre-present captures nothing) still
+ * restored the previous capture over the new frame --
+ * and into the previous draw target, which may since
+ * have been unregistered and freed. */
+static bool g_overlay_restore_pending = false;
+
+static void overlay_clear_save(void)
+{
+    g_overlay_save_w = 0;
+    g_overlay_save_h = 0;
+    g_overlay_save_dst = NULL;
+    g_overlay_save_dst_len = 0;
+    g_overlay_restore_pending = false;
+}
+
+/* The saved destination is a raw pointer into whatever
+ * buffer was the draw target at capture time.  It may
+ * only be written again while that buffer is still a
+ * known live buffer: one of the static buffers, the
+ * current draw target, or a still-registered blob. */
+static bool overlay_save_dst_valid(void)
+{
+    const uint8_t *dst = g_overlay_save_dst;
+    int i;
+    if (!dst)
+        return false;
+    if ((dst >= g_buf_draw &&
+         (size_t)(dst - g_buf_draw) <= DK_ENG_BUFFER_SIZE &&
+         g_overlay_save_dst_len <=
+             DK_ENG_BUFFER_SIZE - (size_t)(dst - g_buf_draw)) ||
+        (dst >= g_buf_visible &&
+         (size_t)(dst - g_buf_visible) <= DK_ENG_BUFFER_SIZE &&
+         g_overlay_save_dst_len <=
+             DK_ENG_BUFFER_SIZE - (size_t)(dst - g_buf_visible)))
+        return true;
+    if (dst >= g_target &&
+        (size_t)(dst - g_target) <= g_target_len &&
+        g_overlay_save_dst_len <=
+            g_target_len - (size_t)(dst - g_target))
+        return true;
+    for (i = 0; i < DK_BLOB_SLOTS; i++) {
+        const uint8_t *base = g_blob_base[i];
+        if (base && dst >= base &&
+            (size_t)(dst - base) <= g_blob_len[i] &&
+            g_overlay_save_dst_len <=
+                g_blob_len[i] - (size_t)(dst - base))
+            return true;
+    }
+    return false;
+}
 
 /* The attached state pointer for the no-state overlay functions
  * (the same pattern screens uses for dk_inventory_enter_save).
@@ -340,6 +392,12 @@ static dk_farptr_t register_blob_owned_flag(const uint8_t *base,
              * re-register static buffers at a fixed length,
              * so exact assignment preserves semantics. */
             g_blob_len[i] = len;
+            if (g_overlay_save_dst &&
+                g_overlay_save_dst >= base &&
+                (size_t)(g_overlay_save_dst - base) +
+                        g_overlay_save_dst_len >
+                    len)
+                overlay_clear_save();
             /* Ownership follows the latest
              * registration exactly, like the length. */
             g_blob_owned[i] = owned;
@@ -392,6 +450,11 @@ void dk_eng_renderer_unregister_blob(dk_farptr_t fp)
      * the unrelated blob that reused the slot. */
     int slot = blob_slot_for_segment(fp.segment);
     if (slot >= 0) {
+        if (g_overlay_save_dst && g_blob_base[slot] &&
+            g_overlay_save_dst >= g_blob_base[slot] &&
+            (size_t)(g_overlay_save_dst - g_blob_base[slot]) <
+                g_blob_len[slot])
+            overlay_clear_save();
         g_blob_base[slot] = NULL;
         g_blob_len[slot] = 0;
         g_blob_owned[slot] = false;
@@ -2453,9 +2516,7 @@ void dk_set_overlay_mode(int mode)
     if (mode == 0) {
         if (g_overlay_flag != -1) {
             g_overlay_flag = -1;
-            g_overlay_save_w = 0;
-            g_overlay_save_h = 0;
-            g_overlay_save_dst = NULL;
+            overlay_clear_save();
             if (st)
                 st->unk_3640[0x30] = 1; /* DGROUP 0x3670 */
         }
@@ -2493,6 +2554,7 @@ void dk_eng_FUN_2ac6_02be(dk_engine_state_t *st)
         return;
     g_overlay_installed = true;
     g_overlay_flag = 0;
+    overlay_clear_save();
     st->unk_3dfe = 0x2ED;
     st->unk_3e00 = 0x2BBD + 9;
     st->unk_3e02 = 0x300;
@@ -2506,6 +2568,7 @@ void dk_eng_FUN_2ac6_03ea(dk_engine_state_t *st)
         return;
     g_overlay_installed = true;
     g_overlay_flag = 0;
+    overlay_clear_save();
     st->unk_3dfe = 0x40C;
     st->unk_3e00 = 0x2BBD + 9;
     st->unk_3e02 = 0x300;
@@ -2554,7 +2617,7 @@ void dk_eng_FUN_2ac6_040d(dk_engine_state_t *st)
     uint8_t *dst;
     (void)st;
     if (g_overlay_save_w <= 0 || g_overlay_save_h <= 0 ||
-        !g_overlay_save_dst)
+        !overlay_save_dst_valid())
         return;
     dst = g_overlay_save_dst;
     for (row = 0; row < g_overlay_save_h; row++) {
@@ -2589,8 +2652,10 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
         return;
     x = st->pointer_state.ptr_x;
     y = st->pointer_state.ptr_y;
-    if (x < 0 || y < 0 || x >= DRAK_VIDEO_W || y >= DRAK_VIDEO_H)
+    if (x < 0 || y < 0 || x >= DRAK_VIDEO_W || y >= DRAK_VIDEO_H) {
+        g_overlay_restore_pending = false;
         return;
+    }
     g_overlay_save_w = 16;
     g_overlay_save_h = 16;
     if (x + 16 > DRAK_VIDEO_W)
@@ -2619,6 +2684,7 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     }
     g_overlay_ptr_x = x;
     g_overlay_ptr_y = y;
+    g_overlay_restore_pending = true;
     /* The pointer sprite draw goes here once its blob is
      * recovered (see NOTES.md); until then the dance captures
      * and restores the background without drawing a sprite. */
@@ -2631,8 +2697,8 @@ void dk_eng_overlay_post_present(dk_engine_state_t *st)
         return;
     /* Erase the pointer sprite by restoring the saved
      * background into the draw buffer. */
-    if (g_overlay_save_dst && g_overlay_save_w > 0 &&
-        g_overlay_save_h > 0) {
+    if (g_overlay_restore_pending && overlay_save_dst_valid() &&
+        g_overlay_save_w > 0 && g_overlay_save_h > 0) {
         for (row = 0; row < g_overlay_save_h; row++) {
             size_t off = (size_t)row * DRAK_VIDEO_W;
             size_t n = (size_t)g_overlay_save_w;
@@ -2644,6 +2710,7 @@ void dk_eng_overlay_post_present(dk_engine_state_t *st)
                    g_overlay_save + (size_t)row * 16, n);
         }
     }
+    g_overlay_restore_pending = false;
     /* If the pointer moved, capture the background from the
      * visible page at the new position and redraw there. */
     x = st->pointer_state.ptr_x;

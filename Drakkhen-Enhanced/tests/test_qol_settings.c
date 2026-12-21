@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_settings.h"
@@ -46,8 +50,12 @@ static bool file_exists(const char *path)
     return f != NULL;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     qol_settings_t s, loaded;
     int i, key, x, y;
     char name[16];
@@ -555,6 +563,50 @@ int main(void)
     }
     /* Loading a directory is not a successful read. */
     CHECK(!qol_settings_load(".", &s));
+#ifndef _WIN32
+    /* A FIFO settings file is rejected, not opened (the open
+     * would block), and saving over it fails untouched. */
+    remove(k_path);
+    CHECK(mkfifo(k_path, 0600) == 0);
+    CHECK(!qol_settings_load(k_path, &s));
+    qol_settings_defaults(&s);
+    CHECK(!qol_settings_save(k_path, &s));
+    remove(k_path);
+    /* An oversized settings file is rejected, not looped. */
+    {
+        FILE *f = fopen(k_path, "w");
+        int i4;
+        CHECK(f != NULL);
+        if (f) {
+            for (i4 = 0; i4 < 20000; i4++)
+                fputs("# padding padding padding padding padding "
+                      "padding padding padding padding padding\n", f);
+            fclose(f);
+        }
+        CHECK(!qol_settings_load(k_path, &s));
+        CHECK(!qol_settings_save(k_path, &s));
+    }
+#endif
+
+    /* A settings struct filled from arbitrary bytes holds
+     * bool fields with values other than 0/1; sanitising
+     * normalises them instead of reading an invalid bool. */
+    {
+        qol_settings_t corrupt;
+        qol_audio_settings_t audio;
+        memset(&corrupt, 0xA5, sizeof(corrupt));
+        qol_settings_sanitize(&corrupt);
+        CHECK(corrupt.fullscreen && corrupt.mute &&
+              corrupt.controls.mouse_swap_buttons &&
+              corrupt.graphics.linear_filter &&
+              corrupt.sound.mono && corrupt.movement.run_enabled &&
+              corrupt.accessibility.sticky_buttons &&
+              corrupt.help.friendly_protection);
+        qol_settings_set_current(&corrupt);
+        qol_settings_audio_snapshot(&audio);
+        CHECK(audio.mute && audio.sound.mono);
+        qol_settings_reset_current();
+    }
 
     remove(k_path);
     printf("test_qol_settings: %d checks, %d failures\n",

@@ -78,12 +78,26 @@ static int dk_rand_n(int n)
 
 /* Join game_dir and a filename into a DRAK_PATH_MAX path (scripts pattern).
  * A NULL or empty game_dir means "the bare name" (a relative path,
- * matching the original's DOS current-directory behaviour). */
+ * matching the original's DOS current-directory behaviour).
+ * The name must be a plain basename: it comes from the live
+ * filename table (or the drk name slots), so a corrupt entry
+ * such as "../outside.sav" must not read or write outside the
+ * game directory.  Backslash and colon are separators/drive
+ * syntax only on Windows; on POSIX they are legal filename
+ * characters and stay usable. */
 static int join_game_path(char *dst, size_t dst_len, const char *game_dir,
                           const char *name)
 {
     size_t dl = game_dir ? strlen(game_dir) : 0;
-    size_t nl = strlen(name);
+    size_t nl;
+    if (!name || name[0] == '\0' || strcmp(name, ".") == 0 ||
+        strcmp(name, "..") == 0 || strchr(name, '/') != NULL)
+        return 0;
+#ifdef _WIN32
+    if (strchr(name, '\\') != NULL || strchr(name, ':') != NULL)
+        return 0;
+#endif
+    nl = strlen(name);
     if (dl == 0) {
         if (nl + 1 > dst_len) return 0;
         memcpy(dst, name, nl + 1);
@@ -143,6 +157,34 @@ static const char *dk_filename(dk_engine_state_t *st, int idx)
     return dk_filenames[idx];
 }
 
+/* Preflight the three save files as a set before any of them
+ * is replaced: every target must be writable (not blocked by
+ * a directory, a non-regular or read-only file, or ambiguous
+ * case spellings) and no two may be the same file through
+ * links, where writing each in turn would leave every name
+ * holding the last member's bytes. */
+static int save_trio_preflight(dk_engine_state_t *st,
+                               const char *game_dir)
+{
+    static const int idx[3] = { DK_FILE_PERSO_SAV, DK_FILE_OBJET_SAV,
+                                DK_FILE_ACTIV_SAV };
+    char paths[3][DRAK_PATH_MAX];
+    int i, j;
+    for (i = 0; i < 3; i++) {
+        const char *name = dk_filename(st, idx[i]);
+        if (!join_game_path(paths[i], sizeof(paths[i]), game_dir,
+                            name))
+            return 0;
+        if (drak_path_replace_state_utf8(paths[i]) == 2)
+            return 0;
+    }
+    for (i = 0; i < 3; i++)
+        for (j = i + 1; j < 3; j++)
+            if (drak_paths_same_file_utf8(paths[i], paths[j]))
+                return 0;
+    return 1;
+}
+
 /* Monster heap buffer for FUN_1f9d_1126 / the 2d8c table accessors.
  * The original farmallocs 35000 bytes at 1126 and the heap is real
  * memory from then on.  The port registers the buffer as a
@@ -189,7 +231,10 @@ static int dk_table_entry(dk_engine_state_t *st, dk_farptr_t table, int idx,
     if (table.segment == DK_DGROUP_SEG) {
         base = dk_eng_farptr_c(st, table);
         if (!base) return 0;
-        table_len = sizeof(*st) - (size_t)table.offset;
+        /* Stop at the stack-alias region, which is
+         * not game state; the full struct length let a
+         * corrupt entry target read header bytes from there. */
+        table_len = DK_ENGINE_STACK_ALIAS - (size_t)table.offset;
     } else if (table.segment == 0 && s_monster_alloc) {
         if ((size_t)table.offset >= s_monster_len) return 0;
         base = s_monster_alloc + table.offset;
@@ -328,11 +373,26 @@ int dk_eng_drk_file_open(dk_engine_state_t *st, const char *game_dir)
     st->file_callback_ptr.offset = 0;
     st->file_callback_ptr.segment = 0;
     for (i = 0; i < 8; i++) {
-        const char *nm = dk_eng_dgroup_ptr_c(st, 0x05E2u + (size_t)i * 5u);
+        const char *slot = dk_eng_dgroup_ptr_c(st, 0x05E2u + (size_t)i * 5u);
+        char slot_name[6];
         char fallback[16]; /* See creator_main.c */
+        const char *nm;
         size_t len = 0;
         uint8_t *data;
-        if (!nm || nm[0] == '\0') {
+        /* Each name lives in a 5-byte slot ("drk1" plus NUL);
+         * copy it bounded instead of trusting a NUL to exist
+         * before the end of DGROUP. */
+        slot_name[0] = '\0';
+        if (slot) {
+            size_t k;
+            for (k = 0; k < 5 && slot[k] != '\0'; k++)
+                slot_name[k] = slot[k];
+            slot_name[k] = '\0';
+            if (k == 5)
+                slot_name[0] = '\0'; /* unterminated slot */
+        }
+        nm = slot_name;
+        if (nm[0] == '\0') {
             snprintf(fallback, sizeof(fallback), "drk%d", i + 1);
             nm = fallback;
         }
@@ -387,7 +447,8 @@ void dk_eng_drk_file_close(int handle)
 /* 13ad:086c save_load (CSV: caseD_0) — save the adventure: marshal the
  * party/save-globals/counters into a dk_perso_save_t, XOR-encode it
  * (dk_save_encode, checksum at +0x7C8), write perso.sav (entry 9),
- * then write objet.sav and activ.sav.  Returns 1 on success.
+ * then write objet.sav and activ.sav.  Returns 1 only when
+ * all three writes succeed.
  * (Divergence: the original XOR-encodes the DGROUP marshal buffer in
  * place (save_marshal_bufptr, DS:0x53F4); the port encodes a stack
  * copy.  Buffer location only.) */
@@ -415,12 +476,19 @@ int dk_eng_save_load(dk_engine_state_t *st, const char *game_dir)
     memcpy(&sv.quest_counters, st->quest_counters, sizeof(sv.quest_counters));
     dk_save_encode((uint8_t *)&sv);
 
+    /* The trio is one save: preflight every member, write the
+     * side files first and perso.sav last as the commit point,
+     * and report failure when any member cannot be written.
+     * Writing perso.sav first and ignoring the side results
+     * reported success beside stale or blocked objet/activ
+     * files, which the next load then read as current. */
+    if (!save_trio_preflight(st, game_dir)) return 0;
+    if (!dk_eng_FUN_2645_0db5(st, game_dir)) return 0;
+    if (!dk_eng_script_save_active(st, game_dir)) return 0;
     name = dk_filename(st, DK_FILE_PERSO_SAV);
     written = dk_write_game_file(game_dir, name, (const uint8_t *)&sv,
                                  DK_PERSO_SIZE);
     if (!written) return 0;
-    (void)dk_eng_FUN_2645_0db5(st, game_dir);
-    (void)dk_eng_script_save_active(st, game_dir);
     return 1;
 }
 
@@ -2219,11 +2287,12 @@ int dk_eng_script_save_blocks(dk_engine_state_t *st, const char *game_dir,
     int ok = 0;
 
     /* Fail-closed ACTIV bounds (mirror of load_blocks):
-     * at most 6 groups, 360 bytes total, every block header and
-     * data buffer inside DGROUP.  On any violation nothing is
-     * written, so a corrupt group table cannot truncate or
-     * over-read into activ.sav. */
-    if (!table || count < 0 || count > 6) return 0;
+     * exactly 6 groups totalling exactly 360 bytes, every
+     * block header and data buffer inside DGROUP.  On any
+     * violation nothing is written, so a corrupt group table
+     * cannot truncate activ.sav to a size the loader rejects,
+     * or over-read into it. */
+    if (!table || count != 6) return 0;
     for (i = 0; i < count; i++) {
         dk_farptr_t block_fp;
         const uint8_t *block;
@@ -2245,16 +2314,15 @@ int dk_eng_script_save_blocks(dk_engine_state_t *st, const char *game_dir,
             goto done;
         data = dk_eng_farptr_c(st, data_fp);
         if (!data) goto done;
-        {
+        if (n > 0) {
             uint8_t *nb = realloc(buf, total + n);
             if (!nb) goto done;
             buf = nb;
-        }
-        if (n > 0) {
             memcpy(buf + total, data, n);
             total += n;
         }
     }
+    if (total != 360u) goto done;
     {
         const char *name = dk_filename(st, DK_FILE_ACTIV_SAV);
         ok = dk_write_game_file(game_dir, name, buf ? buf : (const uint8_t *)"",

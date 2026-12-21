@@ -191,8 +191,12 @@ static void check_stage54_helpers(void)
     CHECK(colors[0].r == 0x5A);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
+        return 2;
+    }
     drak_event evs[32];
     int n;
     check_stage50_helpers();
@@ -225,6 +229,10 @@ int main(void)
         CHECK(n == 1 && evs[0].type == DRAK_EVENT_KEY_UP);
         CHECK(!drak_key_is_down(DRAK_KEY_RETURN));
         CHECK(!drak_key_is_down(DRAK_KEY_NONE));
+        /* Key 0 is never a held key in either build. */
+        drak_script_set_key(DRAK_KEY_NONE, 1);
+        CHECK(!drak_key_is_down(DRAK_KEY_NONE));
+        CHECK(!drak_script_input_active());
         CHECK(!drak_key_is_down(-1));
         CHECK(!drak_key_is_down(100000));
     }
@@ -382,6 +390,37 @@ int main(void)
     push_key(SDL_SCANCODE_RETURN, 0, 0, 0);
     n = drain(evs, 32);
     CHECK(n == 2);
+    /* Enter pressed before Alt: the Alt-modified release is
+     * delivered, not consumed, or Return stays held forever. */
+    push_key(SDL_SCANCODE_RETURN, 1, 0, 0);
+    n = drain(evs, 32);
+    CHECK(n == 1 && evs[0].type == DRAK_EVENT_KEY_DOWN);
+    push_key(SDL_SCANCODE_RETURN, 0, 0, KMOD_LALT);
+    n = drain(evs, 32);
+    CHECK(n == 1 && evs[0].type == DRAK_EVENT_KEY_UP &&
+          evs[0].key == DRAK_KEY_RETURN);
+    /* A motion event's button mask is the held level: a
+     * release outside the window clears the mask. */
+    push_button(SDL_BUTTON_LEFT, 1, 480, 300);
+    n = drain(evs, 32);
+    CHECK(n == 1);
+    {
+        int mx, my;
+        uint32_t buttons = 0;
+        SDL_Event e;
+        drak_mouse_state(&mx, &my, &buttons);
+        CHECK(buttons == 1u);
+        memset(&e, 0, sizeof(e));
+        e.type = SDL_MOUSEMOTION;
+        e.motion.x = 480;
+        e.motion.y = 300;
+        e.motion.state = 0; /* released outside */
+        SDL_PushEvent(&e);
+        n = drain(evs, 32);
+        CHECK(n == 1 && evs[0].type == DRAK_EVENT_MOUSE_MOVE);
+        drak_mouse_state(&mx, &my, &buttons);
+        CHECK(buttons == 0u);
+    }
 
     /* Resize: the window is resizable, and mouse mapping follows
      * the letterbox (1280x600 -> 3x picture centred, 160px bars;
@@ -532,10 +571,15 @@ int main(void)
             CHECK(n == 0);
             drak_platform_set_headless(1);
         } else {
+            /* CTest sets the dummy drivers, so under that
+             * setting a non-dummy/non-software renderer means
+             * the readback check silently did not run. */
+            const char *want = getenv("SDL_VIDEODRIVER");
             printf("test_platform_input: present readback skipped "
                    "(driver=%s renderer=%s; needs dummy+software)\n",
                    driver ? driver : "(null)",
                    info.name ? info.name : "(null)");
+            CHECK(!(want && strcmp(want, "dummy") == 0));
         }
     }
 #endif /* DRAKKHEN_TEST_HAVE_SDL2 */
@@ -813,6 +857,18 @@ int main(void)
 #endif
 
     drak_platform_shutdown();
+#if defined(DRAKKHEN_TEST_HAVE_SDL2)
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    /* Turning headless off resets the dummy-driver hints the
+     * headless init set, so a later interactive init in this
+     * process does not keep opening dummy drivers. */
+    drak_platform_set_headless(0);
+    if (!getenv("SDL_VIDEODRIVER")) {
+        const char *hint = SDL_GetHint(SDL_HINT_VIDEODRIVER);
+        CHECK(hint == NULL || strcmp(hint, "dummy") != 0);
+    }
+#endif
+#endif
     printf("test_platform_input: %d checks, %d failures\n", checks,
            failures);
     return failures ? 1 : 0;

@@ -14,9 +14,25 @@ void qol_help_defaults(qol_help_settings_t *out)
     out->auto_pause = true;
     out->autosave_enabled = false; /* No unprompted writes */
 }
+
+/* A bool field filled from arbitrary bytes (a hand-built or
+ * corrupt settings struct) can hold a value other than 0/1;
+ * reading it as bool is undefined behaviour, so sanitising
+ * normalises it through its byte representation first. */
+static void normalize_bool(bool *value)
+{
+    unsigned char byte;
+    memcpy(&byte, value, sizeof(byte));
+    *value = byte != 0;
+}
+
 void qol_help_sanitize(qol_help_settings_t *s)
 {
     if (!s) return;
+    normalize_bool(&s->durability_warning);
+    normalize_bool(&s->friendly_protection);
+    normalize_bool(&s->auto_pause);
+    normalize_bool(&s->autosave_enabled);
     if (s->breakage_percent < 0) s->breakage_percent = 0;
     if (s->breakage_percent > 400) s->breakage_percent = 400;
     if (s->wait_ticks < 1) s->wait_ticks = 1;

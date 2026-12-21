@@ -2515,7 +2515,28 @@ static void test_1e21_139c(const char *game_dir)
           blobs_before, dk_eng_renderer_blob_count());
 }
 
-/* ---- 29f7 view: code, movement, turning, input ---- */
+/* A filename table installed near the DGROUP end (corrupt
+ * state) must not be read past the allocation for entry 0 or
+ * entry 25, and an unterminated name resolves to no file. */
+static void test_1e21_139c_corrupt_table(const char *game_dir)
+{
+    dk_engine_state_t st;
+    int i;
+    fresh(&st);
+    stubs_reset();
+    rng_reset();
+    st.filename_table_ptr.offset = 0x70EE;
+    st.filename_table_ptr.segment = DK_DGROUP_SEG;
+    for (i = 0x70EE; i < 0x7550; i++)
+        ((uint8_t *)&st)[i] = 'A';
+    st.unk_3544 = 1;
+    st.sound_mode = 0x4D41;
+    st.unk_1b0a = 0;
+    dk_eng_FUN_1e21_139c(&st, game_dir);
+    check(g_n_1055_0f53 == 1 && g_1055_0f53_filename == NULL,
+          "139c: corrupt table entry 25 resolves to NULL");
+}
+
 static void test_29f7_view_code(void)
 {
     dk_engine_state_t st;
@@ -3169,6 +3190,10 @@ static void dk_test_touch_unasserted_recorders(void)
 
 int main(int argc, char **argv)
 {
+    if (argc > 3) {
+        fprintf(stderr, "usage: %s [game_dir] [engine_bin]\n", argv[0]);
+        return 2;
+    }
     dk_test_touch_unasserted_recorders();
     const char *game_dir = "Drakkhen/game";
     const char *bin = "unpacked/DRAKM.01.bin";
@@ -3179,8 +3204,8 @@ int main(int argc, char **argv)
         bin = argv[2];
 
     if (!load_dgroup(bin, &g_template)) {
-        printf("SKIP: cannot load the DGROUP image from %s\n", bin);
-        return 0;
+        printf("FAIL: cannot load the DGROUP image from %s\n", bin);
+        return 1;
     }
 
     /* Real sprite blob for the 29f7:039e blits (sprites 5, 15). */
@@ -3217,6 +3242,7 @@ int main(int argc, char **argv)
     test_1e21_08c1();
     test_1e21_0c21(game_dir);
     test_1e21_139c(game_dir);
+    test_1e21_139c_corrupt_table(game_dir);
     test_29f7_view_code();
     test_29f7_pipeline();
     test_29f7_shape_view();
