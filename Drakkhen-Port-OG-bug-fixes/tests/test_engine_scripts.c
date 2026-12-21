@@ -98,6 +98,10 @@
 #define DRAKKHEN_DEFAULT_ENGINE_BIN "unpacked/DRAKM.01.bin"
 #endif
 
+/* Declared at file scope: a block-scope extern function
+ * declaration is MSVC warning C4210 under /W4. */
+void dk_eng_screens_set_game_dir(const char *dir);
+
 #define DK_ENGINE_BIN_SIZE 159904u
 #define DK_MZ_HEADER_SIZE  0x2A00u
 #define DK_DGROUP_IMG_OFF  0x1FD40u
@@ -1838,7 +1842,6 @@ static void test_actions(dk_engine_state_t *st, const char *game_dir) {
     check(dk_eng_script_extract(st, 0x56, 0x60, 0) == 0x02,
           "1054 case 11: 0f25 param is var 0x56 = entry 2 (mode 1)");
     {
-        extern void dk_eng_screens_set_game_dir(const char *dir);
         dk_eng_screens_set_game_dir(game_dir);
         st->unk_676a = 0;
         st->pointer_state.last_scancode = 0;
