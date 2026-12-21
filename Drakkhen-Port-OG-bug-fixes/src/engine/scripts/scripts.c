@@ -514,6 +514,7 @@ void dk_eng_script_cond(dk_engine_state_t *st, int advance) {
      * The operands are still resolved (and the stub still called)
      * exactly as the original does. */
     (void)op;
+    (void)si;
     (void)di;
     flag = (recval & 0x80000000u) ? 1 : 0;
     flag ^= dk_eng_script_stub_compare();
@@ -621,7 +622,8 @@ int dk_eng_script_arith(int a, int op, int b) {
         return (int16_t)(sa / sb);
     case 4:
         /* Low word of the product (same for signed/unsigned mul). */
-        return (int16_t)((uint16_t)sa * (uint16_t)sb);
+        return (int16_t)(uint16_t)((uint32_t)(uint16_t)sa *
+                                    (uint32_t)(uint16_t)sb);
     case 5:
         return (int16_t)(sa | sb);
     case 6:
@@ -1279,6 +1281,7 @@ void dk_eng_script_free_chunk(dk_engine_state_t *st) {
 /* ------------------------------------------------------------------ */
 int dk_eng_script_load_vars(dk_engine_state_t *st, const char *game_dir) {
     uint8_t *file = NULL;
+    if (!st) return 0; /* keep any installed buffer untouched */
     size_t file_len = 0;
     uint8_t *base;
     uint8_t *alloc;
@@ -1428,7 +1431,7 @@ int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
      * file or corrupt group table leaves the live script state
      * untouched instead of half-loaded.  An oversized file still
      * loads its first 360 bytes, as before. */
-    if (!table || count < 0 || count > 6) return 0;
+    if (!st || !table || count < 0 || count > 6) return 0;
     file = read_game_file(game_dir, dk_filenames[DK_FILE_ACTIV_SAV],
                           &file_len);
     if (!file) return 0;
@@ -1688,6 +1691,7 @@ void dk_eng_script_sync_out(dk_engine_state_t *st, int group_idx) {
 /* 2435:02b9 -- load the script-state blocks (activ.sav).              */
 /* ------------------------------------------------------------------ */
 void dk_eng_script_load_active(dk_engine_state_t *st, const char *game_dir) {
+    if (!st) return;
     /* The result is ignored, as in the original. */
     (void)dk_eng_script_load_blocks(
         st, game_dir, st->unk_2490 + DK_GROUP_TABLE_SUB, 6);
@@ -1698,6 +1702,7 @@ void dk_eng_script_load_active(dk_engine_state_t *st, const char *game_dir) {
  * caller tests the result; load_active's callers ignore it. */
 int dk_eng_FUN_2435_02b9(dk_engine_state_t *st)
 {
+    if (!st) return 0;
     return dk_eng_script_load_blocks(
         st, s_scripts_game_dir, st->unk_2490 + DK_GROUP_TABLE_SUB, 6);
 }
@@ -1706,6 +1711,7 @@ int dk_eng_FUN_2435_02b9(dk_engine_state_t *st)
 /* 2435:02d7 -- save the script-state blocks (activ.sav, helpers).     */
 /* ------------------------------------------------------------------ */
 int dk_eng_script_save_active(dk_engine_state_t *st, const char *game_dir) {
+    if (!st) return 0;
     /* The save writer tests the result so a failed activ.sav
      * is not reported as a successful save; other callers may
      * still ignore it. */

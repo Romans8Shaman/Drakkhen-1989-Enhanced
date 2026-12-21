@@ -2513,6 +2513,10 @@ static void test_1e21_139c(const char *game_dir)
     check(dk_eng_renderer_blob_count() == blobs_before + 1,
           "139c: blob registration is balanced (reg %d, unreg %d)",
           blobs_before, dk_eng_renderer_blob_count());
+    /* Detach: the attached-state pointer must not outlive this
+     * stack state -- the next test's 139c read through it after
+     * this frame returned (ASan stack-use-after-scope). */
+    dk_eng_screens_attach_state(NULL);
 }
 
 /* A filename table installed near the DGROUP end (corrupt
@@ -2532,7 +2536,12 @@ static void test_1e21_139c_corrupt_table(const char *game_dir)
     st.unk_3544 = 1;
     st.sound_mode = 0x4D41;
     st.unk_1b0a = 0;
+    /* Regression: the attached screens state still points at
+     * test_1e21_139c's returned stack state.  139c must install
+     * the font from its own state, never through that stale
+     * attached pointer (ASan stack-use-after-return). */
     dk_eng_FUN_1e21_139c(&st, game_dir);
+    dk_eng_screens_attach_state(NULL);
     check(g_n_1055_0f53 == 1 && g_1055_0f53_filename == NULL,
           "139c: corrupt table entry 25 resolves to NULL");
 }

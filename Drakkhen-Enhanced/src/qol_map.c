@@ -661,9 +661,7 @@ int dk_qol_map_load_file(dk_qol_map_t *map, const char *path)
         return -1;
     /* Only a regular file: a FIFO sidecar would block the
      * open until a writer appears. */
-    if (!drak_is_regular_file_utf8(path))
-        return -1;
-    f = drak_fopen_utf8(path, "rb");
+    f = drak_fopen_regular_read_utf8(path);
     if (f == NULL)
         return -1;
     got = fread(buf, 1, sizeof(buf), f);

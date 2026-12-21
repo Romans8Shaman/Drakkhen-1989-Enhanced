@@ -5,6 +5,11 @@
 
 #include <errno.h>
 #include <stdint.h>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -151,6 +156,23 @@ dk_qol_save_result_t dk_qol_saves_slot_dir(const char *base_dir,
         (void)snprintf(sub, sizeof(sub), "autosave%d", slot.index);
     if (!join_path(buf, buf_len, base_dir, sub))
         return DK_QOL_SAVE_ERR_PATH_TOO_LONG;
+    /* An existing slot directory under a different case
+     * spelling is this slot, as with the member files: a save
+     * copied back as Slot2/ or QUICKSAVE/ (a Windows zip, a
+     * hand rename) was reported empty and the next write
+     * created a second slot2/ beside it.  Only a directory
+     * resolves this way; a stray file named Slot2 does not
+     * block creating the real slot2/. */
+    {
+        char resolved[DK_QOL_PATH_MAX];
+        bool is_dir = false;
+        if (drak_resolve_path_case_insensitive(buf, resolved,
+                                               sizeof(resolved)) &&
+            strlen(resolved) < buf_len &&
+            drak_stat_utf8(resolved, &is_dir, NULL, NULL) &&
+            is_dir)
+            memcpy(buf, resolved, strlen(resolved) + 1);
+    }
     return DK_QOL_SAVE_OK;
 }
 
@@ -192,16 +214,11 @@ static dk_qol_save_result_t read_exact(const char *path, uint8_t *out,
     int extra;
     /* Only regular files: opening a FIFO planted as a save
      * member blocks until a writer appears. */
-    if (!drak_is_regular_file_utf8(path)) {
-        bool is_dir;
-        return drak_stat_utf8(path, &is_dir, NULL, NULL)
+    f = drak_fopen_regular_read_utf8(path);
+    if (!f)
+        return drak_path_exists_utf8(path)
                    ? DK_QOL_SAVE_ERR_IO
                    : DK_QOL_SAVE_ERR_NOT_FOUND;
-    }
-    f = drak_fopen_utf8(path, "rb");
-    if (!f)
-        return errno == ENOENT ? DK_QOL_SAVE_ERR_NOT_FOUND
-                               : DK_QOL_SAVE_ERR_IO;
     got = fread(out, 1, size, f);
     if (got != size) {
         bool bad = ferror(f) != 0;
@@ -239,25 +256,45 @@ static bool file_exact_size(const char *path, size_t size)
  * for "<name>.tmp.1", ".2",... and never touched.  On
  * success the chosen path is in tmp_out (the caller renames
  * it and owns cleanup); on failure nothing we created is
- * left behind. */
+ * left behind.  Names after the first are pid+counter
+ * unique, so planted/stale ".tmp.N" files cannot exhaust
+ * the ladder. */
 static bool write_all_tmp(const char *final_path,
                           char *tmp_out, size_t tmp_len,
                           const void *data, size_t size)
 {
+    static unsigned long counter;
     int attempt;
     for (attempt = 0; attempt < 100; attempt++) {
         FILE *f;
         bool ok;
+        /* First try the plain "<name>.tmp"; after that a
+         * pid+counter name no planted or stale-leftover file
+         * can predict.  The old ".tmp.1" .. ".tmp.99" ladder
+         * was exhaustible: 100 planted names per member (or
+         * 100 interrupted saves) made every later slot write
+         * fail for good. */
         int n = attempt == 0
                     ? snprintf(tmp_out, tmp_len, "%s.tmp",
                                final_path)
-                    : snprintf(tmp_out, tmp_len, "%s.tmp.%d",
-                               final_path, attempt);
+                    : snprintf(tmp_out, tmp_len, "%s.tmp.%ld-%lu",
+                               final_path,
+#ifdef _WIN32
+                               (long)_getpid(),
+#else
+                               (long)getpid(),
+#endif
+                               counter++);
         if (n < 0 || (size_t)n >= tmp_len)
             return false;
         f = drak_fopen_utf8(tmp_out, "wbx");
-        if (!f)
-            continue; /* exists (or unwritable): try next name */
+        if (!f) {
+            /* Only an existing name is worth another try; a
+             * read-only/full directory fails every name. */
+            if (errno != EEXIST)
+                return false;
+            continue;
+        }
         ok = size == 0 || fwrite(data, 1, size, f) == size;
         /* Sync before the rename, as the central atomic writer
          * does, so a crash cannot rename a save whose bytes
@@ -331,9 +368,7 @@ static void read_meta_file(const char *path, dk_qol_slot_meta_t *meta)
     /* Only a regular file, and only so much of it: META.TXT
      * is three short lines, and an endless planted file must
      * not loop the slot listing forever. */
-    if (!drak_is_regular_file_utf8(path))
-        return;
-    f = drak_fopen_utf8(path, "r");
+    f = drak_fopen_regular_read_utf8(path);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
@@ -600,6 +635,14 @@ dk_qol_save_result_t dk_qol_saves_write(const char *base_dir,
                                             members[i].size)
                           : rename_replace(tmp_paths[i],
                                            final_paths[i]);
+        if (placed && replace_state[i] != 1)
+            /* Make this rename durable before the next member
+             * (PERSO, the commit marker, last): without it a
+             * power loss could persist the PERSO rename but
+             * not an earlier member's, leaving a new PERSO
+             * over old OBJET/ACTIV.  Best-effort, as in the
+             * central writer. */
+            (void)drak_sync_directory_utf8(dir);
         if (!placed) {
             int j;
             for (j = i; j < 4; j++)

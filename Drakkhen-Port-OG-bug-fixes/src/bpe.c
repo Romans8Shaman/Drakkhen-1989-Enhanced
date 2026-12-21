@@ -458,7 +458,7 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
      * fails instead of falling through to another spelling. */
     FILE *f = NULL;
     if (drak_is_regular_file_utf8(path)) {
-        f = drak_fopen_utf8(path, "rb");
+        f = drak_fopen_regular_read_utf8(path);
         if (!f) {
             snprintf(g_error, sizeof(g_error),
                      "cannot open file: %s", path);
@@ -484,8 +484,7 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
         if (!drak_resolve_path_case_insensitive(path, resolved,
                                                 sizeof(resolved)) ||
             strcmp(resolved, path) == 0 ||
-            !drak_is_regular_file_utf8(resolved) ||
-            (f = drak_fopen_utf8(resolved, "rb")) == NULL) {
+            (f = drak_fopen_regular_read_utf8(resolved)) == NULL) {
             snprintf(g_error, sizeof(g_error),
                      "cannot open file: %s", path);
             return NULL;

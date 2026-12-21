@@ -22,6 +22,44 @@
 # (or re-run with -DDRAKKHEN_USE_STUB=ON).
 
 cmake_minimum_required(VERSION 3.16)
+
+# Hostile-path guards, before project() trips over them with
+# pages of misleading compiler-detection errors (proven):
+# a semicolon in either path is CMake's list separator and
+# breaks generation; a quote or newline in the build path
+# breaks the compiler-id try_compile; a '#' in either path
+# configures cleanly with a Makefile generator and then every
+# build dies in cmake_check_build_system.  An in-source build
+# scatters generated files (drakkhen_paths.h, Makefiles, test
+# data) through the source tree, where they can be committed
+# or packaged by mistake.  Fail here, plainly, instead.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR
+    "In-source builds are not supported; use a separate build "
+    "directory, e.g. cmake -S . -B build")
+endif()
+foreach(_dk_path_var CMAKE_SOURCE_DIR CMAKE_BINARY_DIR)
+  if("${${_dk_path_var}}" MATCHES "[;\n\r]")
+    message(FATAL_ERROR
+      "${_dk_path_var} '${${_dk_path_var}}' contains a semicolon "
+      "or newline, which CMake cannot handle in a path; "
+      "move the tree to a path without one.")
+  endif()
+  if(CMAKE_GENERATOR MATCHES "Makefile"
+     AND "${${_dk_path_var}}" MATCHES "#")
+    message(FATAL_ERROR
+      "${_dk_path_var} '${${_dk_path_var}}' contains '#', which "
+      "the Makefile generator cannot handle in a path; move "
+      "the tree or use a different generator (e.g. Ninja).")
+  endif()
+endforeach()
+if(CMAKE_BINARY_DIR MATCHES "\"")
+  message(FATAL_ERROR
+    "CMAKE_BINARY_DIR '${CMAKE_BINARY_DIR}' contains a quote, "
+    "which CMake cannot handle in a build path; move the "
+    "build directory to a path without one.")
+endif()
+
 project(drakkhen-port C)
 
 set(CMAKE_C_STANDARD 11)

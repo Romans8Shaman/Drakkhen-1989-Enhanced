@@ -1323,6 +1323,44 @@ static void check_stage50_files(void) {
     }
     check_alloc(drak_read_file(".", NULL) == NULL,
                 "files: directory read accepted");
+    /* Existence without opening (screenshot name choice): a
+     * dangling link's name is in use even though stat fails,
+     * and a FIFO counts without being opened. */
+    (void)remove("dk-dangling.sav");
+    if (symlink("dk-no-such-target.sav", "dk-dangling.sav") == 0) {
+        check_alloc(drak_path_exists_utf8("dk-dangling.sav") &&
+                    !drak_path_exists_utf8("dk-no-such-target.sav"),
+                    "files: dangling link existence");
+        check_alloc(drak_fopen_regular_read_utf8(
+                        "dk-dangling.sav") == NULL,
+                    "files: dangling link regular-open accepted");
+        (void)remove("dk-dangling.sav");
+    }
+    check_alloc(drak_sync_directory_utf8("."),
+                "files: sync directory failed");
+    /* A size-0-reporting regular file with content (procfs)
+     * reads its content, not an empty success. */
+    {
+        size_t plen = 0;
+        uint8_t *proc = drak_read_file("/proc/version", &plen);
+        check_alloc(proc == NULL || plen > 0,
+                    "files: procfs read came back empty");
+        free(proc);
+    }
+    /* A write bit for somebody else is not write permission:
+     * mode 0002 owned by this user must not be replaced by
+     * the atomic rename (another user's 0600 save in a
+     * writable directory was replaced, locking them out).
+     * Root bypasses permission checks, so only test unprivileged. */
+    if (getuid() != 0) {
+        (void)chmod("dk50-atomic.sav", 0002);
+        check_alloc(drak_path_replace_state_utf8(
+                        "dk50-atomic.sav") == 2 &&
+                    !drak_write_file("dk50-atomic.sav",
+                                     (const uint8_t *)"zzz", 3),
+                    "files: other-writable-only target replaced");
+        (void)chmod("dk50-atomic.sav", 0644);
+    }
     /* Oversized whole-file read fails before allocating. */
     {
         FILE *f = fopen("dk-oversized.sav", "wb");

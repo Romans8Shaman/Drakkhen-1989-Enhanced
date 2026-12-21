@@ -612,7 +612,8 @@ void dk_eng_FUN_298a_00b4(uint8_t *points, int count);
 /* 11dc:073f -- installs the message-table pointer (DS:0x59D8) and
  * mode byte `param`.  Name and signature as established by the
  * sound agent (sound_game.h). */
-void dk_11dc_073f(int param);
+void dk_eng_FUN_11dc_073f(dk_engine_state_t *st, int param);
+void dk_eng_screens_attach_state(dk_engine_state_t *st);
 
 /* 11dc:07ac -- void(void): restores the saved screen area (via
  * 2cec:0020). */

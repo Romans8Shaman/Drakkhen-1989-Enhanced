@@ -42,6 +42,32 @@ while [ -L "$_script" ]; do
 done
 cd "$(dirname "$_script")/.."
 PKG=build-win/package
+# Interrupt/kill safety for the swap at the end: whatever
+# point a run stops at, the previous package is put back if
+# the new one is not in place, and staging/lock are removed.
+# (The old trap only removed staging and then let the script
+# carry on; a kill between the two swap moves left no
+# package at all, only a hidden .package-old.<pid> folder.)
+STAGING=
+OLD_PKG=
+LOCK=
+cleanup() {
+    if [ -n "$OLD_PKG" ] && [ ! -e "$PKG" ] && [ ! -L "$PKG" ] \
+       && [ -d "$OLD_PKG" ] && [ ! -L "$OLD_PKG" ]; then
+        mv "$OLD_PKG" "$PKG" 2>/dev/null || true
+    elif [ -n "$OLD_PKG" ] && [ -e "$PKG" ]; then
+        rm -rf "$OLD_PKG"
+    fi
+    if [ -n "$STAGING" ]; then
+        rm -rf "$STAGING"
+    fi
+    if [ -n "$LOCK" ]; then
+        rm -rf "$LOCK"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 SRC=packaging
 set -- build-win/src/engine/main/drakkhen.exe \
        build-win/src/creator/creator.exe \
@@ -104,14 +130,43 @@ check_contains() {
         exit 1
     fi
 }
-# Launchers must run the exact expected command line; a
-# mention of the executable name in a comment used to pass.
-check_contains "$SRC/Play Drakkhen.bat" \
-    '"%~dp0drakkhen\.exe" --game-dir "%~dp0game"'
-check_contains "$SRC/Character Creator.bat" \
-    '"%~dp0creator\.exe" --game-dir "%~dp0game" --out-dir "%~dp0game"'
-check_contains "$SRC/Harness.bat" \
-    '"%~dp0harness\.exe" "%~dp0game\\DRAKM\.CC1"'
+# Launchers must be exactly the expected script (line
+# endings aside).  Containing the expected command line was
+# not enough: an extra command before or after it -- the one
+# file in the package a user double-clicks -- packaged and
+# would have run (proven).  Same exact-match rule as the
+# placeholder above.
+check_bat_exact() {
+    _bat=$(tr -d '\r' < "$1")
+    if [ "$_bat" != "$2" ]; then
+        echo "package-windows: launcher content changed: $1" >&2
+        exit 1
+    fi
+}
+check_bat_exact "$SRC/Play Drakkhen.bat" '@echo off
+REM Play Drakkhen -- double-click this file.
+REM Runs the ported game using the original game files in the game\ folder.
+"%~dp0drakkhen.exe" --game-dir "%~dp0game"
+set RC=%ERRORLEVEL%
+if not "%RC%"=="0" echo Exited with an error -- see the message above.
+pause
+exit /b %RC%'
+check_bat_exact "$SRC/Character Creator.bat" '@echo off
+REM Character Creator -- double-click this file.
+REM Creates a new starting party and saves it into the game\ folder.
+"%~dp0creator.exe" --game-dir "%~dp0game" --out-dir "%~dp0game"
+set RC=%ERRORLEVEL%
+if not "%RC%"=="0" echo Exited with an error -- see the message above.
+pause
+exit /b %RC%'
+check_bat_exact "$SRC/Harness.bat" '@echo off
+REM Harness -- self-test: decodes game\DRAKM.CC1 and shows a test pattern.
+REM Exit code 0 means the files decoded correctly.
+"%~dp0harness.exe" "%~dp0game\DRAKM.CC1"
+set RC=%ERRORLEVEL%
+if not "%RC%"=="0" echo Harness FAILED -- check the game\ folder contents.
+pause
+exit /b %RC%'
 check_contains "$SRC/README.txt" 'Drakkhen port for Windows'
 check_contains build-win/sdl2/SDL2-2.30.0/COPYING.txt \
     'Simple DirectMedia Layer'
@@ -202,6 +257,7 @@ check_pe() {
         exit 1
     fi
     _have_data=0
+    _max_end=0
     _i=0
     while [ "$_i" -lt "$_nsec" ]; do
         _sh=$((_sec_off + _i * 40))
@@ -211,10 +267,13 @@ check_pe() {
         _raw_ptr=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
         if [ "$_raw_size" -gt 0 ]; then
             _have_data=1
-            if [ "$_raw_ptr" -lt 1 ] \
+            if [ "$_raw_ptr" -lt $((_sec_off + _nsec * 40)) ] \
                || [ $((_raw_ptr + _raw_size)) -gt "$_size" ]; then
                 echo "package-windows: section data outside file: $_f" >&2
                 exit 1
+            fi
+            if [ $((_raw_ptr + _raw_size)) -gt "$_max_end" ]; then
+                _max_end=$((_raw_ptr + _raw_size))
             fi
         fi
         _i=$((_i + 1))
@@ -222,6 +281,47 @@ check_pe() {
     if [ "$_have_data" -ne 1 ]; then
         echo "package-windows: PE image has no section data: $_f" >&2
         exit 1
+    fi
+    # No trailing overlay: bytes past the last section are not
+    # part of the image the linker produced, and appended data
+    # (a game file, a build path) packaged invisibly inside an
+    # .exe/.dll before (proven).  The one legitimate overlay,
+    # an Authenticode certificate table (data directory 4,
+    # whose address is a file offset), must account for the
+    # trailing bytes exactly.
+    if [ "$_size" -gt "$_max_end" ]; then
+        # MinGW also appends the COFF symbol table and string
+        # table after the sections; allow them only when they
+        # start exactly at the section end and account for
+        # every trailing byte.
+        set -- $(od -An -tu1 -j $((_off + 12)) -N 4 "$_f")
+        _sym_off=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+        set -- $(od -An -tu1 -j $((_off + 16)) -N 4 "$_f")
+        _sym_count=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+        if [ "$_sym_off" -eq "$_max_end" ] && [ "$_sym_count" -gt 0 ]; then
+            _str_off=$((_sym_off + _sym_count * 18))
+            if [ $((_str_off + 4)) -le "$_size" ]; then
+                set -- $(od -An -tu1 -j "$_str_off" -N 4 "$_f")
+                _str_size=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+                if [ "$_str_size" -ge 4 ] && \
+                   [ $((_str_off + _str_size)) -eq "$_size" ]; then
+                    return 0
+                fi
+            fi
+        fi
+        _cert_off=0
+        _cert_size=0
+        if [ "$_opt_size" -ge 152 ]; then
+            set -- $(od -An -tu1 -j $((_off + 24 + 144)) -N 4 "$_f")
+            _cert_off=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+            set -- $(od -An -tu1 -j $((_off + 24 + 148)) -N 4 "$_f")
+            _cert_size=$(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+        fi
+        if [ "$_cert_off" -ne "$_max_end" ] || [ "$_cert_size" -lt 1 ] \
+           || [ $((_cert_off + _cert_size)) -ne "$_size" ]; then
+            echo "package-windows: PE image has trailing overlay data: $_f" >&2
+            exit 1
+        fi
     fi
 }
 for f in build-win/src/engine/main/drakkhen.exe \
@@ -233,8 +333,50 @@ check_pe build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll 1
 # Assemble in staging, verify, then swap.  Count with printf
 # (one x per file), not wc -l, so a filename containing a
 # newline cannot inflate the count.
+# One packaging run at a time: two concurrent runs raced the
+# swap and could nest one package inside the other.  The lock
+# is a mkdir (atomic); a lock whose pid is dead is stale
+# (killed run) and is taken over.
+LOCK=build-win/.package-lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+    _lock_pid=$(cat "$LOCK/pid" 2>/dev/null || true)
+    case $_lock_pid in
+        ''|*[!0-9]*) _lock_pid= ;;
+    esac
+    if [ -n "$_lock_pid" ] && kill -0 "$_lock_pid" 2>/dev/null; then
+        echo "package-windows: another packaging run is active (pid $_lock_pid)" >&2
+        LOCK=
+        exit 1
+    fi
+    rm -rf "$LOCK"
+    if ! mkdir "$LOCK" 2>/dev/null; then
+        echo "package-windows: cannot take packaging lock" >&2
+        LOCK=
+        exit 1
+    fi
+fi
+printf %s $$ > "$LOCK/pid"
+# Recover from a killed run: a leftover staging folder is
+# discarded, and a leftover old package is put back when no
+# package is in place (then replaced by this run as usual),
+# instead of sitting hidden in build-win/ forever -- it can
+# hold game files the user had copied into package/game.
+for _stale in build-win/.package-stage.* build-win/.package-old.*; do
+    if [ ! -e "$_stale" ] && [ ! -L "$_stale" ]; then
+        continue
+    fi
+    case $_stale in
+        *.package-old.*)
+            if [ ! -e "$PKG" ] && [ ! -L "$PKG" ] \
+               && [ -d "$_stale" ] && [ ! -L "$_stale" ]; then
+                mv "$_stale" "$PKG"
+                continue
+            fi
+            ;;
+    esac
+    rm -rf "$_stale"
+done
 STAGING=build-win/.package-stage.$$
-trap 'rm -rf "$STAGING"' EXIT INT TERM
 rm -rf "$STAGING"
 mkdir -p "$STAGING/game" "$STAGING/licenses"
 cp build-win/src/engine/main/drakkhen.exe "$STAGING/"
@@ -306,6 +448,7 @@ if ! mv "$STAGING" "$PKG"; then
     exit 1
 fi
 rm -rf "$OLD_PKG"
-trap - EXIT INT TERM
+OLD_PKG=
+STAGING=
 echo "Packaged into $PKG:"
 ls -l "$PKG" "$PKG/game" "$PKG/licenses"

@@ -407,8 +407,24 @@ bool drak_stat_utf8(const char *path, bool *is_dir, uint64_t *size,
  * open (or feed it forever), and a directory is not read as
  * an empty file. */
 bool drak_is_regular_file_utf8(const char *path);
+/* Open an existing regular file for binary reading, or NULL.
+ * The open itself is non-blocking and the opened descriptor is
+ * checked, so swapping a FIFO/device/directory in between a
+ * caller's stat and this open cannot block or feed the reader
+ * (the check-then-fopen shape could).  Symlinks to a regular
+ * file are followed; a dangling link fails. */
+FILE *drak_fopen_regular_read_utf8(const char *path);
+/* True when a directory entry exists at `path`, without
+ * following a final symlink: a dangling link, FIFO, directory
+ * or device counts as existing (its name is in use), unlike
+ * stat().  For choosing an unused output name without opening
+ * whatever is planted there. */
+bool drak_path_exists_utf8(const char *path);
 /* Flush `fp` and sync it to storage without closing it. */
 bool drak_sync_file(FILE *fp);
+/* Sync a directory so a rename/creation inside it is durable.
+ * Best-effort at call sites: the rename has already happened. */
+bool drak_sync_directory_utf8(const char *path);
 /* Largest file the whole-file readers will load.  The largest
  * shipped game file is 261,131 bytes and every save/sidecar
  * is smaller, so this is generous headroom; without a bound a
