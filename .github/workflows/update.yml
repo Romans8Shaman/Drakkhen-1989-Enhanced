@@ -27,7 +27,7 @@ jobs:
           body=json.loads(subprocess.check_output(["gh","release","view","drakkhen-unified","--json","body"]))["body"]
           for name in ["Drakkhen-Port-windows.zip","Drakkhen-Port-OG-bug-fixes-windows.zip","Drakkhen-Enhanced-windows.zip"]:
               h=hashlib.sha256(pathlib.Path("/tmp/z",name).read_bytes()).hexdigest()
-              body,n=re.subn(r"("+re.escape(name)+r".*?SHA256:\s*`)[0-9a-fA-F]{64}(`)",r"\g<1>"+h+r"\g<2>",body,flags=re.S)
+              body,n=re.subn(r"(`"+re.escape(name)+r"\s*:\s*)[0-9a-fA-F]{64}(`)",r"\g<1>"+h+r"\g<2>",body,flags=re.S)
               assert n==1,(name,n)
               print(name,h)
           pathlib.Path("/tmp/notes.md").write_text(body)
