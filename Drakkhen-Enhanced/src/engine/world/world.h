@@ -761,6 +761,9 @@ void dk_eng_FUN_2d99_01c0(dk_engine_state_t *st, int idx, int x, int y,
 
 /* 2b66:00d6 -- clear 64000 bytes at the current draw target. */
 void dk_eng_FUN_2b66_00d6(void);
+/* Clear the visible page only (the 139c tail swap+clear);
+ * defined in renderer.c -- see renderer.h. */
+void dk_eng_renderer_clear_visible_page(void);
 
 /* 2b66:00e6 -- invoke the overlay hooks (a no-op in the port)
  * and copy the current draw target into the visible page

@@ -2468,6 +2468,22 @@ void dk_eng_FUN_2b66_00d6(void)
                                           : DRAK_VIDEO_SIZE);
 }
 
+/* Clear the visible page only -- see renderer.h.  The platform
+ * framebuffer is the displayed visible page, so it is cleared
+ * and presented as well; otherwise the palette install that
+ * follows at the 139c tail would resurrect the faded-out logo
+ * until the next present.  The draw buffer (and the current
+ * target, wherever it points) is not touched. */
+void dk_eng_renderer_clear_visible_page(void)
+{
+    uint8_t *fb;
+    memset(g_buf_visible, 0, DRAK_VIDEO_SIZE);
+    fb = drak_framebuffer();
+    if (fb)
+        memset(fb, 0, DRAK_VIDEO_SIZE);
+    drak_present();
+}
+
 /* 2b66:00e6 -- invoke the overlay hooks and copy the current draw
  * target into the visible page (64000 bytes). The hooks are
  * function pointers the overlay install writes (unk_3dfe =

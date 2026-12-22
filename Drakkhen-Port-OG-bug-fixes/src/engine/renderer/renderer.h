@@ -449,6 +449,17 @@ void dk_wait_retrace(void);
 /* 2b66:00d6 -- clear 64000 bytes at the current draw target. */
 void dk_eng_FUN_2b66_00d6(void);
 
+/* Clear the visible page only (64000 bytes), leaving the draw
+ * buffer untouched, and present the cleared page.  This is the
+ * original's swap sequence -- frame_buffer_ptr = visible_page_ptr;
+ * 2b66:00d6; restore frame_buffer_ptr -- used at the 1e21:139c
+ * tail and the 1055:0ff8 entry.  Clearing the draw target there
+ * instead erased the gardevga interface image 11ec had just
+ * blitted into it; the bottom strip (spell bar, message frame,
+ * action grid) has no backup (07cd/07ac copy rows 0..130 only),
+ * so it stayed blank for the whole session. */
+void dk_eng_renderer_clear_visible_page(void);
+
 /* 2b66:00e6 -- invoke the overlay hooks (a no-op in the port: the
  * hook pointers are overlay-segment code) and copy the current
  * draw target into the visible page (64000 bytes).  Takes no

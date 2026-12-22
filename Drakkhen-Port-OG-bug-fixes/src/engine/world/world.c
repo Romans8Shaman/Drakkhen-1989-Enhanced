@@ -3012,9 +3012,12 @@ void dk_eng_FUN_1e21_139c(dk_engine_state_t *st, const char *game_dir)
     }
     dk_eng_FUN_1e21_11ec(st, game_dir);
     dk_eng_FUN_1e21_00ca(st, 0x100, 0);
-    /* The original swaps frame_buffer_ptr and visible_page_ptr
-     * here; the port collapses the two VGA pages into one
-     * buffer, so the swap is a no-op. */
-    dk_eng_FUN_2b66_00d6();
+    /* The original swaps frame_buffer_ptr to the visible
+     * page, clears it (2b66:00d6) and restores the pointer:
+     * the draw buffer keeps the interface image 11ec just
+     * blitted, the screen goes black.  Clearing the draw
+     * target here erased the bottom interface (spell bar,
+     * message frame, action grid) for the whole session. */
+    dk_eng_renderer_clear_visible_page();
     dk_eng_FUN_2b66_015f(st->unk_54f2, 0, 0x100);
 }
