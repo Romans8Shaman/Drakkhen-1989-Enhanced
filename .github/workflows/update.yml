@@ -1,0 +1,48 @@
+name: Update project files
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply creator fix and replace release
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Romans8Shaman"
+          git config user.email "241847237+Romans8Shaman@users.noreply.github.com"
+          mkdir -p /tmp/z
+          cp public-changed.zip Drakkhen-Port-windows.zip Drakkhen-Port-OG-bug-fixes-windows.zip Drakkhen-Enhanced-windows.zip /tmp/z/
+          sha256sum /tmp/z/Drakkhen-Port-windows.zip /tmp/z/Drakkhen-Port-OG-bug-fixes-windows.zip /tmp/z/Drakkhen-Enhanced-windows.zip
+          gh release upload drakkhen-unified /tmp/z/Drakkhen-Port-windows.zip /tmp/z/Drakkhen-Port-OG-bug-fixes-windows.zip /tmp/z/Drakkhen-Enhanced-windows.zip --clobber
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re, subprocess
+          body=json.loads(subprocess.check_output(["gh","release","view","drakkhen-unified","--json","body"]))["body"]
+          for name in ["Drakkhen-Port-windows.zip","Drakkhen-Port-OG-bug-fixes-windows.zip","Drakkhen-Enhanced-windows.zip"]:
+              h=hashlib.sha256(pathlib.Path("/tmp/z",name).read_bytes()).hexdigest()
+              body,n=re.subn(r"(\*\*"+re.escape(name)+r"\*\*.*?SHA256:\s*`)[0-9a-fA-F]{64}(`)",r"\g<1>"+h+r"\g<2>",body,flags=re.S)
+              assert n==1,(name,n)
+              print(name,h)
+          pathlib.Path("/tmp/notes.md").write_text(body)
+          PY
+          gh release edit drakkhen-unified --notes-file /tmp/notes.md
+          git rm -f --ignore-unmatch public-changed.zip Drakkhen-Port-windows.zip Drakkhen-Port-OG-bug-fixes-windows.zip Drakkhen-Enhanced-windows.zip >/dev/null
+          unzip -q -o /tmp/z/public-changed.zip
+          git add -A
+          count="$(git ls-files | wc -l)"
+          echo "main count=$count want=524"
+          test "$count" -eq 524
+          git rm -f --ignore-unmatch .github/workflows/update.yml >/dev/null
+          if git diff --cached --quiet; then echo "main unchanged"; else git commit -m "Update project files"; git push origin HEAD:main; fi
+          git tag -f drakkhen-unified HEAD
+          git push -f origin refs/tags/drakkhen-unified
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/tags/drakkhen-unified" -F draft=true >/dev/null
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/tags/drakkhen-unified" -F draft=false --jq '{name:.name,draft:.draft,prerelease:.prerelease,published_at:.published_at}'
+          gh release view drakkhen-unified --json name,isDraft,isPrerelease,assets --jq '{name,isDraft,isPrerelease,assets:[.assets[]|{name,size}]}'
