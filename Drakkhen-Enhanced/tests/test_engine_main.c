@@ -1063,6 +1063,56 @@ static void test_intro_code_entry_pump(dk_engine_state_t *st,
     CHECK(st->pointer_state.last_scancode == 0x1C); /* Return */
     st->pointer_state.last_scancode = 0;
     drak_script_clear();
+
+    /* Same-pump taps in the final wait: press+release
+     * drained together must still advance (the pump
+     * latches press edges for one pump).  A rescue
+     * Return far later distinguishes a lost tap. */
+    {
+        int pumps_before;
+        st->unk_3544 = 0;
+        st->pointer_state.dir_bits = 0;
+        st->pointer_state.buttons_b = 0;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_KEY_DOWN;
+        ev.key = DRAK_KEY_RETURN;
+        CHECK(drak_script_inject_delayed(&ev, 55));
+        ev.type = DRAK_EVENT_KEY_UP;
+        CHECK(drak_script_inject_delayed(&ev, 55));
+        ev.type = DRAK_EVENT_KEY_DOWN;
+        CHECK(drak_script_inject_delayed(&ev, 200));
+        pumps_before = drak_script_pump_count();
+        dk_eng_FUN_1e21_0c21(st, game_dir, NULL);
+        CHECK(drak_script_pump_count() - pumps_before == 55);
+        st->pointer_state.last_scancode = 0;
+        drak_script_clear();
+    }
+    {
+        int pumps_before;
+        st->unk_3544 = 0;
+        st->pointer_state.dir_bits = 0;
+        st->pointer_state.buttons_b = 0;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_MOUSE_BUTTON;
+        ev.mouse_button = 1;
+        ev.mouse_pressed = 1;
+        ev.mouse_x = 160;
+        ev.mouse_y = 100;
+        CHECK(drak_script_inject_delayed(&ev, 55));
+        ev.mouse_pressed = 0;
+        CHECK(drak_script_inject_delayed(&ev, 55));
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_KEY_DOWN;
+        ev.key = DRAK_KEY_RETURN;
+        CHECK(drak_script_inject_delayed(&ev, 200));
+        pumps_before = drak_script_pump_count();
+        dk_eng_FUN_1e21_0c21(st, game_dir, NULL);
+        CHECK(drak_script_pump_count() - pumps_before == 55);
+        CHECK(st->pointer_state.buttons_b == 2);
+        st->pointer_state.last_scancode = 0;
+        st->pointer_state.buttons_b = 0;
+        drak_script_clear();
+    }
 }
 
 /* Joystick pump mapping, passive pump, intro scroll

@@ -828,6 +828,18 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
      * degraded here. */
     if (st->pointer_state.buttons_a == 2)
         st->pointer_state.buttons_a = 1;
+    /* Press edges seen in this drain, latched for
+     * exactly this pump (applied after the level
+     * derivation below): a press+release that both
+     * queue during one present interval was drained
+     * together and left no trace in last_scancode /
+     * buttons_b, so waits never saw the tap.  The
+     * original's ISR + fast polling saw it.  The next
+     * pump re-derives levels and clears the latch, so
+     * wait-for-release loops still terminate. */
+    {
+        uint8_t latch_scancode = 0;
+        uint16_t latch_buttons_b = 0;
     while (drak_poll_event(&ev)) {
         switch (ev.type) {
         case DRAK_EVENT_QUIT:
@@ -841,6 +853,11 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             if (sc == 0)
                 break;
             st->pointer_state.last_scancode = sc;
+            latch_scancode = sc;
+            if (sc == 0x39 || sc == 0x11 || sc == 0x53)
+                latch_buttons_b = (uint16_t)(latch_buttons_b | 1u);
+            if (sc == 0x10 || sc == 0x52)
+                latch_buttons_b = (uint16_t)(latch_buttons_b | 2u);
             pump_pointer_key(st, sc, 1);
             break;
         }
@@ -914,6 +931,10 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             if (ev.mouse_button == 1)
                 st->pointer_state.buttons_a =
                     (uint16_t)(ev.mouse_pressed ? 2 : 0);
+            if (ev.mouse_pressed && ev.mouse_button == 1)
+                latch_buttons_b = (uint16_t)(latch_buttons_b | 2u);
+            if (ev.mouse_pressed && ev.mouse_button != 1)
+                latch_buttons_b = (uint16_t)(latch_buttons_b | 1u);
             /* buttons_b is derived from the held mouse/keyboard
              * state after the drain, below. */
             break;
@@ -1043,6 +1064,12 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         st->pointer_state.buttons_b = qol_panel_button_suppress(
             &s_qol_suppressed_buttons, false,
             st->pointer_state.buttons_b);
+    }
+    if (latch_scancode != 0 &&
+        st->pointer_state.last_scancode == 0)
+        st->pointer_state.last_scancode = latch_scancode;
+    st->pointer_state.buttons_b = (uint16_t)(
+        st->pointer_state.buttons_b | latch_buttons_b);
     }
     /* Timer pointer step, after the mouse/stick/
      * keyboard refresh, as the original callback ran after
