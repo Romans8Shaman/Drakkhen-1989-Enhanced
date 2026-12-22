@@ -2063,11 +2063,19 @@ void dk_eng_FUN_13ad_0190(dk_engine_state_t *st, const char *msg)
         w = dk_eng_FUN_2e33_0137(line);
         dk_scr_text_fb(st, 0xA1 - (w >> 1), 0x60, line);
     }
+    /* Present before the wait: in the original the
+     * dialogue drew straight into VGA memory, so it was
+     * visible while waiting; in the port the draw target
+     * reaches the window only through this present.
+     * Without it the previous frame (the title screen)
+     * stayed up and the prompt looked like a hang. */
+    dk_eng_FUN_2b66_00e6();
     dk_eng_FUN_1a4a_0214(st);
     dk_eng_FUN_13ad_0118(st, 100, 0x3F, 0xDE, 0x6E);
     line = dk_scr_farptr_str(st, st->loading_msg_ptr);
     w = dk_eng_FUN_2e33_0137(line);
     dk_scr_text_fb(st, 0xA1 - (w >> 1), 0x52, line);
+    dk_eng_FUN_2b66_00e6(); /* show the loading line (above) */
     st->frame_buffer_ptr = saved;
     if (overlay == 1) {
         dk_set_overlay_mode(0);
@@ -2129,6 +2137,11 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
         if (mode == 2) {
             dk_eng_FUN_13ad_048e(st, 0x90, y, 4);
         }
+        /* Present before the wait (see 0190): without
+         * it this F1/F2 drive dialogue was invisible --
+         * the title frame stayed on screen and mouse /
+         * Enter / Space correctly did nothing. */
+        dk_eng_FUN_2b66_00e6();
         while (choice == -2) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */

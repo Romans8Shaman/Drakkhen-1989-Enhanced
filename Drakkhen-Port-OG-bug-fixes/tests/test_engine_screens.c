@@ -188,6 +188,11 @@ static int g_pump_seq_pos;
  * the input wait (13ad:0190). */
 static int g_pump_snapshot_armed;
 static uint8_t g_pump_snapshot[(size_t)320 * 200];
+/* Platform framebuffer snapshot on the same pump:
+ * what the window actually shows.  Dialogues drawn
+ * only into the draw buffer never reach it. */
+static uint8_t g_pump_platform_snapshot[(size_t)320 * 200];
+static int g_pump_snapshot_skip;
 static int g_16a4_calls;
 static int g_pump_menu_script;
 static int g_pump_stage;
@@ -536,8 +541,12 @@ void dk_eng_FUN_2f44_0037(dk_engine_state_t *st, const char *text)
  * last scancode (key release). */
 void dk_input_pump(dk_engine_state_t *st)
 {
-    if (g_pump_snapshot_armed) {
+    if (g_pump_snapshot_armed && g_pump_snapshot_skip > 0) {
+        g_pump_snapshot_skip--;
+    } else if (g_pump_snapshot_armed) {
         memcpy(g_pump_snapshot, FB(), (size_t)320 * 200);
+        memcpy(g_pump_platform_snapshot, drak_framebuffer(),
+               (size_t)320 * 200);
         g_pump_snapshot_armed = 0;
     }
     if (g_pump_seq_pos < g_pump_seq_len) {
@@ -4429,8 +4438,13 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         stage2n_fb_setup(st);
         st->unk_3640[0x30] = 0;
         pump_seq(seq, 1);
+        memset(drak_framebuffer(), 0, (size_t)320 * 200);
         g_pump_snapshot_armed = 1;
         dk_eng_FUN_13ad_0190(st, NULL);
+        check(count_color(g_pump_platform_snapshot, 9, 100, 0x52,
+                          0xDE, 0x59) > 0,
+              "0190: dialogue presented to the window before "
+              "the wait");
         null_top = count_color(g_pump_snapshot, 9, 100, 0x46,
                                0xDE, 0x4D);
         check(null_top == 0 &&
@@ -4504,8 +4518,15 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         {
             static const int seq[3] = { 0, 0x3C, 0 };
             pump_seq(seq, 3);
+            memset(drak_framebuffer(), 0, (size_t)320 * 200);
+            g_pump_snapshot_armed = 1;
+            g_pump_snapshot_skip = 1; /* release-wait pump */
             check(dk_eng_FUN_13ad_04f8(st, 0, 0) == 1,
                   "2n 04f8: held F1 released, F2 chosen");
+            check(count_color(g_pump_platform_snapshot, 9, 100,
+                              0x3F, 0xDE, 0x6E) > 0,
+                  "04f8: dialogue presented to the window "
+                  "before the wait");
         }
     }
 

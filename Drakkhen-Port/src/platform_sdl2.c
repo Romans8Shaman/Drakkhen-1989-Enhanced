@@ -237,6 +237,15 @@ int drak_platform_init(const char *title, int scale) {
         return -1;
     }
     SDL_SetWindowMinimumSize(g_window, DRAK_VIDEO_W, DRAK_VIDEO_H);
+    /* Ask for keyboard focus: a window created after
+     * console/menu interaction (the launcher's second
+     * launch) can be visible but unfocused under
+     * Windows foreground rules, so keys went to the
+     * console.  Harmless if the OS denies it. */
+    if (!g_headless) {
+        SDL_RaiseWindow(g_window);
+        SDL_SetWindowInputFocus(g_window);
+    }
 
     /* Prefer accelerated rendering; fall back to software (the dummy
      * video driver only offers software). */
