@@ -1,5 +1,7 @@
 # Drakkhen 1989 MSDOS decompilation PC port
 
+> **IMPORTANT: GUI problems are being fixed.**
+
 Portable-C port of Drakkhen (1989, PC/DOS), from a completed
 decompilation. Honest solo MALIKA playthrough verified to credits
 (325,525 XP, level 15); eight proven decompile/port bugs fixed
