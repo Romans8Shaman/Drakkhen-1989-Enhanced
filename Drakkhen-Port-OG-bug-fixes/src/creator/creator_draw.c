@@ -85,21 +85,58 @@ void dk_creator_draw_shutdown(dk_creator_state_t *st)
     st->scene = NULL;
 }
 
+/* Retrace pacing deadline, mirroring the engine renderer's
+ * dk_retrace_deadline_us (renderer_internal.h; the creator
+ * does not link the renderer, so the three-line grid rule
+ * is repeated here): mode 13h refreshes at 70.086 Hz,
+ * period 14.268 ms.  A stale or far-future deadline (long
+ * pause, headless fast-forward, tick wrap) resyncs to
+ * now + period; work overrunning by up to one extra period
+ * ends at the next grid boundary. */
+#define DK_CREATOR_RETRACE_PERIOD_US 14268u
+uint64_t dk_creator_present_deadline_us(uint64_t prev_deadline_us,
+                                        uint64_t now_us)
+{
+    uint64_t deadline_us;
+    if (prev_deadline_us == 0 ||
+        prev_deadline_us > now_us + DK_CREATOR_RETRACE_PERIOD_US ||
+        now_us > prev_deadline_us +
+                     2u * DK_CREATOR_RETRACE_PERIOD_US)
+        return now_us + DK_CREATOR_RETRACE_PERIOD_US;
+    deadline_us = prev_deadline_us + DK_CREATOR_RETRACE_PERIOD_US;
+    if (deadline_us <= now_us)
+        deadline_us += DK_CREATOR_RETRACE_PERIOD_US;
+    return deadline_us;
+}
+
 /* 13e9:00ec -- present the draw buffer (the original copies 1894 to
  * the VGA frame buffer during retrace). */
 void dk_creator_present(dk_creator_state_t *st)
 {
+    static uint64_t deadline_us;
     uint8_t *fb;
+    uint64_t now_us;
     if (st->scripted || !st->fb_draw)
         return;
     fb = drak_framebuffer();
     if (fb)
         memcpy(fb, st->fb_draw, DRAK_VIDEO_SIZE);
-    /* The original present waited for retrace; without
-     * pacing the interactive creator burned a full core.  Headless
-     * sleep is a no-op, so deterministic runs are unaffected. */
-    drak_sleep_ms(14);
+    /* Present first, then pace to the next retrace-grid
+     * deadline.  This used to sleep a flat 14 ms before
+     * presenting, so every frame reached the screen a
+     * full sleep late and the frame period was work +
+     * 14 ms + sleep overshoot (below the original's
+     * 70.086 Hz, drifting in phase).  Now work shorter
+     * than one period is absorbed and overshoot is
+     * compensated by the next present, as in the engine.
+     * Headless/scripted sleep is a no-op and the grid
+     * resyncs, so deterministic runs are unaffected. */
     drak_present();
+    now_us = (uint64_t)drak_ticks_ms() * 1000u;
+    deadline_us = dk_creator_present_deadline_us(deadline_us, now_us);
+    if (deadline_us > now_us)
+        drak_sleep_ms(
+            (uint32_t)((deadline_us - now_us + 999u) / 1000u));
 }
 
 /* 15a4:0006 -- copy a whole 64,000-byte buffer. */

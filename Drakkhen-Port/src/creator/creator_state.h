@@ -228,6 +228,10 @@ void dk_creator_draw_init(dk_creator_state_t *st);
 void dk_creator_draw_shutdown(dk_creator_state_t *st);
 /* Present the draw buffer (13e9:00ec). */
 void dk_creator_present(dk_creator_state_t *st);
+/* Next retrace-grid deadline (70.086 Hz) after a present;
+ * pure, so tests can pin the pacing rule. */
+uint64_t dk_creator_present_deadline_us(uint64_t prev_deadline_us,
+                                        uint64_t now_us);
 /* Copy the background buffer onto the draw buffer (15a4:0006). */
 void dk_creator_bg_to_draw(dk_creator_state_t *st);
 /* Copy the draw buffer onto the background buffer. */

@@ -1371,6 +1371,23 @@ static void check_pointer_timing(void)
     int i;
     int n;
 
+    /* Present pacing grid (70.086 Hz, 14.268 ms): first
+     * present deadlines one period out; work inside the
+     * period is absorbed (next deadline is the next grid
+     * boundary, not now + period); a 20 ms overrun ends at
+     * the boundary after the missed one (two periods, as
+     * the retrace poll did); a long pause resyncs. */
+    check(dk_creator_present_deadline_us(0, 1000) == 15268,
+          "timing: first present deadline one period out");
+    check(dk_creator_present_deadline_us(15268, 17268) == 29536,
+          "timing: 2 ms work absorbed by the grid");
+    check(dk_creator_present_deadline_us(14268, 34268) == 42804,
+          "timing: 20 ms overrun ends at next grid boundary");
+    check(dk_creator_present_deadline_us(14268, 1000000) == 1014268,
+          "timing: long pause resyncs to now + period");
+    check(dk_creator_present_deadline_us(1000000, 1000) == 15268,
+          "timing: far-future deadline (tick wrap) resyncs");
+
     /* Exact rate, no drift: 54 steps in the first 1000 ms from
      * a zero remainder, 55 in the next (109 in 2000 ms), and
      * the 1000th step lands at 18308 ms, not 18307. */

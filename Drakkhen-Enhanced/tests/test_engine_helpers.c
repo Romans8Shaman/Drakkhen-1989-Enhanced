@@ -33,6 +33,7 @@
 #include "combat/combat.h"
 #include "drakkhen/assets.h"
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h"
 #include "drakkhen/platform.h"
 #include "drakkhen/rng.h"
 #include "drakkhen/save.h"
@@ -132,6 +133,7 @@ static int g_2951_count;
 /* dk_input_pump (kept shim). */
 static int g_pump_count;
 static int g_pump_esc_armed; /* 1 = next pump delivers Esc, then clears */
+static int g_pump_quit_armed; /* 1 = next pump drains a window close */
 /* 2b27:01ef (kept shim): the poll the 1a4a:0214 wait reads. */
 static int g_2b27_result;        /* controllable 2b27:01ef return */
 /* 2a9f:0047 (kept shim). */
@@ -183,6 +185,9 @@ static void reset_captures(void) {
     g_2951_count = 0;
     g_pump_count = 0;
     g_pump_esc_armed = 0;
+    g_pump_quit_armed = 0;
+    dk_engine_reset_run_state(); /* no quit/cap leak between checks */
+    dk_engine_set_frame_cap(0);
     g_2a9f_value = -1;
     g_2a9f_count = 0;
     g_0f1e_count = 0;
@@ -222,6 +227,10 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
 
 void dk_input_pump(dk_engine_state_t *st) {
     g_pump_count++;
+    if (g_pump_quit_armed) {
+        g_pump_quit_armed = 0;
+        dk_engine_request_quit(); /* window close drained */
+    }
     /* Esc arming (save_loader probe-abort check): the next pump
      * delivers an Esc press (scancode 0x01); the pump after that
      * clears it (key release), so 13ad:04f8's release-wait exits. */
@@ -2590,6 +2599,72 @@ int main(int argc, char **argv) {
             free(raw);
         }
 
+        /* ---- ACTIV image (QoL): NULL state and partial
+         * output must fail closed.  The table/block setup
+         * above is still live: block 0 is 34 words at 0x60D0
+         * ('A' bytes), block 1 is 10 words at 0x6120 ('B'). */
+        {
+            uint8_t out[360];
+            size_t image_len;
+            int untouched;
+            test_put_u16(st, 0x60B0u, 34);
+            test_put_u16(st, 0x60C0u, 10);
+            test_put_u16(st, 0x60C0u + 6u, 0x6120);
+            test_put_u16(st, 0x60C0u + 8u, DK_DGROUP_SEG);
+            memset(out, 0xA5, sizeof(out));
+            image_len = 123;
+            check(dk_eng_script_activ_image(
+                      NULL, (const uint8_t *)st + 0x6098, 6,
+                      out, &image_len) == 0 &&
+                  image_len == 0 && out[0] == 0xA5 &&
+                  out[359] == 0xA5,
+                  "activ_image NULL state: 0, len 0, out untouched");
+            image_len = 123;
+            check(dk_eng_script_activ_image(st, NULL, 6, out,
+                                            &image_len) == 0 &&
+                  image_len == 0 && out[0] == 0xA5,
+                  "activ_image NULL table: 0, len 0, out untouched");
+            image_len = 123;
+            check(dk_eng_script_activ_image(
+                      st, (const uint8_t *)st + 0x6098, 6,
+                      NULL, &image_len) == 0 &&
+                  image_len == 0,
+                  "activ_image NULL out: 0, len 0");
+            /* Partial: block 0 is valid (68 bytes) but block 1's
+             * data pointer is in the stack-alias region, so the
+             * image must not be half-filled before failing. */
+            test_put_u16(st, 0x60C0u + 6u, 0x7540);
+            memset(out, 0xA5, sizeof(out));
+            image_len = 123;
+            untouched = dk_eng_script_activ_image(
+                            st, (const uint8_t *)st + 0x6098, 6,
+                            out, &image_len) == 0 &&
+                        image_len == 0;
+            for (i = 0; i < 360; i++)
+                if (out[i] != 0xA5) untouched = 0;
+            check(untouched,
+                  "activ_image corrupt later block: 0, len 0, "
+                  "no partial image");
+            /* Exact shape still succeeds, len_out optional. */
+            test_put_u16(st, 0x60C0u + 6u, 0x6120);
+            image_len = 0;
+            check(dk_eng_script_activ_image(
+                      st, (const uint8_t *)st + 0x6098, 6,
+                      out, &image_len) == 1 &&
+                  image_len == 360 && out[0] == 'A' &&
+                  out[67] == 'A' && out[68] == 'B' &&
+                  out[87] == 'B' && out[88] == 'A' &&
+                  out[359] == 'A' &&
+                  dk_eng_script_activ_image(
+                      st, (const uint8_t *)st + 0x6098, 6,
+                      out, NULL) == 1,
+                  "activ_image exact shape: 360 bytes in order");
+            check(dk_eng_script_save_blocks(
+                      NULL, tmpdir, (const uint8_t *)st + 0x6098,
+                      6) == 0,
+                  "0f67 NULL state fails cleanly");
+        }
+
         /* ---- save trio guards: a filename-table entry must
          * not escape the game directory, a blocked member
          * fails the whole save before perso.sav is replaced,
@@ -2931,6 +3006,30 @@ int main(int argc, char **argv) {
         g_pump_esc_armed = 1;
         check(dk_eng_save_loader(st, 1, tmpdir) == 0,
               "save_loader probe abort with unk_1b08 == 0 -> 0");
+
+        /* Window close in the drive dialogue with unk_1b08 == 1:
+         * the probe loop must not re-ask the dialogue (it would
+         * abort at once and spin tight), and 0d84 must not turn
+         * the close into a bad-file quit or an Aborted line. */
+        reset_state(st, dgroup);
+        st->unk_1b08 = 1;
+        st->unk_674e = 2;
+        g_pump_quit_armed = 1;
+        check(dk_eng_save_loader(st, 1, tmpdir) == 0 &&
+              dk_engine_quit_requested(),
+              "modal close: save_loader probe returns on quit");
+        reset_state(st, dgroup);
+        st->unk_1b08 = 1;
+        st->unk_674e = 2;
+        st->sound_mode = 0x4D41u;
+        g_pump_quit_armed = 1;
+        dk_eng_FUN_13ad_0d84(st, 1, tmpdir);
+        check(g_16a4_count == 0 && dk_engine_quit_requested() &&
+              strcmp(dlg_line(st, 4),
+                     "        Load Adventure Aborted") != 0,
+              "modal close: 0d84 unwinds on quit, no 16a4(4)");
+        check(st->unk_3640[0x30] == 1,
+              "modal close: 0d84 quit path restores overlay mode 0");
 
         /* Corrupted / missing / truncated / oversized
          * save files.  Expected behaviour is the original's, from

@@ -33,6 +33,7 @@
 #include "combat/combat.h"
 #include "drakkhen/assets.h"
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h"
 #include "drakkhen/platform.h"
 #include "drakkhen/rng.h"
 #include "drakkhen/save.h"
@@ -132,6 +133,7 @@ static int g_2951_count;
 /* dk_input_pump (kept shim). */
 static int g_pump_count;
 static int g_pump_esc_armed; /* 1 = next pump delivers Esc, then clears */
+static int g_pump_quit_armed; /* 1 = next pump drains a window close */
 /* 2b27:01ef (kept shim): the poll the 1a4a:0214 wait reads. */
 static int g_2b27_result;        /* controllable 2b27:01ef return */
 /* 2a9f:0047 (kept shim). */
@@ -183,6 +185,9 @@ static void reset_captures(void) {
     g_2951_count = 0;
     g_pump_count = 0;
     g_pump_esc_armed = 0;
+    g_pump_quit_armed = 0;
+    dk_engine_reset_run_state(); /* no quit/cap leak between checks */
+    dk_engine_set_frame_cap(0);
     g_2a9f_value = -1;
     g_2a9f_count = 0;
     g_0f1e_count = 0;
@@ -222,6 +227,10 @@ void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
 
 void dk_input_pump(dk_engine_state_t *st) {
     g_pump_count++;
+    if (g_pump_quit_armed) {
+        g_pump_quit_armed = 0;
+        dk_engine_request_quit(); /* window close drained */
+    }
     /* Esc arming (save_loader probe-abort check): the next pump
      * delivers an Esc press (scancode 0x01); the pump after that
      * clears it (key release), so 13ad:04f8's release-wait exits. */
@@ -2525,6 +2534,10 @@ int main(int argc, char **argv) {
             check(raw && len == 360,
                   "0f67 block count 0 leaves activ.sav unchanged");
             free(raw);
+            check(dk_eng_script_save_blocks(
+                      NULL, tmpdir, (const uint8_t *)st + 0x6098,
+                      6) == 0,
+                  "0f67 NULL state fails cleanly");
         }
 
         /* ---- save trio guards: a filename-table entry must
@@ -2868,6 +2881,30 @@ int main(int argc, char **argv) {
         g_pump_esc_armed = 1;
         check(dk_eng_save_loader(st, 1, tmpdir) == 0,
               "save_loader probe abort with unk_1b08 == 0 -> 0");
+
+        /* Window close in the drive dialogue with unk_1b08 == 1:
+         * the probe loop must not re-ask the dialogue (it would
+         * abort at once and spin tight), and 0d84 must not turn
+         * the close into a bad-file quit or an Aborted line. */
+        reset_state(st, dgroup);
+        st->unk_1b08 = 1;
+        st->unk_674e = 2;
+        g_pump_quit_armed = 1;
+        check(dk_eng_save_loader(st, 1, tmpdir) == 0 &&
+              dk_engine_quit_requested(),
+              "modal close: save_loader probe returns on quit");
+        reset_state(st, dgroup);
+        st->unk_1b08 = 1;
+        st->unk_674e = 2;
+        st->sound_mode = 0x4D41u;
+        g_pump_quit_armed = 1;
+        dk_eng_FUN_13ad_0d84(st, 1, tmpdir);
+        check(g_16a4_count == 0 && dk_engine_quit_requested() &&
+              strcmp(dlg_line(st, 4),
+                     "        Load Adventure Aborted") != 0,
+              "modal close: 0d84 unwinds on quit, no 16a4(4)");
+        check(st->unk_3640[0x30] == 1,
+              "modal close: 0d84 quit path restores overlay mode 0");
 
         /* Corrupted / missing / truncated / oversized
          * save files.  Expected behaviour is the original's, from

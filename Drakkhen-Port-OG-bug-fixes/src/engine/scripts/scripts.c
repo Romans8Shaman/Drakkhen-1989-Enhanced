@@ -1424,6 +1424,13 @@ int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
     size_t file_len = 0;
     size_t pos = 0;
     size_t total = 0;
+    /* The validated copy plan, snapshotted before any copy:
+     * a value buffer may overlap the group table or a later
+     * group header, so re-reading either after an earlier
+     * copy would let file bytes replace a validated count /
+     * destination with an unchecked one. */
+    uint8_t *dests[6];
+    size_t wants[6];
     int i;
     /* Fail-closed.  ACTIV has exactly 6 groups totalling
      * 360 bytes; validate every group header, value buffer and
@@ -1461,6 +1468,15 @@ int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
             free(file);
             return 0;
         }
+        /* A value buffer in the stack-alias region passes the
+         * DGROUP-size bound above but resolves to NULL; copying
+         * to it would dereference NULL. */
+        dests[i] = (uint8_t *)dk_eng_farptr(st, val_fp);
+        if (want > 0 && !dests[i]) {
+            free(file);
+            return 0;
+        }
+        wants[i] = want;
         total += want;
     }
     if (total != DK_ACTIV_TOTAL || file_len < total) {
@@ -1468,20 +1484,8 @@ int dk_eng_script_load_blocks(dk_engine_state_t *st, const char *game_dir,
         return 0;
     }
     for (i = 0; i < count; i++) {
-        dk_farptr_t group_fp;
-        uint8_t *group;
-        uint16_t nwords;
-        dk_farptr_t val_fp;
-        uint8_t *val;
-        size_t want;
-        memcpy(&group_fp, table + i * 4, sizeof(group_fp));
-        group = (uint8_t *)dk_eng_farptr(st, group_fp);
-        nwords = (uint16_t)(group[0] | ((unsigned)group[1] << 8));
-        memcpy(&val_fp, group + 6, sizeof(val_fp));
-        val = (uint8_t *)dk_eng_farptr(st, val_fp);
-        want = (size_t)nwords * 2u;
-        if (want > 0) memcpy(val, file + pos, want);
-        pos += want;
+        if (wants[i] > 0) memcpy(dests[i], file + pos, wants[i]);
+        pos += wants[i];
     }
     free(file);
     return 1;

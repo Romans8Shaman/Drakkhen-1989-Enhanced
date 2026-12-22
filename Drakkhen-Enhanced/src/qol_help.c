@@ -149,10 +149,6 @@ bool qol_item_durability_warning_ex(const dk_item_t *item,
     return info.category == DK_QOL_ITEM_ARMOUR && info.worn &&
            info.power != 0 && info.power < limit;
 }
-bool qol_item_durability_warning(const dk_item_t *item)
-{
-    return qol_item_durability_warning_ex(item, 100);
-}
 int qol_durability_warning_count_ex(const dk_char_record_t *rec,
                                     int breakage_percent)
 {

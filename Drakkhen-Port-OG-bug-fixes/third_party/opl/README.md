@@ -3,7 +3,7 @@
 This directory holds the OPL2 (Yamaha YM3812) emulator core used by the
 Drakkhen port's sound system. The port drives it with the exact register
 writes the original IFGM sound driver produced (see
-`port/src/sound/IFGM_CONTRACT.md`); the core turns those writes into
+`src/sound/IFGM_CONTRACT.md`); the core turns those writes into
 16-bit PCM audio.
 
 ## What is vendored
@@ -62,4 +62,4 @@ separate relaxed-warning target were needed.
 The core keeps no global state: all state lives in the `opl3_chip`
 struct the caller owns, so two runs from identical register-write
 sequences produce byte-identical output (verified by
-`port/tests/test_sound.c`).
+`tests/test_sound.c`).

@@ -1502,7 +1502,9 @@ void dk_eng_FUN_13ad_1137(void)
      * in the original does not exist here.  A regular pump,
      * so the headless watchdog still bounds a scripted F9
      * press with no release. */
-    while (g_frame_st->pointer_state.last_scancode == 0x43) {
+    while (g_frame_st->pointer_state.last_scancode == 0x43 &&
+           !dk_engine_quit_requested() &&
+           !dk_engine_frame_cap_reached()) {
         dk_input_pump(g_frame_st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
@@ -1601,6 +1603,8 @@ int dk_eng_FUN_13ad_0749(dk_engine_state_t *st)
         return 0;
     if (!dk_eng_FUN_13ad_06a7(st, 1))
         return 0;
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return 0; /* closed in the dialogue: write no save */
     dk_eng_FUN_191b_066d(st);
     /* helpers' save_load does the marshal + PERSO.SAV write and
      * the OBJET/ACTIV saves (2645:0db5 + 2435:02d7); it returns 1
@@ -2225,6 +2229,9 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
          * (unk_3544 = 1); F9 toggles the mute instead. */
         for (i = 0; i < 500; i++) {
             dk_input_pump(st);
+            if (dk_engine_quit_requested() ||
+                dk_engine_frame_cap_reached())
+                break; /* window close ends the intro wait */
             wait_retrace();
             if (st->pointer_state.last_scancode != 0 ||
                 st->pointer_state.buttons_b != 0) {
@@ -2239,10 +2246,14 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
         dk_sound_stub_0585(0x1B, 0);
         dk_eng_FUN_1e21_00ca(st, 0x10, 0);
     }
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed during the intro: never enter the game */
     dk_eng_FUN_1055_0ee5(st);
     dk_eng_FUN_29f7_082c(st);
     dk_sound_stub_0585(0x1B, 0);
     dk_eng_FUN_1e21_139c(st, g_game_dir);
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed during the scroll/code-entry wait */
     dk_eng_FUN_11dc_073f(st, 0);
     dk_eng_FUN_11dc_07ac(st);
     dk_eng_FUN_13ad_14d9(st);
@@ -3695,6 +3706,8 @@ void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
     dk_eng_renderer_clear_visible_page();
     st->unk_1b08 = 1;
     dk_eng_FUN_13ad_0d84(st, 0, g_game_dir);
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed in the load dialogue */
     if (st->sound_mode == 0x4D42u) {
         dk_sound_load_bank_index(st, g_game_dir, 0);
         dk_sound_stop_music(st);

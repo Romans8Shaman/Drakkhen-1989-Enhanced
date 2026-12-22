@@ -55,6 +55,7 @@
 
 #include "drakkhen/assets.h"
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h"
 #include "drakkhen/platform.h"
 #include "drakkhen/rng.h"
 
@@ -177,8 +178,9 @@ static int g_pump_clears_scancode;
 static int g_pump_press_scancode;
 /* Scripted input sequence for the dialogue waits.
  * Each pump pops one (scancode, buttons_b) pair; -1 keeps the
- * current value.  When the sequence is exhausted the pump falls
- * back to the press/clear behaviour above. */
+ * current value and -2 requests quit (the pump draining a
+ * window-close event).  When the sequence is exhausted the pump
+ * falls back to the press/clear behaviour above. */
 static int g_pump_seq_sc[24];
 static int g_pump_seq_btn[24];
 static int g_pump_seq_len;
@@ -255,6 +257,8 @@ static void reset_state(dk_engine_state_t *st)
     memcpy(st, &g_template, sizeof(*st));
     dk_eng_screens_attach_state(st);
     dk_lcg_set_state(1);
+    dk_engine_reset_run_state(); /* no quit/cap leak between checks */
+    dk_engine_set_frame_cap(0);
     reset_logs();
     /* INTEGRATION-2: point the 0x59D8 font-table farptr at the
      * patched font blob so 073f/00df installs the font mode. */
@@ -550,6 +554,9 @@ void dk_input_pump(dk_engine_state_t *st)
         g_pump_snapshot_armed = 0;
     }
     if (g_pump_seq_pos < g_pump_seq_len) {
+        if (g_pump_seq_sc[g_pump_seq_pos] == -2) {
+            dk_engine_request_quit(); /* window close drained */
+        }
         if (g_pump_seq_sc[g_pump_seq_pos] >= 0) {
             st->pointer_state.last_scancode =
                 (uint8_t)g_pump_seq_sc[g_pump_seq_pos];
@@ -3035,6 +3042,97 @@ static void test_139f(dk_engine_state_t *st)
     st->shop_flag = 1;
     dk_eng_FUN_13ad_0ef0(st);
     check(g_0749_calls == 0, "0ef0 guard: shop_flag blocks the menu");
+
+    /* Window close in the menu / character-screen waits: each
+     * unwinds after the quit pump and dispatches nothing (no
+     * save, no sell, no member reselection). */
+    {
+        static const int seq_quit[1] = { -2 };
+        static const int seq_esc_quit[2] = { 0x01, -2 };
+
+        /* 0ef0 entry release wait (opening click still held). */
+        reset_state(st);
+        st->unk_6984 = 1;
+        dg_set_u16(st, 0x030A, dg_u16(st, 0x030A) & ~0x0080u);
+        st->shop_flag = 0;
+        st->pointer_state.ptr_x = 0x70;
+        st->pointer_state.ptr_y = 0x91; /* Save row */
+        st->pointer_state.buttons_b = 2;
+        pump_seq(seq_quit, 1);
+        g_pump_seq_btn[0] = 2;
+        dk_eng_FUN_13ad_0ef0(st);
+        check(g_0749_calls == 0 && g_pump_seq_pos == 1,
+              "modal close: 0ef0 entry wait returns, no dispatch");
+        /* 0ef0 menu loop itself. */
+        reset_state(st);
+        st->unk_6984 = 1;
+        dg_set_u16(st, 0x030A, dg_u16(st, 0x030A) & ~0x0080u);
+        st->shop_flag = 0;
+        st->pointer_state.ptr_x = 0x70;
+        st->pointer_state.ptr_y = 0x91;
+        st->pointer_state.buttons_b = 0;
+        pump_seq(seq_quit, 1);
+        dk_eng_FUN_13ad_0ef0(st);
+        check(g_0749_calls == 0 && g_pump_seq_pos == 1,
+              "modal close: 0ef0 menu loop returns, no dispatch");
+        /* 139f entry button-release wait. */
+        setup_139f_sell(st, 1);
+        pump_seq(seq_quit, 1);
+        g_pump_seq_btn[0] = 1;
+        check(dk_eng_FUN_1b20_139f(st) == 0 && st->unk_54f0 == 0,
+              "modal close: 139f entry wait exits the screen");
+        /* 139f pre-switch pump: quit beats the sell click. */
+        setup_139f_sell(st, 0);
+        pump_seq(seq_quit, 1);
+        check(dk_eng_FUN_1b20_139f(st) == 0 && st->unk_54f0 == 0 &&
+              st->main_loop_flag == 1,
+              "modal close: 139f quit before switch, no sell");
+        /* 139f ESC, then close inside the quit-confirm Y/N. */
+        reset_state(st);
+        st->main_loop_flag = 1;
+        st->pointer_state.buttons_b = 0;
+        st->unk_59c8 = 0;
+        pump_seq(seq_esc_quit, 2);
+        check(dk_eng_FUN_1b20_139f(st) == 0 && g_16a4_calls == 0,
+              "modal close: 139f close in quit-confirm exits");
+        /* 15a0 F-key release wait: screen never opens. */
+        reset_state(st);
+        st->main_loop_flag = 0;
+        st->pointer_state.last_scancode = 0x3F; /* F5 held */
+        pump_seq(seq_quit, 1);
+        dk_eng_FUN_1b20_15a0(st);
+        check(st->main_loop_flag == 0 && g_pump_seq_pos == 1,
+              "modal close: 15a0 release wait returns on quit");
+        /* 095c driver: 139f entry quit ends the loop at once. */
+        reset_state(st);
+        st->pointer_state.buttons_b = 1;
+        st->unk_6de8 = g_screens_blob;
+        st->unk_6766.offset = 0;
+        st->unk_6766.segment = 0;
+        reset_clip_full();
+        clear_fb();
+        pump_seq(seq_quit, 1);
+        g_pump_seq_btn[0] = 1;
+        dk_eng_FUN_2743_095c(st, 2);
+        check(g_pump_seq_pos == 1 && dk_engine_quit_requested(),
+              "modal close: 095c driver returns on quit");
+        /* 09ec F-key release wait: no member screen opens. */
+        reset_state(st);
+        st->pointer_state.last_scancode = 0x3F;
+        st->unk_0c9e = 0;
+        pump_seq(seq_quit, 1);
+        dk_eng_FUN_2743_09ec(st);
+        check(st->unk_0c9e == 0 && g_pump_seq_pos == 1,
+              "modal close: 09ec release wait returns on quit");
+        /* 261b K debug trap: keys never leave it, Close does. */
+        reset_state(st);
+        st->pointer_state.last_scancode = 0x25; /* K */
+        st->unk_59ce = 1;
+        pump_seq(seq_quit, 1);
+        dk_eng_FUN_261b_000f(st);
+        check(g_pump_seq_pos == 1 && dk_engine_quit_requested(),
+              "modal close: 261b debug trap returns on quit");
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -4597,6 +4695,87 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         pump_seq(seq_n, 1);
         check(dk_eng_FUN_13ad_0e26(st, "SURE?", 0xDD) == 0,
               "2n 0e26: N returns 0");
+    }
+
+    /* ---- Window close (quit) in the dialogue modal waits ----
+     * The pump drains the close and sets the quit flag, but no
+     * key/button ever arrives: each wait must unwind as a cancel
+     * after exactly the quit pump instead of spinning forever. */
+    {
+        static const int seq_quit[1] = { -2 };
+        static const int seq_f2_quit[2] = { 0x3C, -2 };
+
+        /* 0214 release waits (key and button held). */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        st->pointer_state.last_scancode = 0x1C;
+        st->pointer_state.buttons_b = 1;
+        pump_seq(seq_quit, 1);
+        g_pump_seq_btn[0] = 1;
+        dk_eng_FUN_1a4a_0214(st);
+        check(g_pump_seq_pos == 1 && dk_engine_quit_requested(),
+              "modal close: 0214 release wait returns on quit");
+        /* 0214 press wait. */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        pump_seq(seq_quit, 1);
+        dk_eng_FUN_1a4a_0214(st);
+        check(g_pump_seq_pos == 1 && dk_engine_quit_requested(),
+              "modal close: 0214 press wait returns on quit");
+        /* 0214 at a reached frame cap (no quit). */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        dk_engine_set_frame_cap(1);
+        dk_engine_note_frame_completed(0);
+        dk_eng_FUN_1a4a_0214(st);
+        check(!dk_engine_quit_requested() &&
+              dk_engine_frame_cap_reached(),
+              "modal close: 0214 returns at the frame cap");
+        /* 04f8 choice wait, entry release wait, and the release
+         * wait after a choice (the drive selection is cancelled,
+         * not applied, and the abort is reported). */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        pump_seq(seq_quit, 1);
+        check(dk_eng_FUN_13ad_04f8(st, 0, 0) == -1 &&
+              g_pump_seq_pos == 1,
+              "modal close: 04f8 choice wait aborts on quit");
+        reset_state(st);
+        stage2n_fb_setup(st);
+        st->pointer_state.last_scancode = 0x3B; /* F1 held */
+        pump_seq(seq_quit, 1);
+        check(dk_eng_FUN_13ad_04f8(st, 0, 0) == -1 &&
+              g_pump_seq_pos == 1,
+              "modal close: 04f8 entry release wait aborts on quit");
+        reset_state(st);
+        stage2n_fb_setup(st);
+        pump_seq(seq_f2_quit, 2);
+        check(dk_eng_FUN_13ad_04f8(st, 0, 0) == -1 &&
+              g_pump_seq_pos == 2,
+              "modal close: 04f8 quit in release wait cancels choice");
+        /* 06a7 reports not-ok, so no save/load follow-up runs. */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        dg_set_u16(st, 0x0582, 1);
+        st->unk_674e = 0;
+        st->unk_1b08 = 0;
+        pump_seq(seq_quit, 1);
+        check(dk_eng_FUN_13ad_06a7(st, 0) == false,
+              "modal close: 06a7 returns false on quit");
+        /* 0e26 answers No on quit, and a quit already pending
+         * wins over a Y scancode still in the state. */
+        reset_state(st);
+        stage2n_fb_setup(st);
+        pump_seq(seq_quit, 1);
+        check(dk_eng_FUN_13ad_0e26(st, "SURE?", 0xDD) == 0 &&
+              g_pump_seq_pos == 1,
+              "modal close: 0e26 Y/N wait answers No on quit");
+        reset_state(st);
+        stage2n_fb_setup(st);
+        st->pointer_state.last_scancode = 0x15; /* Y */
+        dk_engine_request_quit();
+        check(dk_eng_FUN_13ad_0e26(st, "SURE?", 0xDD) == 0,
+              "modal close: pending quit beats a stale Y in 0e26");
     }
 }
 

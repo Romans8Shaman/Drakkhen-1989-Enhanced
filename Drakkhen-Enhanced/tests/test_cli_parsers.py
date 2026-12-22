@@ -37,6 +37,14 @@ def run_creator(exe, game, out, script_text):
 
 
 def main():
+    # Every check below is an assert; under -O/PYTHONOPTIMIZE
+    # they are stripped and this test reported PASS without
+    # checking anything (proven with /bin/true as both exes).
+    if sys.flags.optimize:
+        print("test_cli_parsers: assertions disabled by "
+              "-O/PYTHONOPTIMIZE; refusing to report PASS",
+              file=sys.stderr)
+        return 2
     if len(sys.argv) != 3:
         print("Usage: test_cli_parsers.py <creator-exe> "
               "<drakkhen-exe>", file=sys.stderr)

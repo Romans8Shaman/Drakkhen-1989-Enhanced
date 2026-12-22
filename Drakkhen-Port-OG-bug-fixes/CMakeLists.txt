@@ -208,7 +208,10 @@ if(DRAKKHEN_BUILD_TESTS)
       "${CMAKE_CURRENT_BINARY_DIR}/tests/data/PERSO.SAV.b64" COPYONLY)
     execute_process(
       COMMAND "${Python3_EXECUTABLE}" -c
-        "import base64,hashlib,sys; raw=b''.join(open(sys.argv[1],'rb').read().split()); d=base64.b64decode(raw,validate=True); assert len(d)==1994, len(d); assert hashlib.sha256(d).hexdigest()=='c26ceb89deadb2ac8262cd13b5abf28603fa038fa8bcf1051efc01446a429f1c', 'reference save fixture hash mismatch'; open(sys.argv[2],'wb').write(d)"
+        # Explicit check, not assert: PYTHONOPTIMIZE in the
+        # configure environment strips asserts and would
+        # write an unverified fixture.
+        "import base64,hashlib,sys; raw=b''.join(open(sys.argv[1],'rb').read().split()); d=base64.b64decode(raw,validate=True); (len(d)==1994 and hashlib.sha256(d).hexdigest()=='c26ceb89deadb2ac8262cd13b5abf28603fa038fa8bcf1051efc01446a429f1c') or sys.exit('reference save fixture hash mismatch'); open(sys.argv[2],'wb').write(d)"
         "${CMAKE_CURRENT_BINARY_DIR}/tests/data/PERSO.SAV.b64"
         "${DRAKKHEN_REFERENCE_SAVE}"
       RESULT_VARIABLE _dk_b64_result)
@@ -523,6 +526,10 @@ if(DRAKKHEN_BUILD_TESTS)
   # run opened a real window or silently skipped readback.
   set_tests_properties(platform_input PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+  # A hang must fail the test, not stall CTest (or a CI
+  # job) indefinitely; 300 s is far above the slowest
+  # observed run (~12 s, Release) even under sanitizers.
+  set_tests_properties(bpe_decode asset_loaders structs engine_state platform_input PROPERTIES TIMEOUT 300)
 endif()
 
 # ---- character creator () ----

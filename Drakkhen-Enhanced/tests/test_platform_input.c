@@ -377,6 +377,49 @@ int main(int argc, char **argv)
     n = drain(evs, 32);
     CHECK(n == 2);
 
+    /* Focus loss with more held inputs than the old
+     * 128-entry synthetic-release queue: every release
+     * must be delivered, none dropped.  Scripted key
+     * codes fill the held table the same way the SDL
+     * path does (track_scripted_event). */
+    {
+        static drak_event many[256];
+        int i;
+        for (i = 1; i <= 200; i++) {
+            drak_event ev;
+            memset(&ev, 0, sizeof(ev));
+            ev.type = DRAK_EVENT_KEY_DOWN;
+            ev.key = i;
+            CHECK(drak_script_inject(&ev));
+        }
+        for (i = 1; i <= 3; i++) {
+            drak_event ev;
+            memset(&ev, 0, sizeof(ev));
+            ev.type = DRAK_EVENT_MOUSE_BUTTON;
+            ev.mouse_button = i;
+            ev.mouse_pressed = 1;
+            CHECK(drak_script_inject(&ev));
+        }
+        n = drain(many, 256);
+        CHECK(n == 203);
+        push_window(SDL_WINDOWEVENT_FOCUS_LOST);
+        n = drain(many, 256);
+        CHECK(n == 203);
+        if (n == 203) {
+            CHECK(many[0].type == DRAK_EVENT_KEY_UP &&
+                  many[0].key == 1);
+            CHECK(many[199].type == DRAK_EVENT_KEY_UP &&
+                  many[199].key == 200);
+            CHECK(many[200].type == DRAK_EVENT_MOUSE_BUTTON &&
+                  many[200].mouse_button == 1 &&
+                  !many[200].mouse_pressed);
+            CHECK(many[202].type == DRAK_EVENT_MOUSE_BUTTON &&
+                  many[202].mouse_button == 3 &&
+                  !many[202].mouse_pressed);
+        }
+        drak_script_clear();
+    }
+
     /* F11 / Alt+Enter are consumed by the platform (fullscreen
      * toggle; a no-op headless), never delivered to the game. */
     push_key(SDL_SCANCODE_F11, 1, 0, 0);

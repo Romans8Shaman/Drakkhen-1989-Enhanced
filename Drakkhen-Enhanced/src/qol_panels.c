@@ -117,19 +117,6 @@ const char *qol_spell_reason_text(qol_spell_reason_t reason)
     return "unavailable";
 }
 
-int qol_spell_grid_format_cell(char *buf, size_t cap, int spell_index,
-                               const qol_caster_info_t *caster)
-{
-    const dk_qol_spell_info_t *info = dk_qol_spell_info(spell_index);
-    qol_spell_reason_t reason;
-    if (!buf || cap == 0 || !info) return -1;
-    reason = qol_spell_grid_reason(caster, spell_index);
-    if (reason == QOL_SPELL_CASTABLE)
-        return snprintf(buf, cap, "%s %dMP", info->name, info->mp_cost);
-    return snprintf(buf, cap, "%s (%s)", info->name,
-                    qol_spell_reason_text(reason));
-}
-
 int qol_spell_grid_format_detail(char *buf, size_t cap, int spell_index,
                                  const qol_caster_info_t *caster)
 {
@@ -260,12 +247,6 @@ int qol_journal_marker_count(const qol_journal_t *journal)
     for (i = 0; i < 16; i++)
         if (journal->markers[i]) n++;
     return n;
-}
-
-const char *qol_journal_marker_setter(int marker)
-{
-    if (marker < 1 || marker > 16) return NULL;
-    return k_marker_setters[marker - 1];
 }
 
 const char *qol_journal_next_transition(int zone_sub)
