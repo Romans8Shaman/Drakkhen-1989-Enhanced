@@ -344,11 +344,6 @@ static int pix(int x, int y)
     return (int)FB()[(size_t)y * 320 + (size_t)x];
 }
 
-static int vis_pix(int x, int y)
-{
-    return (int)VIS()[(size_t)y * 320 + (size_t)x];
-}
-
 static void clear_fb(void)
 {
     memset(FB(), 0, (size_t)320 * 200);
@@ -2443,30 +2438,30 @@ static void test_1e21_139c(const char *game_dir)
      * mode stayed at the loop's 3). */
     check(dk_eng_renderer_font_mode() == 0xB,
           "139c: 117e called 13 times");
-    /* The 0190 blits plus the 0c21 logo: with the faithful
-     * display-list interpreter the final 0c21 frame
-     * (heap restore + identity-scale chunk-1 logo, 28 polygons)
-     * is what the visible page holds, over the shift-blit/text
-     * heap frame.  Exact deterministic pixels/counts from the
-     * game data (faithful 2df2 fill: 40371, was 40366
-     * under the generic scanline fill; the old interpreter drew
-     * no logo, leaving only
-     * the shift sprite: vis (100,100)=139, (50,100)=28). */
-    check(vis_pix(100, 100) == 33 && vis_pix(50, 100) == 46 &&
-              320 * (195 - 57 + 1) -
-                      count_color(VIS(), 0, 0, 57, 319, 195) ==
-                  40371,
-          "139c: 0190 called 10 times (vis %d %d count %d)",
-          vis_pix(100, 100), vis_pix(50, 100),
-          320 * (195 - 57 + 1) -
-              count_color(VIS(), 0, 0, 57, 319, 195));
-    /* 00e6 presents to the platform framebuffer as
-     * well as the visible page, so after the 139c the platform
-     * framebuffer equals the visible page (the final 0c21
-     * frame), not the cleared draw buffer.  Checked before the
-     * clip plots below, which draw into the FB. */
+    /* The 139c tail: 11ec blits the gardevga interface image
+     * into the draw buffer, then the original swaps
+     * frame_buffer_ptr to the visible page and clears THAT
+     * (2b66:00d6), restoring the pointer afterwards.  The
+     * visible page therefore ends cleared while the draw
+     * buffer keeps the interface -- in particular the bottom
+     * strip (rows 132..199: spell bar, message frame, action
+     * grid), which no backup holds (07cd/07ac copy only rows
+     * 0..130).  Clearing the draw target instead erased the
+     * bottom interface for the whole session: blank spell
+     * bars and an empty action grid in real play. */
+    check(count_color(VIS(), 0, 0, 0, 319, 199) == 320 * 200 &&
+              320 * 68 - count_color(FB(), 0, 0, 132, 319, 199) >
+                  10000,
+          "139c: visible cleared, bottom interface kept "
+          "(vis zeros %d, bottom nonzero %d)",
+          count_color(VIS(), 0, 0, 0, 319, 199),
+          320 * 68 - count_color(FB(), 0, 0, 132, 319, 199));
+    /* The platform framebuffer is the displayed visible page,
+     * so it ends cleared too, equal to the visible page.
+     * Checked before the clip plots below, which draw into
+     * the FB. */
     check(memcmp(drak_framebuffer(), VIS(), 320 * 200) == 0,
-          "139c: last 00e6 presents to the framebuffer");
+          "139c: platform framebuffer equals cleared visible");
     /* The clip: the 139c sets 016a(0,0x13F) once and 017d twice
      * (0,0xC2 then 0,0xBE), but the 11ec resets it to full
      * screen at the end.  The final clip is full screen. */
@@ -2491,18 +2486,10 @@ static void test_1e21_139c(const char *game_dir)
      * count is the fade proof. */
     check(g_n_2998_0316 == 130,
           "139c: fades call 0316 130x and 015f 131x");
-    /* The fade-in (001a) copies the visible page to the
-     * framebuffer once, erasing the chunk-0 logo blits; the
-     * rows 0..40 content now present is the 0c21 chunk-1 logo
-     * (base y 0x33, record y-offset -50) drawn at identity
-     * scale over the heap frame -- exact nonzero count
-     * (faithful 2df2 fill: 9879, was 9880). */
-    check(320 * 41 - count_color(VIS(), 0, 0, 0, 319, 40) == 9879 &&
-              320 - count_color(VIS(), 0, 0, 100, 319, 100) == 292,
-          "139c: the fade-in copies the visible page once "
-          "(counts %d %d)",
-          320 * 41 - count_color(VIS(), 0, 0, 0, 319, 40),
-          320 - count_color(VIS(), 0, 0, 100, 319, 100));
+    /* (The fade-in/logo visible-page counts this test used to
+     * pin described the pre-clear visible page; the tail
+     * clear above is the observable end state, so they are
+     * gone.  The 0316 count still pins both fades.) */
     /* The 11ec ran: it leaves unk_6766 pointing at a registered
      * heap blob (the 65536-byte frame buffer). */
     check(st.unk_6766.segment != 0,

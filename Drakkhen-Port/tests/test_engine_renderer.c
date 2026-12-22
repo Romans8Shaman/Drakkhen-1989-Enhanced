@@ -939,6 +939,25 @@ static void test_video_and_present(void)
     dk_eng_FUN_2b66_00d6();
     CHECK(count_color(FB(), 0, 0, 0, 319, 199) == 64000,
           "00d6: zeroes the draw target");
+    /* Page-swap clear (139c tail / 0ff8 entry): the original
+     * swaps frame_buffer_ptr to the visible page, clears that
+     * and restores the pointer, so the draw buffer keeps the
+     * whole interface image 11ec blitted (rows 0..199, not
+     * only 131..199) while the screen goes black.  Clearing
+     * draw rows 0..130 instead would destroy the interface
+     * top and leave the logo on the visible page for the
+     * palette install that follows to resurrect. */
+    reset_all();
+    memset(FB(), 0xA5, 64000);
+    memset(VIS(), 0x5A, 64000);
+    memset(drak_framebuffer(), 0x5A, 64000);
+    dk_eng_renderer_clear_visible_page();
+    CHECK(count_color(FB(), 0xA5, 0, 0, 319, 199) == 64000,
+          "clear visible: draw/interface preserved all rows");
+    CHECK(count_color(VIS(), 0, 0, 0, 319, 199) == 64000 &&
+              count_color(drak_framebuffer(), 0, 0, 0, 319,
+                          199) == 64000,
+          "clear visible: visible+platform cleared");
     reset_all();
     for (i = 0; i < 64000; i++)
         FB()[i] = (uint8_t)(i & 0xFF);

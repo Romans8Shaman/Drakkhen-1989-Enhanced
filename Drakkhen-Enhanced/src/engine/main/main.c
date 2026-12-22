@@ -4792,15 +4792,18 @@ void dk_eng_FUN_1055_0f53(dk_engine_state_t *st, const char *filename)
  * calls 0d1e(-1), 29f7:0104, the 0395 tick, the scene draw, and
  * the 030a flag dispatch (bit 1 -> song 0x11 + 29f7:09bc, bit 2
  * -> 11dc:0ac9, bit 0x10 -> 0d1e(-1), bit 0x20 -> 11dc:0894,
- * bit 0x200 -> 11dc:02c1).  The original's framebuffer swap
- * (fb <- visible, clear, restore) is unobservable in the port
- * -- 2b66:00d6 clears the target directly.  Port additions: the
+ * bit 0x200 -> 11dc:02c1).  The original swaps
+ * frame_buffer_ptr to the visible page, clears it and
+ * restores the pointer, so the draw buffer keeps the
+ * interface image; clearing the draw target instead erased
+ * the bottom interface (spell bar, message frame, action
+ * grid) for the whole session.  Port additions: the
  * input pump and the quit/frame-cap checks each iteration. */
 void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
 {
     if (!st)
         return;
-    dk_eng_FUN_2b66_00d6();
+    dk_eng_renderer_clear_visible_page();
     st->unk_1b08 = 1;
     dk_eng_FUN_13ad_0d84(st, 0, g_game_dir);
     if (st->sound_mode == 0x4D42u) {
