@@ -1,0 +1,23 @@
+name: update
+on: push
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name Romans8Shaman
+          git config user.email 269922039+Romans8Shaman@users.noreply.github.com
+          cp README.md /tmp/README.orig
+          unzip -qo public-changed.zip
+          if ! grep -q "pre-release" README.md || ! grep -q "Desktop GUI" README.md; then cp /tmp/README.orig README.md; fi
+          grep -q "pre-release" README.md
+          grep -q "Desktop GUI" README.md
+          rm -f public-changed.zip .github/workflows/update.yml
+          git add -A
+          git commit -m "Apply UI icons fix"
+          git push origin main
