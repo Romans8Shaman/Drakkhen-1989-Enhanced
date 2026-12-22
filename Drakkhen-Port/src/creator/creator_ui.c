@@ -343,8 +343,17 @@ bool dk_creator_pump_input(dk_creator_state_t *st)
             return false;
         case DRAK_EVENT_KEY_DOWN: {
             uint8_t sc = key_to_scancode(ev.key);
-            if (sc != 0)
+            if (sc != 0) {
                 st->last_scancode = sc;
+                if (st->key_queue_count <
+                    (uint8_t)sizeof(st->key_queue)) {
+                    st->key_queue[(st->key_queue_head +
+                                   st->key_queue_count) %
+                                  (uint8_t)sizeof(st->key_queue)] =
+                        sc;
+                    st->key_queue_count++;
+                }
+            }
             break;
         }
         case DRAK_EVENT_KEY_UP: {
@@ -803,6 +812,17 @@ void dk_creator_text_box(dk_creator_state_t *st, int x, int y,
 {
     dk_creator_fill_rect(st, x, y, x + 0x46, y + 10, 0xD1);
     dk_creator_draw_text_at(st, x, y, text);
+    /* Visible cursor: the display string ends in a space, which
+     * alone left name entry looking blank/stuck.  Draw a small
+     * block at the insertion point (text width includes the
+     * trailing space's advance). */
+    {
+        int cx = x + dk_creator_text_width(st, text) - 3;
+        if (cx < x)
+            cx = x;
+        dk_creator_fill_rect(st, cx, y + 7, cx + 4, y + 8,
+                             st->text_color);
+    }
     (void)dk_lcg_rand();
     dk_creator_ui_tick(st);
 }
@@ -825,8 +845,23 @@ int dk_creator_input_text(dk_creator_state_t *st, int x, int y,
 
     (void)accented; /* the creator always passes false */
     buf[0] = '\0';
+    /* Discard presses from earlier screens; from here on the
+     * queue preserves fast taps whose key-up arrives in the
+     * same pump drain as the key-down. */
+    st->key_queue_head = 0;
+    st->key_queue_count = 0;
     while (!done && !st->quit) {
-        uint8_t ch = dk_azerty[st->last_scancode & 0x7F];
+        uint8_t ch;
+        if (st->key_queue_count != 0) {
+            uint8_t sc = st->key_queue[st->key_queue_head];
+            st->key_queue_head =
+                (uint8_t)((st->key_queue_head + 1) %
+                          (uint8_t)sizeof(st->key_queue));
+            st->key_queue_count--;
+            ch = dk_azerty[sc & 0x7F];
+        } else {
+            ch = dk_azerty[st->last_scancode & 0x7F];
+        }
         bool is_alnum =
             (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
             ch == '-' || ch == '.';
@@ -994,12 +1029,13 @@ void dk_creator_screen_create(dk_creator_state_t *st)
             dk_creator_ui_tick(st);
             /* The original copies 1894->1898 here (saving the
              * screen under the text box); the port's text box
-             * fills its own rect each iteration, and the class
-             * name and prompt persist on the draw buffer because
-             * the input loop never copies bg->draw. */
+             * fills its own rect each iteration at x=144, right
+             * of the "Name:" prompt at x=120, so the class name
+             * and prompt persist on the draw buffer because the
+             * input loop never copies bg->draw. */
             for (;;) {
                 int i, dup = 0;
-                (void)dk_creator_input_text(st, 120, 165, name_buf,
+                (void)dk_creator_input_text(st, 144, 165, name_buf,
                                             11, false);
                 if (st->quit)
                     return;

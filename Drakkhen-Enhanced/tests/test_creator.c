@@ -740,7 +740,7 @@ static void check_screens_headless(void)
     inject_key(DRAK_KEY_BACKSPACE, 0, 6);
     inject_key('c', 1, 7); inject_key('c', 0, 8);
     inject_key(DRAK_KEY_RETURN, 1, 9);
-    len = dk_creator_input_text(&st, 120, 165, buf, 11, false);
+    len = dk_creator_input_text(&st, 144, 165, buf, 11, false);
     check(len == 2 && strcmp(buf, "AC") == 0,
           "screens: input_text A B BS C Enter -> AC (%s)", buf);
 
@@ -819,14 +819,14 @@ static void check_screens_headless(void)
         sched_reset();
         st.last_scancode = 0;
         sched_type_name("ABCDEFGHIJK"); /* 11 chars */
-        nlen = dk_creator_input_text(&st, 120, 165, nbuf, 11, false);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11, false);
         check(nlen == 10 && strcmp(nbuf, "ABCDEFGHIJK") == 0,
               "screens: input_text 11th char overwrites NUL (%s)",
               nbuf);
         sched_reset();
         st.last_scancode = 0;
         sched_type_name("A 1-.");
-        nlen = dk_creator_input_text(&st, 120, 165, nbuf, 11, false);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11, false);
         check(nlen == 5 && strcmp(nbuf, "A 1-.") == 0,
               "screens: input_text space/digit/hyphen/dot (%s)",
               nbuf);
@@ -835,7 +835,7 @@ static void check_screens_headless(void)
         sched_tap('a');
         sched_tap('b');
         sched_tap(DRAK_KEY_ESCAPE);
-        nlen = dk_creator_input_text(&st, 120, 165, nbuf, 11, false);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11, false);
         /* The buffer is cleared (055d retries on empty); the
          * returned length is stale, as in the original -- the
          * caller ignores it. */
@@ -845,9 +845,26 @@ static void check_screens_headless(void)
         st.last_scancode = 0;
         sched_tap(DRAK_KEY_BACKSPACE);
         sched_type_name("A");
-        nlen = dk_creator_input_text(&st, 120, 165, nbuf, 11, false);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11, false);
         check(nlen == 1 && strcmp(nbuf, "A") == 0,
               "screens: input_text backspace on empty is harmless");
+        /* Fast taps: key-down and key-up delivered in the same
+         * pump drain must still type and finish (the level-only
+         * last_scancode used to lose both). */
+        drak_script_clear();
+        st.last_scancode = 0;
+        st.fb_draw[165 * 320 + 120] = 7; /* prompt pixel */
+        inject_key('a', 1, 1); inject_key('a', 0, 1);
+        inject_key(DRAK_KEY_RETURN, 1, 1);
+        inject_key(DRAK_KEY_RETURN, 0, 1);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11,
+                                     false);
+        check(nlen == 1 && strcmp(nbuf, "A") == 0 && !st.quit,
+              "screens: input_text same-pump taps type + Enter (%s)",
+              nbuf);
+        check(st.fb_draw[165 * 320 + 120] == 7 &&
+                  st.fb_draw[165 * 320 + 144] == 0xD1,
+              "screens: name input box at x=144 spares prompt");
     }
 
     drak_script_clear();
@@ -1237,7 +1254,7 @@ static void check_keyboard_buttons(void)
     sched_reset();
     st.last_scancode = 0;
     sched_type_name("QW A");
-    len = dk_creator_input_text(&st, 120, 165, buf, 11, false);
+    len = dk_creator_input_text(&st, 144, 165, buf, 11, false);
     check(len == 4 && strcmp(buf, "QW A") == 0 && !st.quit,
           "kbkeys: name entry QW A types through (%s)", buf);
 

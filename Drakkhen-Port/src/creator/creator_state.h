@@ -100,6 +100,15 @@ typedef struct {
 
     /* ---- input state (keyboard ISR / pointer) ---- */
     uint8_t last_scancode;   /* DS:1208: last key scancode (0 none) */
+    /* Port-only key-press queue for name entry: a fast tap can
+     * deliver key-down and key-up in the same pump drain, which
+     * the level-only last_scancode would lose before the text
+     * input loop ever saw it.  Presses are queued here and
+     * consumed by dk_creator_input_text; cleared on entry so a
+     * key from an earlier screen cannot type into the name. */
+    uint8_t key_queue[16];
+    uint8_t key_queue_head;
+    uint8_t key_queue_count;
     uint8_t dir_bits;        /* DS:120A: 1 up, 2 down, 4 left,
                                 8 right, 0x80 stick button 1 /
                                 W-position/Space/Insert keys;
