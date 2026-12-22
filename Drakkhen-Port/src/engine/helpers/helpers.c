@@ -18,6 +18,7 @@
  */
 #include "helpers.h"
 
+#include "drakkhen/engine_run.h" /* quit flag / frame cap (load waits) */
 #include "drakkhen/platform.h"
 #include "drakkhen/rng.h"
 
@@ -28,6 +29,17 @@
 /* ------------------------------------------------------------------ */
 /* Static helpers                                                      */
 /* ------------------------------------------------------------------ */
+
+/* A quit request (window close in the 06a7/04f8 drive dialogue)
+ * or a reached frame cap cancels the load: the probe loop below
+ * must not re-ask a dialogue that now returns abort at once
+ * (that re-ask spun tight), and 0d84 must not report the close
+ * as a bad file. */
+static bool helpers_modal_exit_requested(void)
+{
+    return dk_engine_quit_requested() ||
+           dk_engine_frame_cap_reached();
+}
 
 /* Byte-level get/put on an arbitrary base (used for DGROUP tables and
  * record fields that have no named struct field, and to avoid taking
@@ -560,8 +572,11 @@ int dk_eng_save_loader(dk_engine_state_t *st, int flag,
     /* Existence probe loop (13ad:06a7): ask once per probe; abort when
      * the user cancels and no save was ever loaded (unk_1b08 == 0). */
     for (;;) {
-        int c = dk_eng_FUN_13ad_06a7(st, 0) ? 1 : 0;
+        int c;
+        if (helpers_modal_exit_requested()) return 0;
+        c = dk_eng_FUN_13ad_06a7(st, 0) ? 1 : 0;
         if (c != 0) break;
+        if (helpers_modal_exit_requested()) return 0;
         if (st->unk_1b08 == 0) return 0;
     }
     if (!name) return 0;
@@ -666,6 +681,15 @@ void dk_eng_FUN_13ad_0d84(dk_engine_state_t *st, int flag,
     st->file_callback_ptr.offset = 0;
     st->file_callback_ptr.segment = 0;
     ok = dk_eng_save_loader(st, flag, game_dir);
+    if (helpers_modal_exit_requested()) {
+        /* Window close in the drive dialogue: restore the
+         * callback/overlay and unwind; this is not a load
+         * failure, so no "Aborted" line and no 16a4(4). */
+        st->file_callback_ptr.offset = 0x1548;
+        st->file_callback_ptr.segment = 0x13AD;
+        dk_set_overlay_mode(0);
+        return;
+    }
     if (ok == 0) {
         const char *msg;
         if (st->unk_1b08 == 1) dk_eng_FUN_13ad_16a4(st, 4);
@@ -706,7 +730,8 @@ int dk_eng_FUN_13ad_1548(dk_engine_state_t *st, const char *filename)
         const char *hd = dk_eng_dgroup_ptr_c(st, 0x0704u);
         if (!hd) hd = "Hard Disk Problem";
         dk_eng_FUN_13ad_0190(st, hd);
-        dk_eng_FUN_13ad_16a4(st, 0);
+        if (!helpers_modal_exit_requested())
+            dk_eng_FUN_13ad_16a4(st, 0);
         return 1;
     }
     for (i = 0; i < 9 && filename[i] != '\0'; i++) {
@@ -2279,7 +2304,7 @@ int dk_eng_script_save_blocks(dk_engine_state_t *st, const char *game_dir,
      * violation nothing is written, so a corrupt group table
      * cannot truncate activ.sav to a size the loader rejects,
      * or over-read into it. */
-    if (!table || count != 6) return 0;
+    if (!st || !table || count != 6) return 0;
     for (i = 0; i < count; i++) {
         dk_farptr_t block_fp;
         const uint8_t *block;

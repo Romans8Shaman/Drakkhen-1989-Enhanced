@@ -66,9 +66,7 @@ int qol_spell_grid_move(qol_spell_grid_t *grid, int dx, int dy);
 qol_spell_reason_t qol_spell_grid_reason(const qol_caster_info_t *caster,
                                          int spell_index);
 const char *qol_spell_reason_text(qol_spell_reason_t reason);
-/* One grid cell / detail line.  Original name first. */
-int qol_spell_grid_format_cell(char *buf, size_t cap, int spell_index,
-                               const qol_caster_info_t *caster);
+/* Detail line.  Original name first. */
 int qol_spell_grid_format_detail(char *buf, size_t cap, int spell_index,
                                  const qol_caster_info_t *caster);
 void qol_spell_grid_draw(const qol_spell_grid_t *grid,
@@ -86,8 +84,6 @@ typedef struct {
 } qol_journal_t;
 
 int qol_journal_marker_count(const qol_journal_t *journal);
-/* Recorded setter location for marker 1..16, or NULL. */
-const char *qol_journal_marker_setter(int marker);
 /* Verified next zone_sub transition text, or NULL at 14 /
  * out of range.  Script-only advances say so plainly. */
 const char *qol_journal_next_transition(int zone_sub);

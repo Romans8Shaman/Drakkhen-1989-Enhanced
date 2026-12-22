@@ -40,7 +40,6 @@ int qol_manual_clamp_page(int page);
  * old power <= 20).  breakage_percent 0 suppresses warnings
  * and repair entirely (armour cannot break).  The non-_ex
  * forms use 100%. */
-bool qol_item_durability_warning(const dk_item_t *item);
 bool qol_item_durability_warning_ex(const dk_item_t *item,
                                     int breakage_percent);
 int qol_durability_warning_count(const dk_char_record_t *rec);

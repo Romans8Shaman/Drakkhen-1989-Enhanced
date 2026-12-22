@@ -586,7 +586,8 @@ int dk_eng_script_save_blocks(dk_engine_state_t *st, const char *game_dir,
 
 /*  (QoL): in-memory form of the ACTIV image above
  * (same bounds); len_out receives the byte count (360 for a
- * complete save).  Used by the save-slot marshal in main.c. */
+ * complete save, 0 on failure, with `out` untouched).
+ * Used by the save-slot marshal in main.c. */
 int dk_eng_script_activ_image(dk_engine_state_t *st,
                               const uint8_t *table, int count,
                               uint8_t out[360], size_t *len_out);

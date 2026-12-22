@@ -51,7 +51,11 @@ if(DRAKKHEN_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test_cli_parsers.py"
         "$<TARGET_FILE:creator>"
         "$<TARGET_FILE:drakkhen>")
-    set_tests_properties(cli_parsers PROPERTIES TIMEOUT 180)
+    # PYTHONOPTIMIZE= (empty): the test is assert-based;
+    # an inherited PYTHONOPTIMIZE would strip every check
+    # into a false PASS (the script also refuses -O).
+    set_tests_properties(cli_parsers PROPERTIES TIMEOUT 180
+      ENVIRONMENT "PYTHONOPTIMIZE=")
   else()
     # Never silently drop the test (a no-Python
     # configure with a manually decoded reference save used
@@ -62,4 +66,8 @@ if(DRAKKHEN_BUILD_TESTS)
       "Python3 not found: cli_parsers test cannot run")
     add_test(NAME cli_parsers COMMAND ${CMAKE_COMMAND} -E false)
   endif()
+  # A hang must fail the test, not stall CTest (or a CI
+  # job) indefinitely; 300 s is far above the slowest
+  # observed run (~12 s, Release) even under sanitizers.
+  set_tests_properties(creator PROPERTIES TIMEOUT 300)
 endif()

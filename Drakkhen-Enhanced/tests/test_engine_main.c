@@ -1113,6 +1113,45 @@ static void test_intro_code_entry_pump(dk_engine_state_t *st,
         st->pointer_state.buttons_b = 0;
         drak_script_clear();
     }
+
+    /* Window close in the final wait: a QUIT event where the
+     * Return would have landed returns from 0c21 at that pump
+     * (the rescue Return at pump 200 is never reached), and a
+     * close during the countdown ends it at once. */
+    {
+        int pumps_before;
+        st->unk_3544 = 0;
+        st->pointer_state.dir_bits = 0;
+        st->pointer_state.buttons_b = 0;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_QUIT;
+        CHECK(drak_script_inject_delayed(&ev, 55));
+        ev.type = DRAK_EVENT_KEY_DOWN;
+        ev.key = DRAK_KEY_RETURN;
+        CHECK(drak_script_inject_delayed(&ev, 200));
+        pumps_before = drak_script_pump_count();
+        dk_eng_FUN_1e21_0c21(st, game_dir, NULL);
+        CHECK(drak_script_pump_count() - pumps_before == 55);
+        CHECK(dk_engine_quit_requested());
+        CHECK(st->pointer_state.last_scancode == 0);
+        dk_engine_clear_quit();
+        drak_script_clear();
+    }
+    {
+        int pumps_before;
+        st->unk_3544 = 0;
+        st->pointer_state.dir_bits = 0;
+        st->pointer_state.buttons_b = 0;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = DRAK_EVENT_QUIT;
+        CHECK(drak_script_inject_delayed(&ev, 3));
+        pumps_before = drak_script_pump_count();
+        dk_eng_FUN_1e21_0c21(st, game_dir, NULL);
+        CHECK(drak_script_pump_count() - pumps_before == 3);
+        CHECK(dk_engine_quit_requested());
+        dk_engine_clear_quit();
+        drak_script_clear();
+    }
 }
 
 /* Joystick pump mapping, passive pump, intro scroll
@@ -1256,6 +1295,26 @@ static void test_joystick_intro(dk_engine_state_t *st,
     CHECK(st->pointer_state.last_scancode == 0);
     st->unk_1b0a = mute_before;
     st->unk_1b09 = mute2_before;
+    drak_script_clear();
+
+    /* F9 held, window closed instead of released: 1137 toggles
+     * once and its release wait returns on the quit pump. */
+    memset(&ev, 0, sizeof(ev));
+    ev.type = DRAK_EVENT_KEY_DOWN;
+    ev.key = DRAK_KEY_F9;
+    CHECK(drak_script_inject(&ev));
+    dk_input_pump(st);
+    CHECK(st->pointer_state.last_scancode == 0x43);
+    memset(&ev, 0, sizeof(ev));
+    ev.type = DRAK_EVENT_QUIT;
+    CHECK(drak_script_inject(&ev));
+    dk_eng_FUN_13ad_1137(); /* must return */
+    CHECK(dk_engine_quit_requested());
+    CHECK(st->unk_1b0a == (uint16_t)(mute_before ^ 1u));
+    st->unk_1b0a = mute_before;
+    st->unk_1b09 = mute2_before;
+    st->pointer_state.last_scancode = 0;
+    dk_engine_clear_quit();
     drak_script_clear();
 }
 
@@ -2025,6 +2084,120 @@ static void test_credits_dragons(const char *engine_bin,
     free(st);
 }
 
+
+#if defined(__has_include)
+# if __has_include("drakkhen/qol_settings.h")
+#  define DK_TEST_HAVE_QOL_PANELS 1
+# endif
+#endif
+#ifdef DK_TEST_HAVE_QOL_PANELS
+/* QoL panel isolation vs the press-edge latch: a button tap
+ * inside a modal panel, followed by the closing key in the
+ * same event drain, must not fire in the game (the latch was
+ * ORed in after the panel level suppression), and a button
+ * pressed inside the panel and still held at the close must
+ * stay suppressed until release, then fire on a fresh press.
+ * A tap latched before the panel opens later in the same
+ * drain must not surface while the panel is open either. */
+static void panel_test_key(int type, int key)
+{
+    drak_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = (drak_event_type)type;
+    ev.key = key;
+    CHECK(drak_script_inject(&ev));
+}
+static void panel_test_mouse(int pressed)
+{
+    drak_event ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = DRAK_EVENT_MOUSE_BUTTON;
+    ev.mouse_button = 1;
+    ev.mouse_pressed = pressed;
+    ev.mouse_x = 160;
+    ev.mouse_y = 100;
+    CHECK(drak_script_inject(&ev));
+}
+static void panel_test_open(dk_engine_state_t *st)
+{
+    /* Panels open only on the top-level frame pump. */
+    panel_test_key(DRAK_EVENT_KEY_DOWN, 'k');
+    panel_test_key(DRAK_EVENT_KEY_UP, 'k');
+    dk_engine_frame(st);
+}
+static void test_qol_panel_latch(dk_engine_state_t *st)
+{
+    printf("qol panel latch test\n");
+    dk_engine_clear_quit();
+    dk_engine_set_frame_cap(0);
+    drak_script_clear();
+    memset(&st->pointer_state, 0, sizeof(st->pointer_state));
+
+    /* Tap inside the panel + closing Escape, one drain. */
+    panel_test_open(st);
+    panel_test_mouse(1);
+    panel_test_mouse(0);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_ESCAPE);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_ESCAPE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    CHECK(st->pointer_state.buttons_a == 0);
+
+    /* Pressed inside, still held at the close: suppressed
+     * until release; a fresh press then fires. */
+    panel_test_open(st);
+    panel_test_mouse(1);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_ESCAPE);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_ESCAPE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    panel_test_mouse(0);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    panel_test_mouse(1);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 2);
+    panel_test_mouse(0);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+
+    /* Same for a keyboard button (Space) held at the close. */
+    panel_test_open(st);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_SPACE);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_ESCAPE);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_ESCAPE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_SPACE);
+    dk_input_pump(st);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_SPACE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 1);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_SPACE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    st->pointer_state.last_scancode = 0;
+
+    /* Tap latched before the opening key in the same drain
+     * does not surface while the panel is open. */
+    panel_test_mouse(1);
+    panel_test_mouse(0);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, 'k');
+    panel_test_key(DRAK_EVENT_KEY_UP, 'k');
+    dk_engine_frame(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    panel_test_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_ESCAPE);
+    panel_test_key(DRAK_EVENT_KEY_UP, DRAK_KEY_ESCAPE);
+    dk_input_pump(st);
+    CHECK(st->pointer_state.buttons_b == 0);
+    drak_script_clear();
+}
+#endif /* DK_TEST_HAVE_QOL_PANELS */
+
 int main(int argc, char **argv)
 {
     if (argc > 4) {
@@ -2093,6 +2266,9 @@ int main(int argc, char **argv)
     test_loader_failures(st, perso, game_dir);
     test_monster_heap_teardown(st);
     test_credits_dragons(engine_bin, game_dir);
+#ifdef DK_TEST_HAVE_QOL_PANELS
+    test_qol_panel_latch(st);
+#endif
 
     free(st);
     if (failures) {

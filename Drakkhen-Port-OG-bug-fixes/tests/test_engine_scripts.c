@@ -3366,6 +3366,73 @@ static void test_real_files(dk_engine_state_t *st, const char *game_dir) {
               st->unk_2490[0x52] == 0x01,
               "0ec7: stock activ.sav restores group values");
 
+        /* Validate-then-reread: group 0's value buffer is
+         * group 1's header, so the first copy overwrites that
+         * header with file bytes claiming 0x7FFF words at a
+         * stack-alias offset.  The loader must use the plan it
+         * validated (5/5/170/0/0/0 words = 360 bytes), not
+         * re-read the overwritten header for group 1.  A value
+         * buffer in the stack-alias region (which far-pointer
+         * resolution maps to NULL) must likewise fail before
+         * anything is copied.  Whole state is saved/restored
+         * around the crafted tables. */
+        {
+            static uint8_t saved_state[DK_ENGINE_DGROUP_SIZE];
+            static const uint16_t counts[6] = {5, 5, 170, 0, 0, 0};
+            uint16_t vals[6] = {0x3010, 0x5000, 0x4000,
+                                0x5100, 0x5100, 0x5100};
+            uint8_t table[24];
+            int gi;
+            size_t bi;
+            memcpy(saved_state, st, sizeof(saved_state));
+            for (bi = 0; bi < 360; bi++)
+                buf[bi] = (uint8_t)(bi & 0xFFu);
+            /* Crafted replacement header for group 1. */
+            put_u16(buf, 0, 0x7FFF);
+            put_u16(buf, 6, 0x7540);
+            put_u16(buf, 8, DK_DGROUP_SEG);
+            snprintf(path, sizeof(path), "%s/activ.sav", dir);
+            check(write_bytes(path, buf, 360),
+                  "loader-fail: stage crafted activ.sav");
+            for (gi = 0; gi < 6; gi++) {
+                uint16_t hdr = (uint16_t)(0x3000 + gi * 0x10);
+                put_u16(table, (size_t)gi * 4u, hdr);
+                put_u16(table, (size_t)gi * 4u + 2u,
+                        DK_DGROUP_SEG);
+                put_u16((uint8_t *)st, hdr, counts[gi]);
+                put_u16((uint8_t *)st, (size_t)hdr + 6u,
+                        vals[gi]);
+                put_u16((uint8_t *)st, (size_t)hdr + 8u,
+                        DK_DGROUP_SEG);
+            }
+            check(dk_eng_script_load_blocks(st, dir, table, 6) == 1 &&
+                  memcmp((uint8_t *)st + 0x3010, buf, 10) == 0 &&
+                  memcmp((uint8_t *)st + 0x5000, buf + 10, 10) == 0 &&
+                  memcmp((uint8_t *)st + 0x4000, buf + 20, 340) == 0,
+                  "0ec7: copy overwriting a later group header "
+                  "uses the validated plan");
+            memcpy(st, saved_state, sizeof(saved_state));
+            /* Same shape, but group 1's value buffer itself is
+             * in the stack-alias region: fail, copy nothing. */
+            vals[0] = 0x5000;
+            vals[1] = 0x7540;
+            for (gi = 0; gi < 6; gi++) {
+                uint16_t hdr = (uint16_t)(0x3000 + gi * 0x10);
+                put_u16((uint8_t *)st, hdr, counts[gi]);
+                put_u16((uint8_t *)st, (size_t)hdr + 6u,
+                        vals[gi]);
+                put_u16((uint8_t *)st, (size_t)hdr + 8u,
+                        DK_DGROUP_SEG);
+            }
+            memset((uint8_t *)st + 0x5000, 0xA5, 10);
+            check(dk_eng_script_load_blocks(st, dir, table, 6) == 0 &&
+                  ((uint8_t *)st)[0x5000] == 0xA5 &&
+                  ((uint8_t *)st)[0x5009] == 0xA5,
+                  "0ec7: stack-alias value buffer fails, "
+                  "state untouched");
+            memcpy(st, saved_state, sizeof(saved_state));
+        }
+
         /* Bad arguments. */
         check(dk_eng_script_load_chunk(st, NULL, 0) == 0,
               "0c6f: NULL directory fails cleanly");

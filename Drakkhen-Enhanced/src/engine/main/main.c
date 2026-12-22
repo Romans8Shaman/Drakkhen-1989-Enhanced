@@ -840,16 +840,35 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
     {
         uint8_t latch_scancode = 0;
         uint16_t latch_buttons_b = 0;
+        /* Button bits pressed while a QoL panel was open
+         * during this drain.  The level suppression below
+         * only records bits held at the end of a pump that
+         * ends with the panel still open, so a press inside
+         * the panel followed by the closing key in the same
+         * drain used to fire in the game: as a level if
+         * still held, and via the press-edge latch if it
+         * was a tap.  Such presses are not latched, and
+         * their bits merge into the suppressed set below
+         * (a release in the same drain clears the bit, so
+         * a fresh press after the close still fires). */
+        uint16_t panel_suppressed_buttons = 0;
     while (drak_poll_event(&ev)) {
         switch (ev.type) {
         case DRAK_EVENT_QUIT:
             dk_engine_request_quit();
             break;
         case DRAK_EVENT_KEY_DOWN: {
-            uint8_t sc;
+            uint8_t sc = dk_engine_key_to_scancode(ev.key);
+            if (qol_panel_open()) {
+                if (sc == 0x39 || sc == 0x11 || sc == 0x53)
+                    panel_suppressed_buttons = (uint16_t)(
+                        panel_suppressed_buttons | 1u);
+                if (sc == 0x10 || sc == 0x52)
+                    panel_suppressed_buttons = (uint16_t)(
+                        panel_suppressed_buttons | 2u);
+            }
             if (qol_handle_key(st, ev.key))
                 break;
-            sc = dk_engine_key_to_scancode(ev.key);
             if (sc == 0)
                 break;
             st->pointer_state.last_scancode = sc;
@@ -863,6 +882,12 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         }
         case DRAK_EVENT_KEY_UP: {
             uint8_t sc = dk_engine_key_to_scancode(ev.key);
+            if (sc == 0x39 || sc == 0x11 || sc == 0x53)
+                panel_suppressed_buttons = (uint16_t)(
+                    panel_suppressed_buttons & ~1u);
+            if (sc == 0x10 || sc == 0x52)
+                panel_suppressed_buttons = (uint16_t)(
+                    panel_suppressed_buttons & ~2u);
             if (sc == 0)
                 break;
             /* Key-up clears last_scancode only if it matches the
@@ -929,12 +954,20 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
                 ev.mouse_pressed = logical;
             }
             if (ev.mouse_button == 1)
-                st->pointer_state.buttons_a =
-                    (uint16_t)(ev.mouse_pressed ? 2 : 0);
-            if (ev.mouse_pressed && ev.mouse_button == 1)
+                st->pointer_state.buttons_a = (uint16_t)(
+                    ev.mouse_pressed && !qol_panel_open() ? 2 : 0);
+            if (ev.mouse_pressed && qol_panel_open())
+                panel_suppressed_buttons = (uint16_t)(
+                    panel_suppressed_buttons |
+                    (ev.mouse_button == 1 ? 2u : 1u));
+            else if (ev.mouse_pressed && ev.mouse_button == 1)
                 latch_buttons_b = (uint16_t)(latch_buttons_b | 2u);
-            if (ev.mouse_pressed && ev.mouse_button != 1)
+            else if (ev.mouse_pressed)
                 latch_buttons_b = (uint16_t)(latch_buttons_b | 1u);
+            else
+                panel_suppressed_buttons = (uint16_t)(
+                    panel_suppressed_buttons &
+                    ~(ev.mouse_button == 1 ? 2u : 1u));
             /* buttons_b is derived from the held mouse/keyboard
              * state after the drain, below. */
             break;
@@ -1060,16 +1093,26 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
         qol_sticky_buttons_init(&s_qol_sticky, true);
         s_qol_sticky_ready = 1;
         qol_movement_state_reset();
-    } else if (s_qol_suppressed_buttons != 0) {
+    } else if (s_qol_suppressed_buttons != 0 ||
+               panel_suppressed_buttons != 0) {
+        s_qol_suppressed_buttons = (uint16_t)(
+            s_qol_suppressed_buttons | panel_suppressed_buttons);
         st->pointer_state.buttons_b = qol_panel_button_suppress(
             &s_qol_suppressed_buttons, false,
             st->pointer_state.buttons_b);
     }
-    if (latch_scancode != 0 &&
-        st->pointer_state.last_scancode == 0)
-        st->pointer_state.last_scancode = latch_scancode;
-    st->pointer_state.buttons_b = (uint16_t)(
-        st->pointer_state.buttons_b | latch_buttons_b);
+    /* A press latched before a panel opened later in this
+     * same drain must not surface while the panel is open;
+     * the gated frame would not dispatch it, but the next
+     * pump re-derives levels and the tap is simply lost,
+     * exactly as a held level is masked above. */
+    if (!qol_panel_open()) {
+        if (latch_scancode != 0 &&
+            st->pointer_state.last_scancode == 0)
+            st->pointer_state.last_scancode = latch_scancode;
+        st->pointer_state.buttons_b = (uint16_t)(
+            st->pointer_state.buttons_b | latch_buttons_b);
+    }
     }
     /* Timer pointer step, after the mouse/stick/
      * keyboard refresh, as the original callback ran after
@@ -2613,7 +2656,9 @@ void dk_eng_FUN_13ad_1137(void)
      * in the original does not exist here.  A regular pump,
      * so the headless watchdog still bounds a scripted F9
      * press with no release. */
-    while (g_frame_st->pointer_state.last_scancode == 0x43) {
+    while (g_frame_st->pointer_state.last_scancode == 0x43 &&
+           !dk_engine_quit_requested() &&
+           !dk_engine_frame_cap_reached()) {
         dk_input_pump(g_frame_st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
@@ -2712,6 +2757,8 @@ int dk_eng_FUN_13ad_0749(dk_engine_state_t *st)
         return 0;
     if (!dk_eng_FUN_13ad_06a7(st, 1))
         return 0;
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return 0; /* closed in the dialogue: write no save */
     dk_eng_FUN_191b_066d(st);
     /* helpers' save_load does the marshal + PERSO.SAV write and
      * the OBJET/ACTIV saves (2645:0db5 + 2435:02d7); it returns 1
@@ -3336,6 +3383,9 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
          * (unk_3544 = 1); F9 toggles the mute instead. */
         for (i = 0; i < 500; i++) {
             dk_input_pump(st);
+            if (dk_engine_quit_requested() ||
+                dk_engine_frame_cap_reached())
+                break; /* window close ends the intro wait */
             wait_retrace();
             if (st->pointer_state.last_scancode != 0 ||
                 st->pointer_state.buttons_b != 0) {
@@ -3350,10 +3400,14 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
         dk_sound_stub_0585(0x1B, 0);
         dk_eng_FUN_1e21_00ca(st, 0x10, 0);
     }
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed during the intro: never enter the game */
     dk_eng_FUN_1055_0ee5(st);
     dk_eng_FUN_29f7_082c(st);
     dk_sound_stub_0585(0x1B, 0);
     dk_eng_FUN_1e21_139c(st, g_game_dir);
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed during the scroll/code-entry wait */
     dk_eng_FUN_11dc_073f(st, 0);
     dk_eng_FUN_11dc_07ac(st);
     dk_eng_FUN_13ad_14d9(st);
@@ -4806,6 +4860,8 @@ void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
     dk_eng_renderer_clear_visible_page();
     st->unk_1b08 = 1;
     dk_eng_FUN_13ad_0d84(st, 0, g_game_dir);
+    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        return; /* closed in the load dialogue */
     if (st->sound_mode == 0x4D42u) {
         dk_sound_load_bank_index(st, g_game_dir, 0);
         dk_sound_stop_music(st);

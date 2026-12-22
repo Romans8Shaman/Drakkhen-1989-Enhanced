@@ -69,6 +69,22 @@ static int dk_scr_random(int n)
     return (int)(dk_lcg_rand() % (uint16_t)n);
 }
 
+/* The modal waits below block on last_scancode / buttons_b, which
+ * only dk_input_pump updates.  A quit request (window close, drained
+ * by the pump) or a reached headless frame cap produces no key or
+ * button, so a wait that never tests these flags spins forever and
+ * the window Close is ignored.  Every modal wait tests this and
+ * unwinds as a cancel (no save, load, selection or toggle on the
+ * way out); the sound screens (sound_game.c) and the frame loops
+ * already test the same flags.  The pump itself is unchanged, so
+ * headless pump schedules and the watchdog budget are untouched
+ * unless quit/cap is actually requested. */
+static bool scr_modal_exit_requested(void)
+{
+    return dk_engine_quit_requested() ||
+           dk_engine_frame_cap_reached();
+}
+
 /* Little-endian u16 access inside the packed state struct (the
  * struct is packed, so unaligned access must go through memcpy). */
 static uint16_t dk_scr_rd_u16(const uint8_t *p)
@@ -2086,9 +2102,13 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
     uint8_t sc;
 
     if (mode != -1) {
-        while (st->pointer_state.last_scancode != 0) {
+        while (st->pointer_state.last_scancode != 0 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        }
+        if (scr_modal_exit_requested()) {
+            return -1; /* window close: ESC-abort, no dialogue */
         }
         st->frame_buffer_ptr = st->visible_page_ptr;
         dk_eng_FUN_11dc_073f(st, 9);
@@ -2122,6 +2142,10 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
         while (choice == -2) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+            if (scr_modal_exit_requested()) {
+                choice = -1; /* window close beats a same-drain key */
+                break;
+            }
             sc = st->pointer_state.last_scancode;
             if (sc == 0x01) {
                 if (st->unk_1b08 == 0) {
@@ -2140,9 +2164,16 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
                 choice = (int)st->unk_697c;
             }
         }
-        while (st->pointer_state.last_scancode != 0) {
+        while (st->pointer_state.last_scancode != 0 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        }
+        if (scr_modal_exit_requested()) {
+            /* Closed while the chosen key was still held: cancel
+             * instead of applying the drive selection, and report
+             * the abort so 06a7 runs no follow-up dialogue/probe. */
+            choice = -1;
         }
         if (choice != -1) {
             dk_eng_FUN_2a9f_0047(st, choice);
@@ -2161,6 +2192,10 @@ bool dk_eng_FUN_13ad_06a7(dk_engine_state_t *st, int msg_idx)
     bool ok;
     int handle;
 
+    if (scr_modal_exit_requested()) {
+        return false; /* no dialogue, no save/load follow-up */
+    }
+
     if (dk_scr_dgroup_u16(st, 0x0582) == 0) {
         mode = st->unk_674e == 2 ? 2 : -1;
     } else if (st->unk_674e == 2) {
@@ -2169,6 +2204,9 @@ bool dk_eng_FUN_13ad_06a7(dk_engine_state_t *st, int msg_idx)
         mode = 1;
     }
     answer = dk_eng_FUN_13ad_04f8(st, msg_idx, mode);
+    if (scr_modal_exit_requested()) {
+        return false;
+    }
     ok = answer != -1;
     if (answer == 0 || answer == 1) {
         if (msg_idx == 0) {
@@ -2219,9 +2257,13 @@ int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
      * of Y.  The pump stands in for the keyboard ISR. */
     st->pointer_state.last_scancode = 0;
     sc = 0;
-    while (sc != 0x15 && sc != 0x31) {
+    while (sc != 0x15 && sc != 0x31 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        if (scr_modal_exit_requested()) {
+            break; /* window close answers No, even beside a Y */
+        }
         sc = (int)st->pointer_state.last_scancode;
     }
     dk_eng_FUN_1a4a_041c(st);
@@ -2229,7 +2271,7 @@ int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
     dk_eng_FUN_2b66_00e6();
     dk_eng_FUN_1a4a_02a7(st);
     dk_eng_FUN_2b66_00e6();
-    return sc == 0x15 ? 1 : 0;
+    return sc == 0x15 && !scr_modal_exit_requested() ? 1 : 0;
 }
 
 /* 13ad:0ed1 -- FUN_13ad_0ed1: quit confirm ("Exit" + Y/N);
@@ -2300,13 +2342,21 @@ void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
     if (st->shop_flag != 0) {
         return;
     }
-    while (st->pointer_state.buttons_b != 0) {
+    if (scr_modal_exit_requested()) {
+        return;
+    }
+    while (st->pointer_state.buttons_b != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
-    while (st->pointer_state.last_scancode != 0) {
+    while (st->pointer_state.last_scancode != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+    }
+    if (scr_modal_exit_requested()) {
+        return; /* closed before the menu was drawn: no dispatch */
     }
     dk_eng_FUN_1a4a_041c(st);
     dk_eng_FUN_1a4a_02a7(st);
@@ -2353,6 +2403,9 @@ void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
         }
         /* Pump stands in for the mouse/keyboard ISRs. */
         dk_input_pump(st);
+        if (scr_modal_exit_requested()) {
+            return; /* window close: no row is dispatched */
+        }
     }
     switch (row) {
     case 0:
@@ -2389,11 +2442,13 @@ void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
     default: /* Cancel / no row: no 041c */
         break;
     }
-    while (st->pointer_state.buttons_b != 0) {
+    while (st->pointer_state.buttons_b != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
-    while (st->pointer_state.last_scancode != 0) {
+    while (st->pointer_state.last_scancode != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
@@ -2421,17 +2476,20 @@ void dk_eng_FUN_13ad_1675(dk_engine_state_t *st, int v1, int v2)
  * while waiting, like the original). */
 void dk_eng_FUN_1a4a_0214(dk_engine_state_t *st)
 {
-    while (st->pointer_state.last_scancode != 0) {
+    while (st->pointer_state.last_scancode != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
-    while (st->pointer_state.buttons_b != 0) {
+    while (st->pointer_state.buttons_b != 0 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
     while (st->pointer_state.last_scancode == 0 &&
            st->pointer_state.buttons_b == 0 &&
-           (dk_eng_FUN_2b27_01ef() & 0x80) == 0) {
+           (dk_eng_FUN_2b27_01ef() & 0x80) == 0 &&
+           !scr_modal_exit_requested()) {
         /* Wave 3 fix (2026-11-28): pump while waiting.  The
          * original's third loop spins the RNG and watches the
          * hardware key status through 2b27:01ef; the port has no
@@ -3092,11 +3150,12 @@ int dk_eng_FUN_1b20_1296(dk_engine_state_t *st)
         if (rec != NULL) {
             dk_eng_FUN_1b20_0427(st, rec, row);
         }
-        while (st->pointer_state.buttons_b == 1) {
+        while (st->pointer_state.buttons_b == 1 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
         }
-        return 0;
+        return 0; /* 139f turns a quit here into screen exit */
     }
     if (row > -1 && row < (int)st->unk_6ce6 &&
         st->pointer_state.ptr_x > 0xE5 &&
@@ -3104,11 +3163,12 @@ int dk_eng_FUN_1b20_1296(dk_engine_state_t *st)
         if (rec != NULL) {
             dk_eng_FUN_1b20_0536(st, rec, row);
         }
-        while (st->pointer_state.buttons_b == 1) {
+        while (st->pointer_state.buttons_b == 1 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
         }
-        return 0;
+        return 0; /* 139f turns a quit here into screen exit */
     }
     zone = dk_scr_hit_rects(st->pointer_state.ptr_x,
                             st->pointer_state.ptr_y,
@@ -3138,9 +3198,13 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
     dk_char_record_t *rec;
     int idx;
 
-    while (st->pointer_state.buttons_b == 1) {
+    while (st->pointer_state.buttons_b == 1 &&
+           !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+    }
+    if (scr_modal_exit_requested()) {
+        return 0; /* window close leaves the character screen */
     }
     idx = (int)dk_scr_dgroup_u16(st, 0x6D72) - 1;
     /* Main_loop_flag is a u16, so idx can be -1 or up to
@@ -3210,6 +3274,9 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
          * never see 1 and case 1 (the exit path) was
          * unreachable.  The pump stands in for the ISR. */
         dk_input_pump(st);
+        if (scr_modal_exit_requested()) {
+            return 0; /* closed: no sell/equip/pool click runs */
+        }
         /* Cases 0-3 used to return directly, so the
          * ESC / F9-mute / F5-F8 tail below the switch was
          * unreachable for every real button value (0-3).  Capture
@@ -3294,18 +3361,27 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
             dk_eng_FUN_1e21_0002(st);
             dk_eng_FUN_22db_14e9(st);
         }
-        if (st->pointer_state.last_scancode == 0x43) { /* F9: mute */
+        if (st->pointer_state.last_scancode == 0x43 &&
+            !scr_modal_exit_requested()) { /* F9: mute */
             dk_sound_toggle_mute(st);
         }
-        if (st->pointer_state.last_scancode == 0x01) { /* ESC */
+        if (st->pointer_state.last_scancode == 0x01 &&
+            !scr_modal_exit_requested()) { /* ESC */
             dk_eng_FUN_13ad_0ed1(st);
+        }
+        if (scr_modal_exit_requested()) {
+            return 0; /* quit confirmed, or closed in the Y/N wait */
         }
         if (st->pointer_state.last_scancode > 0x3E &&
             st->pointer_state.last_scancode < 0x43) {
             uint8_t sc = st->pointer_state.last_scancode;
-            while (st->pointer_state.last_scancode != 0) {
+            while (st->pointer_state.last_scancode != 0 &&
+                   !scr_modal_exit_requested()) {
                 dk_input_pump(st);
                 drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+            }
+            if (scr_modal_exit_requested()) {
+                return 0; /* closed: no member reselection */
             }
             if (sc == st->unk_0c9e) {
                 dk_scr_dgroup_set_u16(st, 0x6D72, 0);
@@ -3319,9 +3395,9 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
             break;
         }
         if (have_result)
-            return result;
+            return scr_modal_exit_requested() ? 0 : result;
         }
-    } while (st->unk_676a == 0);
+    } while (st->unk_676a == 0 && !scr_modal_exit_requested());
     dk_eng_FUN_2ca0_016a(0x40, 0x13F);
     dk_eng_FUN_2ca0_017d(3, 0x82);
     return (int)dk_scr_dgroup_u16(st, 0x6D72);
@@ -3336,9 +3412,13 @@ void dk_eng_FUN_1b20_15a0(dk_engine_state_t *st)
     if (st->pointer_state.last_scancode > 0x3E &&
         st->pointer_state.last_scancode < 0x43) {
         uint8_t sc = st->pointer_state.last_scancode;
-        while (st->pointer_state.last_scancode != 0) {
+        while (st->pointer_state.last_scancode != 0 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        }
+        if (scr_modal_exit_requested()) {
+            return; /* closed: the character screen never opens */
         }
         /* NOTE: the decompile reads `DAT_2fd4_6d72 = -0x3e` here;
          * the sensible reading is member index = scancode - 0x3E
@@ -3365,10 +3445,14 @@ void dk_eng_FUN_1b20_15a0(dk_engine_state_t *st)
              * ISR between screen redraws. */
             dk_input_pump(st);
             result = dk_eng_FUN_1b20_139f(st);
-        } while (result > 0);
-        while (st->pointer_state.buttons_b == 1) {
+        } while (result > 0 && !scr_modal_exit_requested());
+        while (st->pointer_state.buttons_b == 1 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        }
+        if (scr_modal_exit_requested()) {
+            return; /* closed: skip the redraw/zone reload tail */
         }
         rec = dk_scr_current_char(st);
         if (rec != NULL) {
@@ -4108,9 +4192,14 @@ void dk_eng_FUN_261b_000f(dk_engine_state_t *st)
             /* QUIRK: the original spins forever here (a debug
              * trap on the K key when 0x59CE is set).  The port
              * pumps input while spinning so the host stays
-             * responsive; it still never returns. */
+             * responsive; it still never returns on a key, but a
+             * window close (or the frame cap) must not be trapped
+             * with it. */
             for (;;) {
                 dk_input_pump(st);
+                if (scr_modal_exit_requested()) {
+                    return;
+                }
                 drak_input_wait_sleep_ms(1); /* 2r: no core spin */
             }
         }
@@ -4790,7 +4879,7 @@ void dk_eng_FUN_2743_095c(dk_engine_state_t *st, int param)
     st->unk_59c8 = 0; /* 139f entry reset, flattened: see 139f */
     do {
         r = dk_eng_FUN_1b20_139f(st);
-    } while (r != 0);
+    } while (r != 0 && !scr_modal_exit_requested());
     dk_scr_set_current_char(st, param - 2);
     dk_eng_FUN_1a4a_041c(st);
     dk_scr_set_current_char(st, param - 2);
@@ -4819,9 +4908,13 @@ void dk_eng_FUN_2743_09ec(dk_engine_state_t *st)
     uint8_t scancode = (uint8_t)st->pointer_state.last_scancode;
     int zone;
     if (scancode >= 0x3F && scancode <= 0x42) {
-        while (st->pointer_state.last_scancode != 0) {
+        while (st->pointer_state.last_scancode != 0 &&
+               !scr_modal_exit_requested()) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */
+        }
+        if (scr_modal_exit_requested()) {
+            return; /* closed: no member screen opens */
         }
         dk_scr_dgroup_set_u8(st, 0x0C9E, scancode);
         dk_eng_FUN_2743_095c(st, (int)scancode - 0x3D);

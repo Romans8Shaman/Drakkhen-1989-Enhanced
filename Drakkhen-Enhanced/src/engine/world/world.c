@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "drakkhen/bpe.h"
+#include "drakkhen/engine_run.h" /* quit flag / frame cap (0c21 waits) */
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/rng.h"
@@ -56,6 +57,17 @@ static void wr_u16(uint8_t *p, uint16_t v)
 static void wr_i16(uint8_t *p, int16_t v)
 {
     memcpy(p, &v, 2);
+}
+
+/* The 1e21:0c21 code-entry waits block on input state only
+ * dk_input_pump updates; a quit request (window close) or a
+ * reached frame cap produces no key, so those waits test the
+ * same flags as every other engine loop instead of spinning
+ * with the Close ignored. */
+static bool world_modal_exit_requested(void)
+{
+    return dk_engine_quit_requested() ||
+           dk_engine_frame_cap_reached();
 }
 
 /* random(n) -- FUN_2429_000f: LCG rand() % n; n < 1 returns 0
@@ -2801,6 +2813,9 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
          * during the countdown (that is how the code word was
          * typed); the port must pump or no key ever arrives. */
         dk_input_pump(st);
+        if (world_modal_exit_requested()) {
+            break; /* window close ends the countdown at once */
+        }
         sc = (int)st->pointer_state.last_scancode;
 
         if (sc == 'C') {
@@ -2870,13 +2885,18 @@ void dk_eng_FUN_1e21_0c21(dk_engine_state_t *st, const char *game_dir,
         int c = (int)st->unk_3544;
 
         do {
+            if (world_modal_exit_requested())
+                break;
             if (c != 0 || st->pointer_state.last_scancode != 0)
                 break;
             c = (int)st->pointer_state.dir_bits;
             if (c == 0 && st->pointer_state.buttons_b == 0)
                 dk_input_pump(st);
-        } while (st->pointer_state.buttons_b == 0);
+        } while (st->pointer_state.buttons_b == 0 &&
+                 !world_modal_exit_requested());
     }
+    if (world_modal_exit_requested())
+        return; /* closed: no song restart, no F9 toggle */
     if (st->sound_mode == 0x4D41 && (uint8_t)st->unk_1b0a == 0)
         dk_eng_FUN_2aac_000b(0, 0, 0x8000);
     if (st->pointer_state.last_scancode == 'C')

@@ -61,8 +61,14 @@ cleanup() {
     if [ -n "$STAGING" ]; then
         rm -rf "$STAGING"
     fi
-    if [ -n "$LOCK" ]; then
-        rm -rf "$LOCK"
+    # Only remove the lock if it is still ours: if it was
+    # taken over/replaced, deleting it would unlock a live
+    # holder.
+    if [ -n "$LOCK" ] && [ -d "$LOCK" ]; then
+        _lock_owner=$(cat "$LOCK/pid" 2>/dev/null || true)
+        if [ "$_lock_owner" = "$$" ]; then
+            rm -rf "$LOCK"
+        fi
     fi
 }
 trap cleanup EXIT
@@ -124,9 +130,31 @@ if [ "$_placeholder" != "$_expected" ]; then
     echo "package-windows: placeholder content changed: $SRC/game/PLACE_YOUR_GAME_FILES_HERE.txt" >&2
     exit 1
 fi
-check_contains() {
-    if ! grep -q "$2" "$1"; then
-        echo "package-windows: $1 does not contain '$2'" >&2
+check_exact_line() {
+    if ! tr -d '\r' < "$1" | grep -qxF -e "$2"; then
+        echo "package-windows: $1 lacks the exact line '$2'" >&2
+        exit 1
+    fi
+}
+# Licences are hash-pinned, not substring-checked: a one-line
+# file containing the old substring ('Simple DirectMedia
+# Layer' / 'GNU LESSER GENERAL PUBLIC LICENSE') packaged as
+# the full licence before (proven), and any LGPL version
+# satisfied the OPL check.  A licence text should never
+# change silently; if it legitimately does (new SDL pin,
+# re-vendored OPL), update the pin in the same change.
+check_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        _got=$(sha256sum "$1" | cut -d' ' -f1)
+    elif command -v shasum >/dev/null 2>&1; then
+        _got=$(shasum -a 256 "$1" | cut -d' ' -f1)
+    else
+        echo "package-windows: no sha256sum/shasum to verify $1" >&2
+        exit 1
+    fi
+    if [ "$_got" != "$2" ]; then
+        echo "package-windows: $1 is not the expected $3 text" >&2
+        echo "  sha256 $_got, expected $2" >&2
         exit 1
     fi
 }
@@ -167,11 +195,29 @@ set RC=%ERRORLEVEL%
 if not "%RC%"=="0" echo Harness FAILED -- check the game\ folder contents.
 pause
 exit /b %RC%'
-check_contains "$SRC/README.txt" 'Drakkhen port for Windows'
-check_contains build-win/sdl2/SDL2-2.30.0/COPYING.txt \
-    'Simple DirectMedia Layer'
-check_contains third_party/opl/LICENSE \
-    'GNU LESSER GENERAL PUBLIC LICENSE'
+# README: the old substring ('Drakkhen port for Windows')
+# is shared by all three versions, so another version's
+# README -- mislabelling the package -- packaged before
+# (proven), as did a truncated one.  Require the exact
+# title, this version's exact Version line, and every
+# section heading.  (Not hash-pinned: the README is edited
+# legitimately and often; the headings catch truncation
+# and the Version line catches a version swap.)
+check_exact_line "$SRC/README.txt" \
+    'Drakkhen port for Windows 11 -- README'
+check_exact_line "$SRC/README.txt" 'Version: Drakkhen Port'
+for _section in 'WHAT YOU NEED FIRST' 'HOW TO PLAY' \
+                'WHAT IS IN THIS FOLDER' 'TROUBLESHOOTING' \
+                'KNOWN LIMITATIONS (this build)' \
+                'PLEASE CHECK (first human run)'; do
+    check_exact_line "$SRC/README.txt" "$_section"
+done
+check_sha256 build-win/sdl2/SDL2-2.30.0/COPYING.txt \
+    ae4df3759a726538607b84c00ab8f8a5567d9f38ad5397486eb9b5c5f626caef \
+    'SDL 2.30.0 COPYING'
+check_sha256 third_party/opl/LICENSE \
+    20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331 \
+    'Nuked-OPL3 LGPL-2.1 LICENSE'
 # Executables and the DLL must be real PE32+ x86-64 images, not
 # merely start with "MZ": a 2-byte "MZ" file, a truncated build
 # output, or a 32-bit/ARM build all packaged as valid before.
@@ -330,6 +376,36 @@ for f in build-win/src/engine/main/drakkhen.exe \
     check_pe "$f" 0
 done
 check_pe build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll 1
+# Identity: the PE checks above cannot tell the three
+# executables (or SDL2.dll) apart -- swapping drakkhen.exe
+# and creator.exe, or copying one exe into all three slots,
+# packaged cleanly before (proven).  Each marker is a usage
+# string that exists only in that program's main translation
+# unit (verified mutually exclusive in the shipped exes of
+# all three versions); if a usage text changes, update its
+# marker here.  This catches swaps/mix-ups, not a crafted
+# binary containing the string.
+check_identity() {
+    if ! grep -aqF -e "$2" "$1"; then
+        echo "package-windows: $1 is not the expected $3" >&2
+        echo "  (missing identity string: $2)" >&2
+        exit 1
+    fi
+}
+check_identities() {
+    check_identity "$1" '[--load-save PATH] [--save-out PATH]' \
+        'drakkhen.exe'
+    check_identity "$2" '[--script FILE | --reference]' \
+        'creator.exe'
+    check_identity "$3" '[path/to/DRAKM.CC1]' 'harness.exe'
+    # (SDL2.dll's name string is UTF-16; its export table
+    # carries this ASCII export name instead.)
+    check_identity "$4" 'SDL_CreateWindow' 'SDL2.dll'
+}
+check_identities build-win/src/engine/main/drakkhen.exe \
+    build-win/src/creator/creator.exe \
+    build-win/harness.exe \
+    build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll
 # Assemble in staging, verify, then swap.  Count with printf
 # (one x per file), not wc -l, so a filename containing a
 # newline cannot inflate the count.
@@ -338,30 +414,75 @@ check_pe build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll 1
 # is a mkdir (atomic); a lock whose pid is dead is stale
 # (killed run) and is taken over.
 LOCK=build-win/.package-lock
-if ! mkdir "$LOCK" 2>/dev/null; then
-    _lock_pid=$(cat "$LOCK/pid" 2>/dev/null || true)
-    case $_lock_pid in
-        ''|*[!0-9]*) _lock_pid= ;;
-    esac
+# The old takeover raced: a holder between mkdir and
+# writing its pid looked stale (empty pid), so a contender
+# deleted its lock and both runs packaged concurrently;
+# and two contenders taking over a stale lock could each
+# delete the other's fresh lock.  Now: wait briefly for a
+# pid to appear before judging a lock stale, move a stale
+# lock aside with an atomic rename (only one contender
+# wins it), verify the moved lock is the dead one that was
+# observed (restoring it if a live holder replaced it in
+# between), then retry the mkdir -- the loser re-reads the
+# winner's live pid and exits.  A dead holder's pid reused
+# by an unrelated live process still blocks packaging;
+# that fails safe (remove the lock by hand) rather than
+# risking two concurrent runs.
+_lock_tries=0
+while ! mkdir "$LOCK" 2>/dev/null; do
+    _lock_tries=$((_lock_tries + 1))
+    if [ "$_lock_tries" -gt 3 ]; then
+        echo "package-windows: cannot take packaging lock" >&2
+        LOCK=
+        exit 1
+    fi
+    _lock_pid=
+    _wait=0
+    while [ "$_wait" -lt 20 ] && [ -d "$LOCK" ]; do
+        _lock_pid=$(cat "$LOCK/pid" 2>/dev/null || true)
+        case $_lock_pid in
+            ''|*[!0-9]*) _lock_pid= ;;
+            *) break ;;
+        esac
+        _wait=$((_wait + 1))
+        sleep 0.1 2>/dev/null || sleep 1
+    done
+    if [ ! -d "$LOCK" ]; then
+        continue
+    fi
     if [ -n "$_lock_pid" ] && kill -0 "$_lock_pid" 2>/dev/null; then
         echo "package-windows: another packaging run is active (pid $_lock_pid)" >&2
         LOCK=
         exit 1
     fi
-    rm -rf "$LOCK"
-    if ! mkdir "$LOCK" 2>/dev/null; then
-        echo "package-windows: cannot take packaging lock" >&2
+    _stale_lock=build-win/.package-lock.stale.$$
+    rm -rf "$_stale_lock"
+    if ! mv "$LOCK" "$_stale_lock" 2>/dev/null; then
+        continue
+    fi
+    _moved_pid=$(cat "$_stale_lock/pid" 2>/dev/null || true)
+    case $_moved_pid in
+        ''|*[!0-9]*) _moved_pid= ;;
+    esac
+    if [ -n "$_moved_pid" ] && [ "$_moved_pid" != "$_lock_pid" ] \
+       && kill -0 "$_moved_pid" 2>/dev/null; then
+        if [ ! -e "$LOCK" ] && [ ! -L "$LOCK" ]; then
+            mv "$_stale_lock" "$LOCK" 2>/dev/null || true
+        fi
+        echo "package-windows: another packaging run is active (pid $_moved_pid)" >&2
         LOCK=
         exit 1
     fi
-fi
+    rm -rf "$_stale_lock"
+done
 printf %s $$ > "$LOCK/pid"
 # Recover from a killed run: a leftover staging folder is
 # discarded, and a leftover old package is put back when no
 # package is in place (then replaced by this run as usual),
 # instead of sitting hidden in build-win/ forever -- it can
 # hold game files the user had copied into package/game.
-for _stale in build-win/.package-stage.* build-win/.package-old.*; do
+for _stale in build-win/.package-stage.* build-win/.package-old.* \
+              build-win/.package-lock.stale.*; do
     if [ ! -e "$_stale" ] && [ ! -L "$_stale" ]; then
         continue
     fi
@@ -433,6 +554,12 @@ check_same "$SRC/Harness.bat" "$STAGING/Harness.bat"
 check_same "$SRC/README.txt" "$STAGING/README.txt"
 check_same "$SRC/game/PLACE_YOUR_GAME_FILES_HERE.txt" \
     "$STAGING/game/PLACE_YOUR_GAME_FILES_HERE.txt"
+# Identity again on the staged copies, so a build output
+# swapped between the input checks and the copy is caught
+# in what actually ships.
+check_identities "$STAGING/drakkhen.exe" \
+    "$STAGING/creator.exe" "$STAGING/harness.exe" \
+    "$STAGING/SDL2.dll"
 # Swap without a window where no package exists, and put
 # the old package back if the move fails.
 OLD_PKG=build-win/.package-old.$$

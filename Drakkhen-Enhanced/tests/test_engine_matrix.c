@@ -1099,6 +1099,41 @@ int main(int argc, char **argv)
                 argv[0]);
         return 2;
     }
+    /* Reject bad version/section values instead of running
+     * zero (or the wrong) cells and reporting green: an
+     * unknown version silently skipped the Enhanced cell
+     * and flipped the documented version differences, and
+     * an unknown section ran no cell at all (0 checks,
+     * exit 0).  Section F exists only in the Enhanced
+     * build.  The minimum-check floors below catch the
+     * same false green if a cell ever returns early. */
+    {
+        static const char *const versions[] = {
+            "port", "og", "enhanced"
+        };
+        size_t vi;
+        int version_ok = 0;
+        int section_ok = argc <= 5 ||
+            (g_section[0] && !g_section[1] &&
+             strchr("ABCDEFS", g_section[0]) != NULL);
+        for (vi = 0; vi < sizeof(versions) / sizeof(versions[0]);
+             vi++)
+            if (strcmp(g_version, versions[vi]) == 0)
+                version_ok = 1;
+#ifndef DK_MATRIX_HAVE_QOL
+        if (g_section[0] == 'F')
+            section_ok = 0;
+#endif
+        if (g_section[0] == 'F' && !is_enhanced())
+            section_ok = 0;
+        if (!version_ok || !section_ok) {
+            fprintf(stderr,
+                    "usage: %s [engine_bin] [perso] [game_dir] "
+                    "[port|og|enhanced] [section A-F]\n",
+                    argv[0]);
+            return 2;
+        }
+    }
 #ifdef _WIN32
     if (!getenv("SDL_AUDIODRIVER"))
         _putenv("SDL_AUDIODRIVER=dummy");
@@ -1127,6 +1162,31 @@ int main(int argc, char **argv)
         test_enhanced_combined(engine_bin, perso, game_dir);
 #endif
     drak_platform_set_headless(0);
+    /* Minimum checks per run (the counts when this floor
+     * was set: A 270, B 163, S 13, C 26, D 7, E 22, F 20;
+     * a full run is 488, or 508 with the Enhanced cell).
+     * Adding checks raises the count freely; dropping a
+     * cell or returning early falls below the floor. */
+    {
+        int min_checks;
+        switch (g_section[0]) {
+        case 'A': min_checks = 270; break;
+        case 'B': min_checks = 163; break;
+        case 'S': min_checks = 13; break;
+        case 'C': min_checks = 26; break;
+        case 'D': min_checks = 7; break;
+        case 'E': min_checks = 22; break;
+        case 'F': min_checks = 20; break;
+        default:  min_checks = is_enhanced() ? 508 : 488; break;
+        }
+        if (checks < min_checks) {
+            printf("FAIL: only %d checks, expected at least %d "
+                   "(section '%s', version '%s')\n",
+                   checks, min_checks,
+                   g_section[0] ? g_section : "all", g_version);
+            failures++;
+        }
+    }
     printf("test_engine_matrix: %d checks, %d failures\n", checks,
            failures);
     return failures ? 1 : 0;

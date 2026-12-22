@@ -44,9 +44,9 @@ if(DRAKKHEN_BUILD_TESTS)
 # cross-subsystem externs resolve to the real implementations
 # (the test files used to define recording stubs for them).
 target_link_libraries(test_engine_renderer PRIVATE
-  $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--start-group>
+  $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--start-group>
   drakkhen_engine_helpers drakkhen_engine_combat drakkhen_engine_screens drakkhen_engine_renderer drakkhen_engine_scripts drakkhen_engine_spells drakkhen_engine_world drakkhen_creator drakkhen_engine_main_stubs
-  $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<PLATFORM_ID:Darwin,Windows>>>:-Wl,--end-group>)
+  $<$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<AND:$<C_COMPILER_ID:Clang>,$<NOT:$<PLATFORM_ID:Windows>>>>,$<NOT:$<PLATFORM_ID:Darwin>>>:-Wl,--end-group>)
   target_include_directories(test_engine_renderer
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/.."
@@ -54,4 +54,8 @@ target_link_libraries(test_engine_renderer PRIVATE
   add_test(NAME engine_renderer
     COMMAND test_engine_renderer "${DRAKKHEN_GAME_DIR}"
   )
+  # A hang must fail the test, not stall CTest (or a CI
+  # job) indefinitely; 300 s is far above the slowest
+  # observed run (~12 s, Release) even under sanitizers.
+  set_tests_properties(engine_renderer PROPERTIES TIMEOUT 300)
 endif()

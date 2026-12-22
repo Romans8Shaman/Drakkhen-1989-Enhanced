@@ -61,7 +61,13 @@ static uint32_t g_mouse_buttons;
  * by drak_poll_event() before any newer SDL event. */
 #define DK_HELD_KEY_MAX 512
 static bool g_held_keys[DK_HELD_KEY_MAX];
-#define DK_SYNTH_QUEUE_LEN 128
+/* Sized for the worst case release_all_input can queue:
+ * every held key plus the three mouse buttons.  The old
+ * 128 dropped releases silently once more than 128
+ * inputs were held (the held-key table has 512 slots
+ * and scripted input can fill it), leaving consumers
+ * believing those inputs were still down. */
+#define DK_SYNTH_QUEUE_LEN (DK_HELD_KEY_MAX + 3)
 static drak_event g_synth_queue[DK_SYNTH_QUEUE_LEN];
 static int g_synth_head, g_synth_count;
 

@@ -60,4 +60,8 @@ if(DRAKKHEN_BUILD_TESTS)
   # at all and is the primary test configuration for the API layer.
   set_tests_properties(sound PROPERTIES
     ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+  # A hang must fail the test, not stall CTest (or a CI
+  # job) indefinitely; 300 s is far above the slowest
+  # observed run (~12 s, Release) even under sanitizers.
+  set_tests_properties(sound PROPERTIES TIMEOUT 300)
 endif()

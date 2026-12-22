@@ -121,6 +121,11 @@ if(DRAKKHEN_BUILD_TESTS)
       "${DRAKKHEN_REFERENCE_SAVE}"
       "${DRAKKHEN_GAME_DIR}"
   )
+  # A hang must fail the test, not stall CTest (or a CI
+  # job) indefinitely; 300 s is far above the slowest
+  # observed run (~12 s, Release) even under sanitizers.
+  set_tests_properties(engine_main engine_playthrough
+    PROPERTIES TIMEOUT 300)
 
   # Full gameplay matrix: creator -> engine -> continue (six
   # parties), solo/pair rotations, party systems (select/cast/
