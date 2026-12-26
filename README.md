@@ -1,6 +1,8 @@
 # Drakkhen 1989 MSDOS decompilation PC port
 
 > **IMPORTANT: GUI problems are being fixed.**
+>
+> **NOTE: Drakkhen Enhanced is an ongoing project. It may take time to reach an adequate state.**
 
 Portable-C port of Drakkhen (1989, PC/DOS), from a completed
 decompilation. Honest solo MALIKA playthrough verified to credits
