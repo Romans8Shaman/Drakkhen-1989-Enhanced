@@ -291,7 +291,7 @@ void dk_qol_status_draw_party_ex(uint8_t *fb, int fb_w, int fb_h,
     pal = palette != NULL ? *palette
                           : dk_qol_status_default_palette();
 
-    panel_h = 6 + count * PARTY_ROW_H;
+    panel_h = 6 + count * PARTY_ROW_H + 10; /* + close hint */
     dk_qol_fb_rect(fb, fb_w, fb_h, x, y, PARTY_PANEL_W, panel_h,
                    pal.background);
     dk_qol_fb_frame(fb, fb_w, fb_h, x, y, PARTY_PANEL_W, panel_h,
@@ -328,6 +328,8 @@ void dk_qol_status_draw_party_ex(uint8_t *fb, int fb_w, int fb_h,
         dk_qol_fb_text(fb, fb_w, fb_h, x + 6, ry + 25, line,
                        pal.text, 1);
     }
+    dk_qol_fb_text(fb, fb_w, fb_h, x + 6, y + panel_h - 9,
+                   "TAB/ESC CLOSES", pal.text, 1);
 }
 
 void dk_qol_status_draw_party(uint8_t *fb, int fb_w, int fb_h,

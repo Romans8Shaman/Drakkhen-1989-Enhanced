@@ -414,7 +414,7 @@ void dk_sound_volume_screen(dk_engine_state_t *eng)
     dk_sound_draw_option_line(3, k_str_f3_f4);
     dk_sound_draw_option_line(4, k_str_exit);
     dk_sound_draw_option_line(4, k_str_esc);
-    drak_present();
+    dk_eng_FUN_2b66_00e6(); /* present target, not stale fb */
     while (!done) {
         if (sound_loop_exit_requested())
             break;
@@ -490,7 +490,7 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
     }
     dk_sound_draw_option_line(4, k_str_esc_key);
     dk_sound_draw_option_line(4, k_str_exit_opt);
-    drak_present();
+    dk_eng_FUN_2b66_00e6(); /* present target, not stale fb */
     /* Wait for F1/F2/(F3/F4) or ESC.  The original is a busy loop
      * on last_scancode (the keyboard ISR updates it); the port
      * pumps input and paces the loop with a retrace wait. */
@@ -524,7 +524,7 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
     } while (eng->pointer_state.last_scancode != 0 &&
              !sound_loop_exit_requested());
     dk_draw_options_box();
-    drak_present();
+    dk_eng_FUN_2b66_00e6(); /* present target, not stale fb */
     dk_draw_options_box();
     dk_set_overlay_mode(0);
     dk_inventory_exit_restore();

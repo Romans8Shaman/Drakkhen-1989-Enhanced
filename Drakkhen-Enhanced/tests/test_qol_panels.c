@@ -120,14 +120,16 @@ int main(int argc, char **argv)
     for (i = 0; i < 15; i++) journal.markers[i] = true;
     check(qol_journal_marker_count(&journal) == 15,
           "journal marker count");
-    check(strstr(qol_journal_next_transition(13), "all markers") != NULL,
-          "journal 13 to 14 gate");
+    check(strstr(qol_journal_next_transition(13),
+                 "does not label") != NULL,
+          "journal next step plain wording");
     check(qol_journal_next_transition(14) == NULL,
           "journal final step");
     check(qol_journal_format(buf, sizeof(buf), &journal) > 0 &&
-              strstr(buf, "Marker 10: not set") != NULL &&
-              strstr(buf, "unlabelled") != NULL,
-          "journal format verified state only");
+              strstr(buf, "Story flag 16: not done yet") != NULL &&
+              strstr(buf, "chunk") == NULL &&
+              strstr(buf, "zone_sub") == NULL,
+          "journal format plain wording, no jargon");
     {
         char small[16];
         int full = qol_journal_format(buf, sizeof(buf), &journal);
@@ -137,8 +139,8 @@ int main(int argc, char **argv)
               "journal format truncation reports full length");
         journal.zone_sub = 99;
         qol_journal_format(buf, sizeof(buf), &journal);
-        check(strstr(buf, "Progress step (zone_sub): 14 of 14") != NULL,
-              "journal zone_sub clamped for display");
+        check(strstr(buf, "Story progress: step 14 of 14") != NULL,
+              "journal step clamped for display");
         journal.zone_sub = 13;
     }
     memset(fb, 0, sizeof(fb));
@@ -189,6 +191,28 @@ int main(int argc, char **argv)
             for (i = 0; i < DRAK_VIDEO_SIZE; i++)
                 if (fb[i]) nonzero++;
             check(nonzero > 500, "inventory panel draws");
+        }
+        /* Long message at text scale 2 must not paint past
+         * the panel right edge (x=311): it draws at scale 1
+         * instead of clipping.  Message row is y=158 at
+         * scale 2 (28 + 4*24 + 34). */
+        (void)snprintf(panel.message, sizeof(panel.message),
+                       "No repair done (none worn/low or no jades)");
+        memset(fb, 0, sizeof(fb));
+        qol_inventory_panel_draw(&panel, party, fb, DRAK_VIDEO_W,
+                                 DRAK_VIDEO_H, &palette, 2);
+        {
+            int x, y, past = 0, msg_px = 0;
+            for (y = 156; y < 172; y++)
+                for (x = 313; x < DRAK_VIDEO_W; x++)
+                    if (fb[y * DRAK_VIDEO_W + x] == palette.text)
+                        past++;
+            for (y = 156; y < 172; y++)
+                for (x = 14; x < 300; x++)
+                    if (fb[y * DRAK_VIDEO_W + x] == palette.text)
+                        msg_px++;
+            check(past == 0 && msg_px > 50,
+                  "inventory message scale2 not clipped");
         }
     }
     /* D then R then U must not revert the repair
@@ -275,6 +299,36 @@ int main(int argc, char **argv)
                             1000000);
         check(1, "stage41 huge text scale draw survives");
     }
+    /* Mouse hit tests: panel bounds, spell cells,
+     * inventory rows at both text scales. */
+    check(qol_panel_point_inside(8, 8) &&
+              qol_panel_point_inside(311, 191) &&
+              !qol_panel_point_inside(7, 100) &&
+              !qol_panel_point_inside(312, 100) &&
+              !qol_panel_point_inside(100, 192),
+          "panel point inside bounds");
+    check(qol_spell_grid_cell_at(14, 28) == 1,
+          "spell cell 1 hit");
+    check(qol_spell_grid_cell_at(14 + 2 * 60, 28 + 22) == 8,
+          "spell cell row2 col3 hit");
+    check(qol_spell_grid_cell_at(14 + 2 * 60, 28 + 4 * 22) == 23,
+          "spell cell 23 hit");
+    check(qol_spell_grid_cell_at(14 + 3 * 60, 28 + 4 * 22) == 0,
+          "spell grid empty slot past 23 misses");
+    check(qol_spell_grid_cell_at(14, 20) == 0 &&
+              qol_spell_grid_cell_at(11, 28) == 0 &&
+              qol_spell_grid_cell_at(-100, -100) == 0,
+          "spell cell outside misses");
+    check(qol_inventory_row_at(20, 28, 1) == 0 &&
+              qol_inventory_row_at(20, 28 + 12, 1) == 1 &&
+              qol_inventory_row_at(20, 28 + 36, 1) == 3 &&
+              qol_inventory_row_at(20, 28 + 48, 1) == -1,
+          "inventory rows scale 1");
+    check(qol_inventory_row_at(20, 28 + 24, 2) == 1 &&
+              qol_inventory_row_at(20, 28 + 72, 2) == 3 &&
+              qol_inventory_row_at(20, 28 + 96, 2) == -1 &&
+              qol_inventory_row_at(4, 28, 1) == -1,
+          "inventory rows scale 2 and outside");
     printf("qol_panels: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

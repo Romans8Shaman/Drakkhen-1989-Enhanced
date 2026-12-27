@@ -406,11 +406,19 @@ int drak_platform_init(const char *title, int scale) {
     }
     g_palette[0].r = g_palette[0].g = g_palette[0].b = 0;
     g_presented_valid = false; /* new texture holds nothing yet */
+    /* Hide the OS cursor inside the game window: the game
+     * and the creator both draw their own pointer arrow, so
+     * the OS arrow on top of it showed as a double cursor.
+     * SDL restores the OS cursor outside the window, and
+     * shutdown re-enables it.  Mouse motion/buttons are
+     * unaffected. */
+    SDL_ShowCursor(SDL_DISABLE);
     g_presented_flash_pending = false;
     return 0;
 }
 
 void drak_platform_shutdown(void) {
+    SDL_ShowCursor(SDL_ENABLE); /* undo the init hide */
     /* QoL: persist interactive settings, capturing the live
      * fullscreen state and window scale first. */
     if (g_qol_persist && g_window) {

@@ -26,7 +26,7 @@ typedef enum {
     QOL_SAVE_ACTION_NONE = 0,
     QOL_SAVE_ACTION_SAVE,      /* confirmed save to selected slot */
     QOL_SAVE_ACTION_LOAD,      /* confirmed load of selected slot */
-    QOL_SAVE_ACTION_QUICKSAVE  /* immediate quicksave */
+    QOL_SAVE_ACTION_QUICKSAVE  /* confirmed quicksave */
 } qol_save_action_t;
 
 typedef struct {
@@ -38,8 +38,8 @@ typedef struct {
 void qol_save_panel_init(qol_save_panel_t *panel);
 /* Keys are plain ints (drak_key values for arrows/escape are
  * passed in by the caller, as in qol_inventory_panel_handle_key).
- * Up/Down move, S/L arm then confirm on a second press of the
- * same key (any other key disarms), Q quicksaves at once.
+ * Up/Down move, S/L/Q arm then confirm on a second press of
+ * the same key (any other key disarms).
  * Returns the action the caller must perform, else NONE.
  * Close keys are the caller's job. */
 qol_save_action_t qol_save_panel_handle_key(qol_save_panel_t *panel,
@@ -49,6 +49,16 @@ qol_save_action_t qol_save_panel_handle_key(qol_save_panel_t *panel,
 const char *qol_save_slot_label(int list_index);
 /* One panel row: "> Slot 3  zone 5  Lv9  2026-12-15 21:15" or
  * "  Slot 4  (empty)".  snprintf-style return. */
+/* Save-panel list index whose drawn row contains (x,y),
+ * else -1.  Rows are drawn at y=24+i*11 inside the modal
+ * panel (8,8,304x184).  Clicking only selects the row; the
+ * destructive S/L/Q actions still need their press-twice
+ * keys, so a stray click can never overwrite a save. */
+int qol_save_panel_row_at(int x, int y);
+/* Select a row by click: moves the cursor and disarms any
+ * pending S/L/Q confirmation (an armed save must not land
+ * on a row the player clicked after arming it). */
+void qol_save_panel_click_row(qol_save_panel_t *panel, int row);
 int qol_save_panel_format_row(char *buf, size_t cap, int list_index,
                               const dk_qol_slot_meta_t *meta,
                               bool selected);

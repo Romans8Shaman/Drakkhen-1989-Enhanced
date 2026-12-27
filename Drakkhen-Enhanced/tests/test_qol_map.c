@@ -233,6 +233,19 @@ int main(int argc, char **argv)
     check(fb_count_colour(pal.needle) > 0,
           "compass needle drawn");
     check(fb_count_colour(pal.text) > 0, "labels drawn");
+    /* Map title must clear the tile frame (top y=23):
+     * no title pixels in rows 21..22 under the title. */
+    {
+        int x, y, gap_px = 0, title_px = 0;
+        for (y = 11; y < 21; y++)
+            for (x = 40; x < 72; x++)
+                if (fb[y * FB_W + x] == pal.text) title_px++;
+        for (y = 21; y < 23; y++)
+            for (x = 40; x < 72; x++)
+                if (fb[y * FB_W + x] == pal.text) gap_px++;
+        check(title_px > 20 && gap_px == 0,
+              "map title clears tile frame");
+    }
     /* Tiny / NULL framebuffers must not crash or write OOB. */
     {
         uint8_t tiny[16];
@@ -360,6 +373,17 @@ int main(int argc, char **argv)
               fb_count_colour(dk_qol_status_default_palette()
                                   .mp_bar) > 0,
               "party overview panel + bars drawn");
+        /* Close hint footer inside the panel (2 members at
+         * y=10: panel height 84, hint rows 85..89). */
+        {
+            int x, y, hint_px = 0;
+            uint8_t text_col =
+                dk_qol_status_default_palette().text;
+            for (y = 84; y < 93; y++)
+                for (x = 16; x < 90; x++)
+                    if (fb[y * FB_W + x] == text_col) hint_px++;
+            check(hint_px > 10, "party overview close hint drawn");
+        }
         memset(fb, 0xAA, sizeof(fb));
         dk_qol_status_draw_party(fb, FB_W, FB_H, party, 0, 10, 10);
         dk_qol_status_draw_party(fb, FB_W, FB_H, NULL, 2, 10, 10);

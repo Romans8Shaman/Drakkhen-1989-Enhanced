@@ -1272,6 +1272,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
      * 1a4a:02a7, 11ec's 073f(0xB), sound options -- was a no-op,
      * so the font mode / text colour never installed. */
     dk_eng_screens_attach_state(st);
+    dk_eng_overlay_attach_state(st); /* pointer present */
     dos_drive_init(st);
     st->unk_6980 = 5;
     st->filename_table_ptr.offset = 0x1A30;
@@ -1464,7 +1465,10 @@ void dk_engine_frame(dk_engine_state_t *st)
         dk_eng_FUN_29f7_09bc(st);
     }
     drak_sound_tick();
-    drak_present();
+    /* Present the draw target (with pointer), not the stale
+     * platform framebuffer: post-scene handlers above may have
+     * drawn into the target after the scene present. */
+    dk_eng_FUN_2b66_00e6();
     note_frame_completed(0);
 }
 
@@ -2133,7 +2137,8 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
     if (!st)
         return;
     g_frame_st = st;
-    dk_eng_screens_attach_state(st); /* See resume_init */
+    dk_eng_screens_attach_state(st);
+    dk_eng_overlay_attach_state(st); /* pointer present */ /* See resume_init */
     dos_init_shim();
     dos_drive_init(st);
     copyprotect_gate(st);

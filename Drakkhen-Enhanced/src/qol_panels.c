@@ -42,6 +42,44 @@ qol_panel_palette_t qol_panel_palette(bool high_contrast)
     return p;
 }
 
+#define SPELL_GRID_COLS 5
+
+bool qol_panel_point_inside(int x, int y)
+{
+    return x >= 8 && x < 8 + 304 && y >= 8 && y < 8 + 184;
+}
+
+int qol_spell_grid_cell_at(int x, int y)
+{
+    int col, row, spell;
+    /* Cells are drawn at x=14+col*60, y=28+row*22 with the
+     * selection frame at (x-2,y-2) sized 58x18; hit-test the
+     * frame rectangle so the clickable area matches what the
+     * player sees framed. */
+    if (x < 12 || y < 26)
+        return 0;
+    col = (x - 12) / 60;
+    row = (y - 26) / 22;
+    if (col >= SPELL_GRID_COLS || row >= 5)
+        return 0;
+    if ((x - 12) % 60 >= 58 || (y - 26) % 22 >= 18)
+        return 0;
+    spell = row * SPELL_GRID_COLS + col + 1;
+    return spell <= DK_QOL_SPELL_COUNT ? spell : 0;
+}
+
+int qol_inventory_row_at(int x, int y, int text_scale)
+{
+    int step, row;
+    if (!qol_panel_point_inside(x, y))
+        return -1;
+    step = 12 * clamp_text_scale(text_scale);
+    if (y < 28)
+        return -1;
+    row = (y - 28) / step;
+    return row < DK_PARTY_SIZE ? row : -1;
+}
+
 static void panel_frame(uint8_t *fb, int fb_w, int fb_h,
                         const qol_panel_palette_t *palette,
                         const char *title, int text_scale)
@@ -57,8 +95,6 @@ static void panel_frame(uint8_t *fb, int fb_w, int fb_h,
 }
 
 /* ---- spell grid ---- */
-
-#define SPELL_GRID_COLS 5
 
 void qol_spell_grid_init(qol_spell_grid_t *grid, int member,
                          int selected_spell)
@@ -202,44 +238,19 @@ void qol_spell_grid_draw(const qol_spell_grid_t *grid,
                        palette->text, 1);
     }
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 166,
-                   "ARROWS CHOOSE, ENTER SELECTS (NO CAST)",
+                   "ARROWS/F1-F4 CHOOSE, ENTER SELECTS",
                    palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 176,
-                   "GREYED SPELLS SHOW THE REASON BELOW",
+                   "CLICK: CHOOSE, CLICK AGAIN: SELECT",
                    palette->disabled, 1);
 }
 
 /* ---- quest journal ---- */
 
-static const char *const k_marker_setters[16] = {
-    "chunk5 ui26 look2", "chunk5 ui26 look1",
-    "chunk2 ui26 look11", "chunk2 ui26 look10",
-    "chunk1 ui16 look19", "chunk1 ui16 look18",
-    "chunk0 ui25 look9", "chunk0 ui25 look8",
-    "chunk4 ui26 knights", "chunk5 ui1 Haz52 dead",
-    "chunk2 ui1 Nak49", "chunk2 ui16 tail Nak48",
-    "chunk3 ui0 accept2", "chunk1 ui0 Hag50 dead",
-    "chunk2 ui29 accept zone5", "chunk0 ui13 lord bounce"
-};
-
-static const char *const k_next_transition[15] = {
-    "0 to 1: script advance (trigger unlabelled)",
-    "1 to 2: code transition at tile-x 0x1E",
-    "2 to 3: script advance (trigger unlabelled)",
-    "3 to 4: script advance (trigger unlabelled)",
-    "4 to 5: code transition at tile-x 0x1A",
-    "5 to 6: marker 0F accept chunk2 ui29",
-    "6 to 8/9: chunk3 accept, then marker 0D",
-    "7: stock-OBJET artefact, not a normal step",
-    "8 to 9: marker 0D accept chunk3 ui0",
-    "9 to 10: marker 09 knights chunk4 ui26",
-    "10 to 11: marker 0B Nak49 chunk2 ui1",
-    "11 to 12: marker 0E Hag50 dead chunk1 ui0",
-    "12 to 13: marker 0A Haz52 dead chunk5 ui1",
-    "13 to 14: all markers 01-10 set, refresh gate",
-    NULL
-};
-
+/* Plain wording only: the internal record names behind
+ * these story flags are not shown to the player, and no
+ * objective is guessed for a flag the original game does
+ * not label. */
 int qol_journal_marker_count(const qol_journal_t *journal)
 {
     int i, n = 0;
@@ -252,7 +263,7 @@ int qol_journal_marker_count(const qol_journal_t *journal)
 const char *qol_journal_next_transition(int zone_sub)
 {
     if (zone_sub < 0 || zone_sub >= 14) return NULL;
-    return k_next_transition[zone_sub];
+    return "the original game does not label it";
 }
 
 static int clamp_zone_sub(int zone_sub)
@@ -283,22 +294,22 @@ int qol_journal_format(char *buf, size_t cap,
         if (used >= cap)                                                \
             used = cap - 1;                                             \
     } while (0)
-    APPEND("Progress step (zone_sub): %d of 14\n",
+    APPEND("Story progress: step %d of 14\n",
            clamp_zone_sub(journal->zone_sub));
-    APPEND("Markers set: %d of 16\n", qol_journal_marker_count(journal));
+    APPEND("Story flags done: %d of 16\n",
+           qol_journal_marker_count(journal));
     for (i = 1; i <= 16; i++) {
-        APPEND("Marker %02X: %s (recorded setter %s)\n", i,
-               journal->markers[i - 1] ? "set" : "not set",
-               k_marker_setters[i - 1]);
+        APPEND("Story flag %d: %s\n", i,
+               journal->markers[i - 1] ? "done" : "not done yet");
     }
     n = clamp_zone_sub(journal->zone_sub);
     if (qol_journal_next_transition(n))
-        APPEND("Next recorded step: %s\n",
+        APPEND("Next step: %s.\n",
                qol_journal_next_transition(n));
     else
-        APPEND("Next recorded step: none (final step)\n");
-    APPEND("Other script counters are unlabelled; "
-           "no objective is guessed for them.");
+        APPEND("Next step: none (final step).\n");
+    APPEND("No objective is guessed for flags the "
+           "original game does not label.");
 #undef APPEND
     return (int)total;
 }
@@ -316,16 +327,17 @@ void qol_journal_draw(const qol_journal_t *journal,
     text_scale = clamp_text_scale(text_scale);
     panel_frame(fb, fb_w, fb_h, palette,
                 "QUEST JOURNAL (F/ESC closes)", 1);
-    (void)snprintf(line, sizeof(line), "STEP %d/14  MARKERS %d/16",
+    (void)snprintf(line, sizeof(line),
+                   "STORY STEP %d/14  FLAGS DONE %d/16",
                    clamp_zone_sub(journal->zone_sub),
                    qol_journal_marker_count(journal));
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 24, line, palette->text,
                    text_scale);
     y = 40;
     for (i = 1; i <= 16; i++) {
-        (void)snprintf(line, sizeof(line), "%02X %s %s", i,
-                       journal->markers[i - 1] ? "SET " : "OPEN",
-                       k_marker_setters[i - 1]);
+        (void)snprintf(line, sizeof(line), "FLAG %d: %s", i,
+                       journal->markers[i - 1] ? "DONE"
+                                                : "NOT DONE YET");
         dk_qol_fb_text(fb, fb_w, fb_h, 14, y, line,
                        journal->markers[i - 1] ? palette->text
                                                : palette->disabled,
@@ -334,15 +346,25 @@ void qol_journal_draw(const qol_journal_t *journal,
     }
     if (qol_journal_next_transition(
             clamp_zone_sub(journal->zone_sub))) {
-        (void)snprintf(line, sizeof(line), "NEXT: %s",
+        (void)snprintf(line, sizeof(line), "NEXT STEP: %s",
                        qol_journal_next_transition(
                            clamp_zone_sub(journal->zone_sub)));
         line[72] = '\0';
         dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 4, line,
                        palette->heading, 1);
+    } else {
+        /* The formatted journal says this; the drawn
+         * panel used to show no next-step line at all on
+         * the final step. */
+        dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 4,
+                       "NEXT STEP: NONE (FINAL STEP)",
+                       palette->heading, 1);
     }
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, 168,
+                   "CLICK OUTSIDE OR ESC CLOSES",
+                   palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 176,
-                   "OTHER SCRIPT COUNTERS UNLABELLED",
+                   "NO OBJECTIVE IS GUESSED FOR THESE",
                    palette->disabled, 1);
 }
 
@@ -506,12 +528,18 @@ void qol_inventory_panel_draw(const qol_inventory_panel_t *panel,
         y += 12 * text_scale;
     }
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 8,
-                   "LEFT/RIGHT MEMBER, TAB TARGET", palette->heading, 1);
+                   "CLICK/LEFT/RIGHT MEMBER, TAB TARGET", palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 18,
                    "D DROP, U UNDO, T TRANSFER, R REPAIR" /* Hint */,
                    palette->heading, 1);
+    /* A long message at text scale 2 ran past the panel
+     * edge and clipped; draw it at scale 1 when it does
+     * not fit the panel width. */
     dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 34, message,
-                   palette->text, text_scale);
+                   palette->text,
+                   dk_qol_fb_text_width(message, text_scale) > 292
+                       ? 1
+                       : text_scale);
     /* Item compare vs worn, for the selected
      * member's unequipped weapon/armour (display only). */
     {

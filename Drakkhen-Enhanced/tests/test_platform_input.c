@@ -212,6 +212,12 @@ int main(int argc, char **argv)
 
     drak_platform_set_headless(1);
     CHECK(drak_platform_init("test_platform_input", 3) == 0);
+#ifdef DRAKKHEN_TEST_HAVE_SDL2
+    /* The game draws its own pointer arrow, so the OS
+     * cursor must be hidden in the window (no double
+     * cursor); shutdown below re-enables it. */
+    CHECK(SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE);
+#endif
     drak_script_clear();
     n = drain(evs, 32);
     CHECK(n == 0);
@@ -908,6 +914,9 @@ int main(int argc, char **argv)
 #endif
 
     drak_platform_shutdown();
+#if defined(DRAKKHEN_TEST_HAVE_SDL2)
+    CHECK(SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE);
+#endif
 #if defined(DRAKKHEN_TEST_HAVE_SDL2)
 #if SDL_VERSION_ATLEAST(2, 24, 0)
     /* Turning headless off resets the dummy-driver hints the

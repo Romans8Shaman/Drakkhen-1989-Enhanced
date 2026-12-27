@@ -784,6 +784,7 @@ void dk_11dc_073f(int param)
         g_11dc_calls[g_11dc_count++] = param;
 }
 
+void dk_eng_FUN_2b66_00e6(void) { drak_present(); }
 void dk_copy_visible_page(void)
 {
     g_page_copies++;

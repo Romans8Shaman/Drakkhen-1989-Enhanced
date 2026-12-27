@@ -994,7 +994,8 @@ static void test_enhanced_combined(const char *engine_bin,
     /* Save panel quicksave writes the trio under the game dir. */
     hp0 = (int)st->party_records[0].hp_cur;
     tap_key(st, 'a');
-    tap_key(st, 'q');
+    tap_key(st, 'q'); /* arm quicksave */
+    tap_key(st, 'q'); /* confirm quicksave */
     tap_key(st, 'a');
     snprintf(path, sizeof(path), "%s/quicksave/PERSO.SAV",
              game_dir);

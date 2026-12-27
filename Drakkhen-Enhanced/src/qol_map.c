@@ -444,8 +444,10 @@ void dk_qol_map_draw_overlay_ex(const dk_qol_map_t *map, uint8_t *fb,
     /* Panel + title. */
     dk_qol_fb_rect(fb, fb_w, fb_h, 32, 8, 256, 184, pal.background);
     dk_qol_fb_frame(fb, fb_w, fb_h, 32, 8, 256, 184, pal.border);
-    dk_qol_fb_text(fb, fb_w, fb_h, 40, 13, "MAP", pal.text, 2);
-    dk_qol_fb_text(fb, fb_w, fb_h, 232, 13, "N", pal.text, 2);
+    /* Title rows 11..20: at y=13 the scale-2 title bottom
+     * touched the tile frame top edge (y=23) with no gap. */
+    dk_qol_fb_text(fb, fb_w, fb_h, 40, 11, "MAP", pal.text, 2);
+    dk_qol_fb_text(fb, fb_w, fb_h, 232, 11, "N", pal.text, 2);
 
     /* Tiles: 5 px each, 32x32 from (40,24) -> 160x160.  Fog tiles
      * are a flat dark block with a 1 px gap so the grid reads even
@@ -518,7 +520,7 @@ void dk_qol_map_draw_overlay_ex(const dk_qol_map_t *map, uint8_t *fb,
                        (DK_QOL_MAP_TILES_X * DK_QOL_MAP_TILES_Y));
     dk_qol_fb_text(fb, fb_w, fb_h, 208, 118, line, pal.text, 1);
 
-    dk_qol_fb_text(fb, fb_w, fb_h, 208, 170, "M CLOSE",
+    dk_qol_fb_text(fb, fb_w, fb_h, 208, 170, "M/ESC CLOSE",
                    pal.text, 1);
 }
 

@@ -1479,6 +1479,31 @@ void dk_eng_attack(dk_engine_state_t *st, dk_char_record_t *attacker,
             dk_eng_level_up(st, attacker);
         }
     }
+    /* QoL (Enhanced only): auto fight back.  When a monster
+     * melee-attacks a party member, that member immediately
+     * counterattacks the monster once with their held weapon
+     * (or empty-handed), instead of standing idle until the
+     * player selects them and clicks.  Guarded against
+     * recursion (the counterattack itself never triggers
+     * another), and only while both are still alive/active. */
+    {
+        static int qol_counterattacking;
+        int attacker_is_monster =
+            attacker >= &st->monster_records[0] &&
+            attacker < &st->monster_records[4];
+        int target_is_party =
+            target >= &st->party_records[0] &&
+            target < &st->party_records[DK_PARTY_SIZE];
+        if (!qol_counterattacking && attacker_is_monster &&
+            target_is_party && target->hp_cur != 0 &&
+            attacker->hp_cur != 0 &&
+            dk_combat_rec_state_22(target) == 0 &&
+            dk_combat_rec_state_22(attacker) == 0) {
+            qol_counterattacking = 1;
+            dk_eng_attack(st, target, attacker);
+            qol_counterattacking = 0;
+        }
+    }
 }
 
 /* 0b9b's weapon read.  ORIGINAL BUG (preserved): 0b9b reads

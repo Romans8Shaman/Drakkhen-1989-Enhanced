@@ -708,6 +708,19 @@ int main(int argc, char **argv) {
         check(att->level == 5, "0985: no level-up on a miss");
     }
 
+    /* QoL auto fight back: monster melee on a party member
+     * triggers that member's immediate counterattack. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *att = &st->monster_records[0];
+        dk_char_record_t *tgt = &st->party_records[0];
+        att->level = 1; att->xp_pool = 100;
+        att->class_mask_monster = 1;
+        tgt->stats[0] = 18; tgt->stats[1] = 21;
+        dk_eng_attack(st, att, tgt);
+        check(att->hp_cur < 10 || att->xp_pool < 100,
+              "QoL: attacked member counterattacks immediately");
+    }
     /* I. Apply damage (05d0): non-lethal XP and lethal death. */
     reset_state(st, dgroup);
     {

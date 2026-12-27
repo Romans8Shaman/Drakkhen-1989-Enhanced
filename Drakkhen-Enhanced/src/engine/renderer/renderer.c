@@ -2510,11 +2510,26 @@ void dk_eng_FUN_2b66_00e6(void)
     size_t n = g_target_len < DRAK_VIDEO_SIZE ? g_target_len
                                               : DRAK_VIDEO_SIZE;
     dk_wait_retrace();
+    /* Pointer present: this path used to copy the target
+     * straight to the screen, bypassing the overlay dance, so
+     * the keyboard/joystick pointer vanished (flickered) on
+     * every screen presented only through 00e6.  Run the dance
+     * with the attached state; the visible page is synced
+     * AFTER the post-present restore so it holds the clean
+     * background, never baked-in pointer pixels that a later
+     * copy_visible_page would resurrect as a stale pointer. */
+    {
+        dk_engine_state_t *st = dk_eng_overlay_attached_state();
+        if (dk_eng_overlay_dance_active(st))
+            dk_eng_overlay_pre_present(st);
+        fb = drak_framebuffer();
+        if (fb)
+            memcpy(fb, g_target, n);
+        drak_present();
+        if (dk_eng_overlay_dance_active(st))
+            dk_eng_overlay_post_present(st);
+    }
     memcpy(g_buf_visible, g_target, n);
-    fb = drak_framebuffer();
-    if (fb)
-        memcpy(fb, g_target, n);
-    drak_present();
 }
 
 /* 2ac6:0257 -- overlay mode. Mode 0: if the overlay flag is not
@@ -2544,6 +2559,11 @@ void dk_set_overlay_mode(int mode)
     } else {
         if (g_overlay_flag != 0) {
             g_overlay_flag = 0;
+            /* Install the pointer dance: production never
+             * called the 02be/03ea installers during play, so
+             * the arrow was never drawn.  Turning overlay
+             * mode on is the install point. */
+            g_overlay_installed = true;
             if (st) {
                 st->unk_3640[0x30] = 0; /* DGROUP 0x3670 */
                 if (st->visible_page_ptr.segment ==
@@ -2825,6 +2845,11 @@ char *dk_eng_FUN_2998_000e(dk_engine_state_t *st)
     drak_present();
     if (dk_eng_overlay_dance_active(st))
         dk_eng_overlay_post_present(st);
+    /* Keep the saved visible page in sync with the clean
+     * (pointer-restored) draw buffer: it is the overlay
+     * restore / copy_visible_page source, and leaving it stale
+     * resurrected an old scene behind overlay screens. */
+    memcpy(g_buf_visible, g_buf_draw, DRAK_VIDEO_SIZE);
     return (char *)g_buf_draw;
 }
 

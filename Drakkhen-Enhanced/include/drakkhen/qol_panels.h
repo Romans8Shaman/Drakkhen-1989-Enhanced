@@ -33,6 +33,21 @@ typedef struct {
 
 qol_panel_palette_t qol_panel_palette(bool high_contrast);
 
+/* ---- mouse hit tests (modal panels) ----
+ * The modal panels (spells/journal/inventory/manual/saves)
+ * draw at (8,8) sized 304x184 and used to ignore the mouse
+ * entirely: clicks were suppressed so they could not fire in
+ * the game, but nothing in the panel reacted either, so a
+ * modern player clicking a spell or a save row got silence.
+ * These pure helpers map a screen point to what is drawn
+ * there; main.c owns the click actions. */
+bool qol_panel_point_inside(int x, int y);
+/* Spell index 1..23 whose drawn cell contains (x,y), else 0. */
+int qol_spell_grid_cell_at(int x, int y);
+/* Party member 0..3 whose inventory row contains (x,y) at
+ * the given overlay text scale (1 or 2), else -1. */
+int qol_inventory_row_at(int x, int y, int text_scale);
+
 /* ---- spell grid (item 10) ---- */
 
 typedef struct {

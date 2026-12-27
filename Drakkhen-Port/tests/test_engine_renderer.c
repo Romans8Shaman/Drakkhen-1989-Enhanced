@@ -2507,6 +2507,15 @@ static void test_stage2n_branches(const char *game_dir)
     dk_eng_FUN_2ac6_040d(&g_st);
     CHECK(pix(200, 100) == 0x44,
           "overlay post: recaptured from visible at new pointer");
+    /* 00e6 present includes pointer, visible/draw stay clean. */
+    memset(FB(), 0x11, 64000); memset(VIS(), 0x22, 64000);
+    memset(drak_framebuffer(), 0x33, 64000);
+    g_st.pointer_state.ptr_x = 100; g_st.pointer_state.ptr_y = 60;
+    dk_eng_FUN_2b66_00e6();
+    CHECK(drak_framebuffer()[60*320+100] == (0x11 ^ 0xFF),
+          "00e6: pointer presented");
+    CHECK(pix(100,60) == 0x11 && VIS()[60*320+100] == 0x11,
+          "00e6: draw+visible clean, no stale pointer");
     /* Edge-clipped capture. */
     g_st.pointer_state.ptr_x = 315;
     g_st.pointer_state.ptr_y = 195;

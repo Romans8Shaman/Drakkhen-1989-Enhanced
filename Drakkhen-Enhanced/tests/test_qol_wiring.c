@@ -30,7 +30,7 @@ int main(int argc, char **argv)
     int i;
 
     /* Save panel: navigation wraps, S/L need a confirming
-     * second press, other keys disarm, Q is immediate. */
+     * second press, other keys disarm, Q confirms too. */
     qol_save_panel_init(&panel);
     check(panel.cursor == 0 &&
           qol_save_panel_handle_key(&panel, DRAK_KEY_UP,
@@ -70,8 +70,13 @@ int main(int argc, char **argv)
           "second L confirms load");
     check(qol_save_panel_handle_key(&panel, 'q', DRAK_KEY_UP,
                                     DRAK_KEY_DOWN) ==
+              QOL_SAVE_ACTION_NONE &&
+          strstr(panel.message, "Quicksave over") != NULL,
+          "first Q only arms quicksave");
+    check(qol_save_panel_handle_key(&panel, 'Q', DRAK_KEY_UP,
+                                    DRAK_KEY_DOWN) ==
               QOL_SAVE_ACTION_QUICKSAVE,
-          "Q quicksaves immediately");
+          "second Q confirms quicksave");
     check(strcmp(qol_save_slot_label(8), "Quicksave") == 0 &&
           strcmp(qol_save_slot_label(11), "Autosave 3") == 0 &&
           qol_save_slot_label(12)[0] == '\0',
@@ -317,6 +322,30 @@ int main(int argc, char **argv)
         memset(monsters, 0, sizeof(monsters));
         check(qol_enemy_hover_pick(monsters, INT_MIN, INT_MIN) == -1,
               "hover pick extreme pointer survives");
+    }
+    /* Save panel mouse rows: click selects only and
+     * disarms a pending confirmation. */
+    {
+        qol_save_panel_t panel;
+        qol_save_panel_init(&panel);
+        check(qol_save_panel_row_at(20, 24) == 0 &&
+                  qol_save_panel_row_at(20, 24 + 11 * 8) == 8 &&
+                  qol_save_panel_row_at(20, 24 + 11 * 11) == 11 &&
+                  qol_save_panel_row_at(20, 24 + 11 * 12) == -1 &&
+                  qol_save_panel_row_at(4, 24) == -1 &&
+                  qol_save_panel_row_at(20, 10) == -1,
+              "save panel row hit tests");
+        (void)qol_save_panel_handle_key(&panel, 's', DRAK_KEY_UP,
+                                        DRAK_KEY_DOWN);
+        check(panel.pending == QOL_SAVE_ACTION_SAVE,
+              "save armed before click");
+        qol_save_panel_click_row(&panel, 3);
+        check(panel.cursor == 3 &&
+                  panel.pending == QOL_SAVE_ACTION_NONE &&
+                  strstr(panel.message, "Slot 4 selected") != NULL,
+              "click row selects and disarms");
+        qol_save_panel_click_row(&panel, 99);
+        check(panel.cursor == 3, "click row out of range ignored");
     }
     printf("qol_wiring: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

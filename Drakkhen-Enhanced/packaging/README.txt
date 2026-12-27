@@ -45,10 +45,13 @@ HOW TO PLAY
    tap only nudges the party; travelling means keeping the
    key held down. Arrows also step the pointer on menu and
    character screens; Home/PgUp/End/PgDn step it diagonally.
-   FIGHTING: combat is real-time and nobody attacks on their
-   own. Press F1-F4 to select a party member, make sure a
-   weapon or spell is chosen, then click the monster to
+   FIGHTING: combat is real-time. A party member who is
+   attacked fights back immediately on their own. Press
+   F1-F4 to select a party member, make sure a weapon or spell is chosen, then click the monster to
    attack it. Repeat for each member you want fighting.
+   Enter switches to individual mode (arrows then move only
+   the pointer; click to move/act with one member). Press
+   Enter again to regroup and resume party travel.
    Clicking in the 3D view also deploys the selected member
    toward that point (how you talk, pick things up, and
    enter buildings -- walk up, then click inside).
@@ -72,9 +75,24 @@ E in-game manual (start here: 6 pages, Left/Right turn
 the page), M map + compass, Tab party overview, G message
 log, K spell subtitles/grid (original spell names
 unchanged), F quest journal, P inventory panel, A save
-slots/quicksave, . wait, F10 pause (also pauses when the
+slots/quicksave (in the panel, S, L and Q each press
+twice to confirm, so a stray key cannot overwrite a save),
+. wait, F10 pause (also pauses when the
 window loses focus; F10 resumes), F12 speed 100/50/25%,
 PrintScreen screenshot (PPM).
+The extra panels work with the mouse as well as the keys:
+in the spell grid, inventory and save-slot panels a click
+chooses the spell/member/row (clicking the chosen spell
+again selects it; saving, loading and quicksave still need
+S, L or Q pressed twice, so a stray click cannot overwrite
+a save), in the manual a click on the left or right half
+turns the page, and a right-click or a click outside a
+panel closes it. ESC closes every extra panel, including
+the map, party overview and message log. The map and
+message log cover the screen, so the game waits while
+they are open (arrows and clicks cannot act blind behind
+them); the party overview stays live. In the spell grid,
+F1-F4 switch the caster without closing it.
 Settings persist in drakkhen-qol.cfg next to the game;
 defaults match the plain port.
 

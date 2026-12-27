@@ -14,7 +14,7 @@ void qol_save_panel_init(qol_save_panel_t *panel)
     panel->cursor = 0;
     panel->pending = QOL_SAVE_ACTION_NONE;
     (void)snprintf(panel->message, sizeof(panel->message),
-                   "S save, L load (press twice), Q quicksave");
+                   "S/L/Q save/load/quick (press twice)");
 }
 
 const char *qol_save_slot_label(int list_index)
@@ -46,10 +46,7 @@ qol_save_action_t qol_save_panel_handle_key(qol_save_panel_t *panel,
                        "%s selected", qol_save_slot_label(panel->cursor));
         return QOL_SAVE_ACTION_NONE;
     }
-    if (key == 'q' || key == 'Q') {
-        panel->pending = QOL_SAVE_ACTION_NONE;
-        return QOL_SAVE_ACTION_QUICKSAVE;
-    }
+    if (key == 'q' || key == 'Q') want = QOL_SAVE_ACTION_QUICKSAVE;
     if (key == 's' || key == 'S') want = QOL_SAVE_ACTION_SAVE;
     if (key == 'l' || key == 'L') want = QOL_SAVE_ACTION_LOAD;
     if (want == QOL_SAVE_ACTION_NONE) {
@@ -61,12 +58,41 @@ qol_save_action_t qol_save_panel_handle_key(qol_save_panel_t *panel,
         return want; /* confirmed */
     }
     panel->pending = (int)want;
+    /* Quicksave overwrites the previous quicksave, so it
+     * confirms on a second press like save/load instead
+     * of firing at once. */
     (void)snprintf(panel->message, sizeof(panel->message),
                    "%s %s? Press %c again to confirm",
-                   want == QOL_SAVE_ACTION_SAVE ? "Save to" : "Load",
-                   qol_save_slot_label(panel->cursor),
-                   want == QOL_SAVE_ACTION_SAVE ? 'S' : 'L');
+                   want == QOL_SAVE_ACTION_SAVE ? "Save to"
+                   : want == QOL_SAVE_ACTION_QUICKSAVE
+                       ? "Quicksave over"
+                       : "Load",
+                   want == QOL_SAVE_ACTION_QUICKSAVE
+                       ? qol_save_slot_label(8)
+                       : qol_save_slot_label(panel->cursor),
+                   want == QOL_SAVE_ACTION_SAVE ? 'S'
+                   : want == QOL_SAVE_ACTION_QUICKSAVE ? 'Q'
+                                                       : 'L');
     return QOL_SAVE_ACTION_NONE;
+}
+
+int qol_save_panel_row_at(int x, int y)
+{
+    int row;
+    if (x < 8 || x >= 8 + 304 || y < 24)
+        return -1;
+    row = (y - 24) / 11;
+    return row < DK_QOL_TOTAL_SLOTS ? row : -1;
+}
+
+void qol_save_panel_click_row(qol_save_panel_t *panel, int row)
+{
+    if (!panel || row < 0 || row >= DK_QOL_TOTAL_SLOTS)
+        return;
+    panel->cursor = row;
+    panel->pending = QOL_SAVE_ACTION_NONE;
+    (void)snprintf(panel->message, sizeof(panel->message),
+                   "%s selected", qol_save_slot_label(panel->cursor));
 }
 
 int qol_save_panel_format_row(char *buf, size_t cap, int list_index,

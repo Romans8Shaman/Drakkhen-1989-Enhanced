@@ -44,6 +44,8 @@
 
 static int qol_handle_key(dk_engine_state_t *st, int key);
 static int qol_panel_open(void);
+static void qol_handle_panel_click(dk_engine_state_t *st, int button,
+                                   int x, int y);
 static void qol_on_load_save(dk_engine_state_t *st, const char *path);
 static void qol_reset_session(void); 
 #include "drakkhen/rng.h"
@@ -956,6 +958,15 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
             if (ev.mouse_button == 1)
                 st->pointer_state.buttons_a = (uint16_t)(
                     ev.mouse_pressed && !qol_panel_open() ? 2 : 0);
+            /* Modal panels react to the mouse (spell
+             * cells, save rows, inventory rows, manual
+             * pages; right-click or click outside closes).
+             * The press is still recorded as suppressed
+             * below, so holding the button through the
+             * close cannot fire it in the game. */
+            if (ev.mouse_pressed && qol_panel_open())
+                qol_handle_panel_click(st, ev.mouse_button,
+                                       ev.mouse_x, ev.mouse_y);
             if (ev.mouse_pressed && qol_panel_open())
                 panel_suppressed_buttons = (uint16_t)(
                     panel_suppressed_buttons |
@@ -1400,6 +1411,7 @@ void dk_engine_resume_init(dk_engine_state_t *st)
      * 1a4a:02a7, 11ec's 073f(0xB), sound options -- was a no-op,
      * so the font mode / text colour never installed. */
     dk_eng_screens_attach_state(st);
+    dk_eng_overlay_attach_state(st); /* pointer present */
     dos_drive_init(st);
     st->unk_6980 = 5;
     st->filename_table_ptr.offset = 0x1A30;
@@ -1582,6 +1594,7 @@ static int g_qol_screenshot_counter;
  * overwrite) an unrelated game's fog sidecar. */
 static char g_qol_map_path[DRAK_PATH_MAX] = "";
 static int g_qol_top_level_pump; /* Nested-modal gate */
+static int g_qol_game_started; /* first top-level frame seen */
 /* Visual pass: clean scene snapshot.  Gated
  * (panel/paused/slow-motion) frames do not redraw the
  * scene, so overlay pixels accumulated in the framebuffer:
@@ -1594,7 +1607,14 @@ static int g_qol_clean_fb_ready;
 
 static int qol_panel_open(void)
 {
-    return g_qol_overlay >= 3 && g_qol_overlay <= 7;
+    /* The message log and the map cover (nearly) the
+     * whole screen, so they gate the game tick and
+     * suppress button levels exactly like the modal
+     * panels: arrows/clicks used to travel, deploy and
+     * fight blind behind them.  The party overview is a
+     * small glance panel and deliberately stays live. */
+    return (g_qol_overlay >= 2 && g_qol_overlay <= 7) ||
+           dk_qol_map_visible(&g_qol_map);
 }
 
 /* Fresh QoL session for each engine launch (see
@@ -1618,6 +1638,7 @@ static void qol_reset_session(void)
     g_qol_message_age_frames = 0;
     g_qol_screenshot_counter = 0;
     g_qol_top_level_pump = 0;
+    g_qol_game_started = 0;
     g_qol_clean_fb_ready = 0;
     dk_qol_log_clear(dk_qol_log_global());
     dk_qol_pause_init(dk_qol_pause_global());
@@ -1986,6 +2007,90 @@ static void qol_open_overlay(dk_engine_state_t *st, int overlay)
     }
 }
 
+/* Select the spell-grid cursor spell for its member and
+ * close the grid (Enter key, or clicking the already-chosen
+ * cell).  Selection only, never a cast; a spell the member
+ * cannot cast is not selectable, as with Enter. */
+static void qol_select_spell(dk_engine_state_t *st)
+{
+    int member = g_qol_spell_grid.member;
+    int spell = g_qol_spell_grid.cursor;
+    qol_caster_info_t caster;
+    dk_char_record_t *rec;
+    if (member < 0 || member >= DK_PARTY_SIZE)
+        member = g_qol_spell_grid.member = 0;
+    caster = qol_caster_info(st, member);
+    if (qol_spell_grid_reason(&caster, spell) != QOL_SPELL_CASTABLE)
+        return;
+    rec = &st->party_records[member];
+    if (caster.weapon_mode)
+        dk_eng_FUN_1c82_1027(st, rec);
+    rec->unk_54[0] = 0x20;
+    rec->unk_54[1] = (uint8_t)spell;
+    /* Mirror the original hotkey selection, which also
+     * records the spell in the weapon/spell toggle restore
+     * slot. */
+    rec->class_group = (uint8_t)spell;
+    rec->unk_39 = (uint8_t)(rec->unk_39 | 1u);
+    g_qol_overlay = 0;
+}
+
+static void qol_close_overlay(void)
+{
+    if (g_qol_overlay == 5)
+        qol_inventory_panel_close(&g_qol_inventory_panel);
+    g_qol_overlay = 0;
+}
+
+/* Mouse for the modal panels.  Button 1 is the left button;
+ * any other button, or a left click outside the panel,
+ * closes it (the same escape every modal panel already
+ * offers on ESC).  Inside: spell grid click chooses a spell
+ * and clicking the chosen spell selects it; inventory click
+ * chooses the member; save panel click chooses the row only
+ * (S/L/Q press-twice still guards save/load/quicksave);
+ * manual click turns the page toward the clicked half;
+ * journal has nothing to choose, so inside clicks do
+ * nothing.  Clicks on the non-modal map/party/log overlays
+ * are deliberately not intercepted: the game is live under
+ * them and a click there must still deploy/talk/fight. */
+static void qol_handle_panel_click(dk_engine_state_t *st, int button,
+                                   int x, int y)
+{
+    qol_ensure_panels(st);
+    if (g_qol_overlay < 3 || g_qol_overlay > 7)
+        return; /* log/map: clicks suppressed, keys close */
+    if (button != 1 || !qol_panel_point_inside(x, y)) {
+        qol_close_overlay();
+        return;
+    }
+    if (g_qol_overlay == 3) {
+        int spell = qol_spell_grid_cell_at(x, y);
+        if (spell == 0)
+            return;
+        if (spell == g_qol_spell_grid.cursor)
+            qol_select_spell(st);
+        else
+            g_qol_spell_grid.cursor = spell;
+    } else if (g_qol_overlay == 5) {
+        int row = qol_inventory_row_at(
+            x, y,
+            qol_settings_current()->accessibility.overlay_text_scale);
+        if (row >= 0) {
+            g_qol_inventory_panel.member = row;
+            if (g_qol_inventory_panel.target == row)
+                g_qol_inventory_panel.target =
+                    (row + 1) % DK_PARTY_SIZE;
+        }
+    } else if (g_qol_overlay == 6) {
+        g_qol_manual_page = qol_manual_clamp_page(
+            g_qol_manual_page + (x >= 160 ? 1 : -1));
+    } else if (g_qol_overlay == 7) {
+        qol_save_panel_click_row(&g_qol_save_panel,
+                                 qol_save_panel_row_at(x, y));
+    }
+}
+
 static int qol_handle_key(dk_engine_state_t *st, int key)
 {
     dk_qol_pause_t *pause = dk_qol_pause_global();
@@ -2038,6 +2143,13 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
      * modal panels and nested loops.  F12 used to be
      * swallowed by open panels and modal F10 toggled without
      * the log line the top-level path writes. */
+    /* Before the game starts (title/launcher screens pump
+     * input too) F10/F12 must not arm a pause or a speed
+     * change the player cannot see: the game used to start
+     * paused.  Consume the key, change nothing. */
+    if (!g_qol_game_started &&
+        (key == DRAK_KEY_F10 || key == DRAK_KEY_F12))
+        return 1;
     if (key == DRAK_KEY_F10) {
         dk_qol_pause_toggle(pause);
         dk_qol_log_capture(dk_qol_pause_is_paused(pause)
@@ -2056,12 +2168,19 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
     /* Open modal panels consume their navigation/action keys. */
     if (g_qol_overlay == 3) {
         int member = g_qol_spell_grid.member;
-        qol_caster_info_t caster;
         if (member < 0 || member >= DK_PARTY_SIZE)
             member = g_qol_spell_grid.member = 0;
-        caster = qol_caster_info(st, member);
         if (key == DRAK_KEY_ESCAPE || key == 'k' || key == 'K') {
             g_qol_overlay = 0;
+            return 1;
+        }
+        if (key >= DRAK_KEY_F1 && key <= DRAK_KEY_F1 + 3) {
+            /* F1-F4 choose the caster without closing
+             * and reopening the grid (they were dead keys
+             * inside the modal). */
+            int next = key - DRAK_KEY_F1;
+            qol_spell_grid_init(&g_qol_spell_grid, next,
+                                st->party_records[next].unk_54[1]);
             return 1;
         }
         if (key == DRAK_KEY_LEFT)
@@ -2072,23 +2191,8 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
             (void)qol_spell_grid_move(&g_qol_spell_grid, 0, -1);
         else if (key == DRAK_KEY_DOWN)
             (void)qol_spell_grid_move(&g_qol_spell_grid, 0, 1);
-        else if (key == DRAK_KEY_RETURN) {
-            int spell = g_qol_spell_grid.cursor;
-            if (qol_spell_grid_reason(&caster, spell) ==
-                QOL_SPELL_CASTABLE) {
-                dk_char_record_t *rec = &st->party_records[member];
-                if (caster.weapon_mode)
-                    dk_eng_FUN_1c82_1027(st, rec);
-                rec->unk_54[0] = 0x20;
-                rec->unk_54[1] = (uint8_t)spell;
-                /* Mirror the original hotkey selection,
-                 * which also records the spell in the
-                 * weapon/spell toggle restore slot. */
-                rec->class_group = (uint8_t)spell;
-                rec->unk_39 = (uint8_t)(rec->unk_39 | 1u);
-                g_qol_overlay = 0;
-            }
-        }
+        else if (key == DRAK_KEY_RETURN)
+            qol_select_spell(st);
         return 1;
     }
     if (g_qol_overlay == 4) {
@@ -2148,6 +2252,33 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
             qol_write_slot(st, dk_qol_slot_quick(), "Quicksave", 0);
         return 1;
     }
+
+    /* ESC closes the non-modal overlays (party, log,
+     * map) too, not just the modal panels: ESC is the
+     * universal "close this" key a modern player tries
+     * first, and it used to fall through to the original
+     * ESC handler with the overlay still on screen.  Only
+     * consumed while an overlay is actually open, so plain
+     * ESC in the game keeps its original meaning. */
+    if (key == DRAK_KEY_ESCAPE && g_qol_top_level_pump &&
+        (g_qol_overlay == 1 || g_qol_overlay == 2 ||
+         dk_qol_map_visible(&g_qol_map))) {
+        g_qol_overlay = 0;
+        dk_qol_map_set_visible(&g_qol_map, 0);
+        return 1;
+    }
+
+    /* While the full-screen log/map is open, keys
+     * other than the panel-switch keys are consumed, like
+     * the modal panels: spell hotkeys, F1-F4 and wait used
+     * to act blind behind them. */
+    if (g_qol_top_level_pump &&
+        (g_qol_overlay == 2 || dk_qol_map_visible(&g_qol_map)) &&
+        !(key == 'm' || key == 'M' || key == DRAK_KEY_TAB ||
+          key == 'g' || key == 'G' || key == 'k' || key == 'K' ||
+          key == 'f' || key == 'F' || key == 'p' || key == 'P' ||
+          key == 'e' || key == 'E' || key == 'a' || key == 'A'))
+        return 1;
 
     /* Nested-modal suppression: panel/map/wait keys
      * only act on the top-level frame pump.  Inside a nested
@@ -2331,7 +2462,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
         dk_qol_fb_frame(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304,
                         184, palette.border);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 12,
-                       "MESSAGE LOG (G closes)", palette.heading, 1);
+                       "MESSAGE LOG (G/ESC closes)", palette.heading, 1);
         if (n == 0)
             dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 24,
                            "(no messages yet)", palette.disabled, 1);
@@ -2423,6 +2554,9 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
             body += len + (body[len] == '\n' ? 1 : 0);
             row++;
         }
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 180,
+                       "CLICK LEFT/RIGHT: PAGE   E/ESC CLOSES",
+                       palette.heading, 1);
     } else if (g_qol_overlay == 5) {
         qol_inventory_panel_draw(&g_qol_inventory_panel,
                                  st->party_records, fb,
@@ -2451,10 +2585,10 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                            1);
         }
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 158,
-                       "UP/DOWN SELECT  S SAVE  L LOAD (TWICE)",
+                       "CLICK/UP/DOWN SELECT  S SAVE  L LOAD",
                        palette.heading, 1);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 168,
-                       "Q QUICKSAVE  LOAD COPIES TO SLOT 1",
+                       "S/L/Q TWICE  Q QUICKSAVE  LOAD->SLOT 1",
                        palette.heading, 1);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 180,
                        g_qol_save_panel.message, palette.text, 1);
@@ -2517,71 +2651,109 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
     }
 }
 
-void dk_engine_frame(dk_engine_state_t *st)
+/* QoL frame steps shared by dk_engine_frame (headless
+ * --frames/tests) and the live 1055:0ff8 top-level loop.
+ * They used to exist only in dk_engine_frame, which live
+ * play never calls: packaged play runs 0ff8, so every QoL
+ * panel key was suppressed as "nested modal", no overlay
+ * ever drew, and F10/F12 were consumed forever by the
+ * pre-game guard (g_qol_game_started was never set). */
+static int qol_frame_begin(dk_engine_state_t *st)
 {
-    if (!st)
-        return;
     g_frame_st = st;
     g_order_n = 0;
     /* Friendly-confirmation window counts presented
      * top-level frames, including paused/panel frames. */
     qol_friendly_guard_tick(qol_friendly_guard_global());
     qol_poll_pending_events(st); /* Load/autosave */
+    if (!g_qol_game_started) {
+        /* First frame of play: a pause armed before the
+         * game started (focus loss on the title screen)
+         * must not start the game paused. */
+        g_qol_game_started = 1;
+        dk_qol_pause_resume(dk_qol_pause_global());
+    }
     g_qol_top_level_pump = 1;
     dk_input_pump(st);
     g_qol_top_level_pump = 0;
-    if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
-        return;
-    /* QoL item 6 (pause / slow-motion / auto-pause): gate the
-     * whole game tick at this top-level loop.  Input is already
-     * pumped above (so the player can unpause; the pump's pointer
-     * step is UI-only and advances no clock/regen/effect/RNG
-     * state), party HP is observed for the auto-pause edge, and
-     * a gated frame only presents -- no walk/turn, ambient tick,
-     * scene dispatch, sound tick, or counted frame, so the game
-     * clock, regen, effects and RNG do not advance while paused
-     * or between slow-motion ticks.  Default state is realtime
-     * and unpaused, so faithful play is unchanged; auto-pause
-     * only fires on a >25% -> <=25% HP or alive -> dead edge.
-     * LIMIT: nested loops entered from inside a running frame
-     * (1055:0d1e interior, 13ad:1180 dispatcher, combat/modal
-     * waits) are not interrupted mid-frame; pause takes effect
-     * at the next top-level frame.  Gated frames reset the
-     * headless watchdog pump counter: an intentional pause is
-     * not a stuck wait. */
+    return !dk_engine_quit_requested() &&
+           !dk_engine_frame_cap_reached();
+}
+
+/* QoL item 6 (pause / slow-motion / auto-pause) plus the
+ * modal panels: gate the whole game tick at the top-level
+ * loop.  Input is already pumped above (so the player can
+ * unpause/close; the pump's pointer step is UI-only and
+ * advances no clock/regen/effect/RNG state), party HP is
+ * observed for the auto-pause edge, and a gated frame only
+ * presents -- no walk/turn, ambient tick, scene dispatch,
+ * sound tick, or counted frame, so the game clock, regen,
+ * effects and RNG do not advance while paused or between
+ * slow-motion ticks.  Default state is realtime and
+ * unpaused, so faithful play is unchanged; auto-pause only
+ * fires on a >25% -> <=25% HP or alive -> dead edge.
+ * LIMIT: nested loops entered from inside a running frame
+ * (1055:0d1e interior, 13ad:1180 dispatcher, combat/modal
+ * waits) are not interrupted mid-frame; pause/panels take
+ * effect at the next top-level frame.  Gated frames reset
+ * the headless watchdog pump counter: an intentional pause
+ * is not a stuck wait.  Returns 1 when the frame is gated. */
+static int qol_frame_gate(dk_engine_state_t *st)
+{
+    dk_qol_pause_t *qol = dk_qol_pause_global();
+    uint8_t hp_cur[DK_QOL_PAUSE_PARTY_MAX];
+    uint8_t hp_max[DK_QOL_PAUSE_PARTY_MAX];
+    int i;
+    for (i = 0; i < DK_QOL_PAUSE_PARTY_MAX; i++) {
+        hp_cur[i] = st->party_records[i].hp_cur;
+        hp_max[i] = st->party_records[i].hp_max;
+    }
+    dk_qol_pause_set_autopause_enabled(
+        qol, qol_settings_current()->help.auto_pause);
     {
-        dk_qol_pause_t *qol = dk_qol_pause_global();
-        uint8_t hp_cur[DK_QOL_PAUSE_PARTY_MAX];
-        uint8_t hp_max[DK_QOL_PAUSE_PARTY_MAX];
-        int i;
-        for (i = 0; i < DK_QOL_PAUSE_PARTY_MAX; i++) {
-            hp_cur[i] = st->party_records[i].hp_cur;
-            hp_max[i] = st->party_records[i].hp_max;
-        }
-        dk_qol_pause_set_autopause_enabled(
-            qol, qol_settings_current()->help.auto_pause);
-        {
-            dk_qol_autopause_event_t ev =
-                dk_qol_pause_observe_party(qol, hp_cur, hp_max,
-                                           DK_QOL_PAUSE_PARTY_MAX);
-            if (ev != DK_QOL_AUTOPAUSE_NONE) {
-                char msg[64];
-                int m = qol->autopause_member;
-                (void)snprintf(msg, sizeof(msg),
-                               "Auto-paused: member %d %s", m + 1,
-                               ev == DK_QOL_AUTOPAUSE_DEATH
-                                   ? "dead" : "low HP");
-                dk_qol_log_capture(msg);
-            }
-        }
-        qol_sync_configured_volumes(st);
-        if (qol_panel_open() || !dk_qol_pause_should_run(qol)) {
-            g_pumps_since_frame = 0;
-            qol_draw_overlays(st, 0);
-            drak_present();
-            return;
+        dk_qol_autopause_event_t ev =
+            dk_qol_pause_observe_party(qol, hp_cur, hp_max,
+                                       DK_QOL_PAUSE_PARTY_MAX);
+        if (ev != DK_QOL_AUTOPAUSE_NONE) {
+            char msg[64];
+            int m = qol->autopause_member;
+            (void)snprintf(msg, sizeof(msg),
+                           "Auto-paused: member %d %s", m + 1,
+                           ev == DK_QOL_AUTOPAUSE_DEATH
+                               ? "dead" : "low HP");
+            dk_qol_log_capture(msg);
         }
     }
+    qol_sync_configured_volumes(st);
+    if (qol_panel_open() || !dk_qol_pause_should_run(qol)) {
+        g_pumps_since_frame = 0;
+        qol_draw_overlays(st, 0);
+        drak_present();
+        return 1;
+    }
+    return 0;
+}
+
+/* Fresh scene+pointer into the framebuffer, QoL overlays
+ * over it, present.  The scene draw already presented once;
+ * this second present is what makes overlays (and the
+ * compass) visible in live play, exactly as the headless
+ * frame path has always done. */
+static void qol_frame_end(dk_engine_state_t *st)
+{
+    dk_eng_FUN_2b66_00e6(); /* fresh target+pointer into fb */
+    qol_draw_overlays(st, 1);
+    drak_present();
+}
+
+void dk_engine_frame(dk_engine_state_t *st)
+{
+    if (!st)
+        return;
+    if (!qol_frame_begin(st))
+        return;
+    if (qol_frame_gate(st))
+        return;
     /* Wave 3 fix (2026-11-28): dk_engine_frame used to run only
      * the 1180 dispatcher (and, briefly, the 1448 zone-loop
      * composition).  Neither is the loop the game actually runs
@@ -2617,8 +2789,7 @@ void dk_engine_frame(dk_engine_state_t *st)
         dk_eng_FUN_29f7_09bc(st);
     }
     drak_sound_tick();
-    qol_draw_overlays(st, 1);
-    drak_present();
+    qol_frame_end(st);
     note_frame_completed(0);
 }
 
@@ -3287,7 +3458,8 @@ void dk_eng_FUN_13ad_182f(dk_engine_state_t *st)
     if (!st)
         return;
     g_frame_st = st;
-    dk_eng_screens_attach_state(st); /* See resume_init */
+    dk_eng_screens_attach_state(st);
+    dk_eng_overlay_attach_state(st); /* pointer present */ /* See resume_init */
     dos_init_shim();
     dos_drive_init(st);
     copyprotect_gate(st);
@@ -4709,6 +4881,21 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
                 dk_eng_FUN_11dc_0236(st);
             dk_eng_FUN_1e21_0002(st);
             dk_eng_FUN_22db_14e9(st);
+            /* QoL clarity: individual mode looks like stuck
+             * travel (arrows move only the pointer).  Say so
+             * on screen, with the way back. */
+            {
+                uint8_t *fb = drak_framebuffer();
+                if (fb) {
+                    dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                                   58, 0, 204, 9, 0);
+                    dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                                   60, 2,
+                                   "INDIVIDUAL: ENTER=REGROUP/TRAVEL",
+                                   15, 1);
+                    drak_present();
+                }
+            }
             dk_eng_FUN_13ad_1180(st);
         }
     }
@@ -4733,6 +4920,16 @@ epilogue:
          * and in the port both resolve to the same buffer. */
     } else {
         dk_eng_FUN_11dc_0a34(st);
+    }
+    /* QoL exit latch: held Enter/button used to bounce
+     * straight back into individual mode next frame, so
+     * regroup looked broken.  Wait for release (bounded). */
+    while ((st->pointer_state.last_scancode == 0x1C ||
+            st->pointer_state.buttons_b != 0) &&
+           !dk_engine_quit_requested() &&
+           !dk_engine_frame_cap_reached()) {
+        dk_input_pump(st);
+        drak_input_wait_sleep_ms(1);
     }
 }
 
@@ -4867,9 +5064,17 @@ void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
         dk_sound_stop_music(st);
     }
     for (;;) {
-        dk_input_pump(st);
-        if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
+        /* QoL frame steps (panels/pause/overlays) run
+         * here too: this loop, not dk_engine_frame, is
+         * what packaged play executes.  A gated (panel/
+         * paused) iteration still counts toward a frame
+         * cap so capped runs terminate. */
+        if (!qol_frame_begin(st))
             return;
+        if (qol_frame_gate(st)) {
+            note_frame_completed(1);
+            continue;
+        }
         if (st->pointer_state.last_scancode != 0)
             dk_eng_FUN_1055_0eb9(st);
         if (st->pointer_state.buttons_b != 0)
@@ -4889,6 +5094,7 @@ void dk_eng_FUN_1055_0ff8(dk_engine_state_t *st)
             dk_sound_play_song(st, 0x11);
             dk_eng_FUN_29f7_09bc(st);
         }
+        qol_frame_end(st);
         /* One completed top-loop iteration is one
          * counted frame while a cap is set.  Without this the
          * cap check above could never fire in the full 182f

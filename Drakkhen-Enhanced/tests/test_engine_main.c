@@ -70,6 +70,12 @@
 #include "scripts/scripts.h"
 #include "world/world.h"
 
+#if defined(__has_include)
+# if __has_include("drakkhen/qol_settings.h")
+#  define DK_TEST_HAVE_QOL_PANELS 1
+# endif
+#endif
+
 #define DRAKKHEN_DEFAULT_ENGINE_BIN "unpacked/DRAKM.01.bin"
 #define DRAKKHEN_DEFAULT_PERSO "tests/data/PERSO.SAV"
 #define DRAKKHEN_DEFAULT_GAME_DIR "Drakkhen/game"
@@ -1001,12 +1007,42 @@ static void test_headless_auto_input(dk_engine_state_t *st,
      * dialogue + load), which the auto-input F2/Return taps
      * leave; the loop must stop at exactly the cap. */
     dk_engine_clear_quit();
+#ifdef DK_TEST_HAVE_QOL_PANELS
     dk_engine_set_frame_cap(4);
     drak_script_clear();
+#else
+    dk_engine_set_frame_cap(4);
+    drak_script_clear();
+#endif
     dk_engine_set_headless_auto_input(1, NULL, NULL);
     dk_eng_FUN_1055_0ff8(st);
     dk_engine_set_headless_auto_input(0, NULL, NULL);
+#ifdef DK_TEST_HAVE_QOL_PANELS
     CHECK(dk_engine_frame_count() == 4);
+    {
+        /* The live 0ff8 loop must run the QoL frame
+         * steps: they used to exist only in
+         * dk_engine_frame (headless --frames), so in
+         * packaged play no overlay ever drew and panel
+         * keys were suppressed as "nested modal".  The
+         * persistent compass (top-right, background 0
+         * with text colour 15) is drawn by the shared
+         * frame-end step after the scene. */
+        const uint8_t *fb = drak_framebuffer();
+        int x, y, compass_px = 0;
+        CHECK(fb != NULL);
+        if (fb) {
+            for (y = 0; y < 9; y++)
+                for (x = 292; x < 320; x++)
+                    if (fb[y * DRAK_VIDEO_W + x] == 15)
+                        compass_px++;
+            CHECK(compass_px > 0);
+            CHECK(fb[0 * DRAK_VIDEO_W + 292] == 0);
+        }
+    }
+#else
+    CHECK(dk_engine_frame_count() == 4);
+#endif
     CHECK(dk_engine_headless_auto_input_count() >= 1);
     dk_engine_set_frame_cap(0);
     drak_script_clear();
@@ -2085,11 +2121,6 @@ static void test_credits_dragons(const char *engine_bin,
 }
 
 
-#if defined(__has_include)
-# if __has_include("drakkhen/qol_settings.h")
-#  define DK_TEST_HAVE_QOL_PANELS 1
-# endif
-#endif
 #ifdef DK_TEST_HAVE_QOL_PANELS
 /* QoL panel isolation vs the press-edge latch: a button tap
  * inside a modal panel, followed by the closing key in the

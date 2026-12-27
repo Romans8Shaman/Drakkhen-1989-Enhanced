@@ -44,6 +44,10 @@ int main(int argc, char **argv)
     CHECK(strstr(qol_manual_page_body(1),"over 2 levels")!=NULL);
     CHECK(strstr(qol_manual_page_body(1),"2+ levels")==NULL);
     CHECK(strstr(qol_manual_page_body(4),"any key stops")==NULL);
+    CHECK(strstr(qol_manual_page_body(1),"K grid outdoors")!=NULL);
+    CHECK(strstr(qol_manual_page_body(1),"indoors click")!=NULL);
+    CHECK(strstr(qol_manual_page_body(0),"zone progress")==NULL);
+    CHECK(strstr(qol_manual_page_body(4),"each press twice")!=NULL);
     w=qol_wait_advance(99,-3,limits,0);
     CHECK(w.clock_a==0&&w.clock_tick==0&&w.hours_crossed==0);
     CHECK(qol_friendly_key(0,1)!=qol_friendly_key(1,1));

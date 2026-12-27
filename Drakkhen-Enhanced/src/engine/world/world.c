@@ -1422,6 +1422,7 @@ void dk_eng_FUN_1e21_001a(dk_engine_state_t *st, int count, int fade)
     dk_eng_FUN_2998_0316(st->unk_54f2, pal, 0, count, fade, 0, 0x40);
     dk_eng_FUN_2b66_015f(pal, 0, count);
     dk_copy_visible_page();
+    dk_eng_FUN_2b66_00e6(); /* show image, then fade palette */
     for (i = 0; i < 0x40; i++) {
         /* Passive pump so an F9 press during the
          * fade is seen (the original ISR updated the scancode
@@ -1433,6 +1434,7 @@ void dk_eng_FUN_1e21_001a(dk_engine_state_t *st, int count, int fade)
         dk_eng_FUN_2998_0316(st->unk_54f2, pal, 0, count, fade, i, 0x40);
         dk_wait_retrace();
         dk_eng_FUN_2b66_015f(pal, 0, count);
+        drak_present(); /* palette step must reach screen */
     }
 }
 
@@ -1459,6 +1461,7 @@ void dk_eng_FUN_1e21_00ca(dk_engine_state_t *st, int count, int fade)
                              0x40);
         dk_wait_retrace();
         dk_eng_FUN_2b66_015f(pal, 0, count);
+        drak_present(); /* palette step must reach screen */
     }
 }
 

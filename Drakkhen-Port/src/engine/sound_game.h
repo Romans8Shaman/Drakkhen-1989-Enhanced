@@ -227,3 +227,5 @@ void dk_copy_visible_page(void);
 #endif
 
 #endif /* DRAKKHEN_ENGINE_SOUND_GAME_H */
+
+void dk_eng_FUN_2b66_00e6(void); /* present draw target */
