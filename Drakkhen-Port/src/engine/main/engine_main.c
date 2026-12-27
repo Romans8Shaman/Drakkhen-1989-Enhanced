@@ -381,11 +381,12 @@ static int launcher_menu(int speaker)
 
     for (;;) {
         printf("\nDRAKKHEN\n");
-        printf("  1  Creation\n");
-        printf("  2  Game\n");
+        printf("  1  Creation (make a new party first)\n");
+        printf("  2  Game (play with your party)\n");
         printf("  3  Select video card\n");
         printf("  4  Joystick calibration\n");
-        printf("  5  Return to DOS\n");
+        printf("  5  Quit (Return to DOS)\n");
+        printf("Type a number 1-5, then press Enter.\n");
         printf("Choice: ");
         fflush(stdout);
         if (!fgets(line, sizeof(line), stdin))
@@ -400,7 +401,24 @@ static int launcher_menu(int speaker)
             printf("Choose 1-5.\n");
             continue;
         }
-        switch (line[0]) {
+        {
+            /* Accept surrounding spaces (" 2 " typed at a
+             * console), but reject trailing junk: "2junk"
+             * used to launch the game because only line[0]
+             * was examined. */
+            char *s = line;
+            char *e;
+            while (*s == ' ' || *s == '\t')
+                s++;
+            e = s + strlen(s);
+            while (e > s && (e[-1] == '\n' || e[-1] == '\r' ||
+                             e[-1] == ' ' || e[-1] == '\t'))
+                *--e = '\0';
+            if (s[0] == '\0' || s[1] != '\0') {
+                printf("Choose 1-5.\n");
+                continue;
+            }
+            switch (s[0]) {
         case '1':
             return 1;
         case '2':
@@ -422,6 +440,7 @@ static int launcher_menu(int speaker)
         default:
             printf("Choose 1-5.\n");
             break;
+            }
         }
     }
 }
@@ -487,6 +506,50 @@ static int run_from_save(dk_engine_state_t *st, int frames)
  * Returns 0 saved, 1 aborted, 3 failed. */
 static int run_creator(const char *game_dir, const char *out_dir)
 {
+    /* Overwrite warning: finishing Creation replaces the
+     * existing party's PERSO.SAV / OBJET.SAV / ACTIV.SAV in
+     * the output folder, with no undo.  Warn before the
+     * creator opens when any of them already exists (either
+     * case: Windows filesystems are case-insensitive), so a
+     * stray Creation choice cannot silently destroy a party
+     * in progress.  Anything but y/Y (including EOF) cancels
+     * back to the menu as an abort. */
+    {
+        static const char *const save_names[] = {
+            "PERSO.SAV", "perso.sav", "OBJET.SAV", "objet.sav",
+            "ACTIV.SAV", "activ.sav"
+        };
+        size_t i;
+        int existing = 0;
+        for (i = 0; i < sizeof(save_names) / sizeof(save_names[0]);
+             i++) {
+            char path[DRAK_PATH_MAX];
+            if (join_path(path, sizeof(path), out_dir,
+                          save_names[i]) == 0 &&
+                drak_path_exists_utf8(path))
+                existing = 1;
+        }
+        if (existing) {
+            char line[64];
+            printf("Warning: Creation will replace the "
+                   "existing party in %s (PERSO.SAV, "
+                   "OBJET.SAV and ACTIV.SAV) when you finish. "
+                   "There is no undo -- back those three "
+                   "files up first if you want to keep that "
+                   "party.\n", out_dir);
+            printf("Type y then Enter to continue, anything "
+                   "else to cancel: ");
+            fflush(stdout);
+            if (!fgets(line, sizeof(line), stdin) ||
+                !((line[0] == 'y' || line[0] == 'Y') &&
+                  (line[1] == '\n' || line[1] == '\r' ||
+                   line[1] == '\0'))) {
+                printf("Creation cancelled; existing party "
+                       "kept.\n");
+                return 1;
+            }
+        }
+    }
     uint8_t *creator_img = verify_chunk(game_dir, "DRAKM.CC1", 0,
                                         DK_EXPECT_CREATOR_LEN,
                                         "creator", 1);
@@ -787,10 +850,21 @@ int main(int argc, char **argv)
             else
                 rc = run_engine(game_dir, headless, frames,
                                 load_save, save_out, speaker);
-            if (!loop_menu || rc == 3)
+            if (!loop_menu)
                 return rc;
-            /* rc 0 (saved / quit the game) or 1 (creator
-             * aborted): back to the menu. */
+            if (rc == 3)
+                printf("Could not start. Check that your "
+                       "original game files sit directly in "
+                       "the game folder (not in a subfolder "
+                       "inside it), then choose again -- or "
+                       "choose 5 to quit.\n");
+            /* rc 0 (saved / quit the game), 1 (creator
+             * aborted) or 3 (could not start, e.g. game
+             * files not copied in yet): back to the menu
+             * instead of exiting, so a first run with an
+             * empty game folder can be fixed and retried
+             * without relaunching.  One-shot/bounded runs
+             * above still return rc 3 unchanged. */
         }
     }
 }

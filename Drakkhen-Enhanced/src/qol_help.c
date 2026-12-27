@@ -49,8 +49,11 @@ static const struct { const char *title; const char *body; } k_pages[] = {
       "P pack  E manual  . wait\n"
       "A save slots/quicksave\n"
       "F10 pause  F12 speed\n"
-      "Arrows move/turn. Click to\n"
-      "deploy, talk, pick up, fight." },
+      "HOLD Up to travel; hold\n"
+      "Left/Right to turn. Click\n"
+      "window first if keys fail.\n"
+      "Click: deploy/talk/fight.\n"
+      "F11 fullscreen." },
     { "MANUAL 2/6 COMBAT + XP",
       "Combat is real-time. Select a\n"
       "member (F1-F4), weapon or spell\n"

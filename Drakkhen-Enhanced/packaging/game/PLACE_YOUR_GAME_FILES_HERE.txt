@@ -1,2 +1,5 @@
-Place your own Drakkhen game files in this folder.
+Place your own Drakkhen game files directly in this folder.
+Files such as DRAKM.CC1, DRAKTJ.CC1 and DRK1 sit here, not in a subfolder.
 The port bundles no game files; it reads your original files at runtime.
+First time: choose 1 Creation to make a party, then 2 Game.
+Back up PERSO.SAV, OBJET.SAV and ACTIV.SAV first if you want to keep a party.

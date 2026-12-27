@@ -9,6 +9,7 @@
  */
 
 #include "drakkhen/platform.h"
+#include "drakkhen/qol_pause.h"
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/script_input.h"
 
@@ -28,6 +29,7 @@ static SDL_JoystickID g_joy_cal_owner = -1; /* calibrated instance,
     -1 = set with no stick open (adopt first stick) */
 static SDL_GameController *g_controller; /* QoL opt-in mapping */
 static bool g_qol_persist; /* interactive run: save cfg on shutdown */
+static bool g_qol_scale_saved; /* cfg named a window scale */
 static qol_pointer_state_t g_pointer; /* QoL pointer speed */
 static uint8_t g_framebuffer[DRAK_VIDEO_SIZE];
 static drak_color g_palette[256];
@@ -195,6 +197,7 @@ int drak_platform_init(const char *title, int scale) {
      * is unchanged.  Defaults reproduce the previous behaviour
      * exactly (window_scale 0 keeps the caller's scale). */
     g_qol_persist = false;
+    g_qol_scale_saved = false;
     qol_pointer_reset(&g_pointer);
     if (g_headless) {
         /* Reset settings like stub; stale cfg must not
@@ -208,8 +211,10 @@ int drak_platform_init(const char *title, int scale) {
         (void)qol_settings_load(NULL, &settings);
         qol_settings_set_current(&settings);
         g_qol_persist = true;
-        if (settings.window_scale > 0)
+        if (settings.window_scale > 0) {
             scale = settings.window_scale;
+            g_qol_scale_saved = true;
+        }
     }
     if (scale < 1)
         scale = 1;
@@ -275,6 +280,23 @@ int drak_platform_init(const char *title, int scale) {
      * square pixels and the mouse mapping stays exact.  Before
      * this the window was fixed at scale x 320x200 with no
      * fullscreen at all. */
+    /* Default window size fits the display (largest integer
+     * scale that fits the usable area) unless the saved
+     * settings name a scale; headless keeps the requested
+     * scale exactly. */
+    if (!g_headless && !g_qol_scale_saved) {
+        SDL_Rect usable;
+        int frame_h =
+            (qol_settings_current()->graphics.aspect_mode ==
+                 QOL_ASPECT_INTEGER_4_3 ||
+             qol_settings_current()->graphics.aspect_mode ==
+                 QOL_ASPECT_FIT_4_3)
+                ? 240
+                : DRAK_VIDEO_H;
+        if (SDL_GetDisplayUsableBounds(0, &usable) == 0)
+            scale = drak_default_window_scale(
+                scale, usable.w, usable.h, frame_h);
+    }
     g_window = SDL_CreateWindow(
         title ? title : "Drakkhen",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -759,6 +781,14 @@ bool drak_poll_event(drak_event *ev) {
         case SDL_WINDOWEVENT:
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
                 e.window.event == SDL_WINDOWEVENT_MINIMIZED) {
+                /* QoL: losing focus pauses the game (F10
+                 * resumes), so alt-tabbing away cannot leave
+                 * the party being attacked unattended.  Only
+                 * the top-level frame gate pauses, as with
+                 * manual F10 pause. */
+                if (!g_headless)
+                    dk_qol_pause_set_paused(
+                        dk_qol_pause_global(), true);
                 release_all_input();
                 if (g_synth_count > 0) {
                     *ev = g_synth_queue[g_synth_head];

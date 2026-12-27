@@ -114,6 +114,35 @@ def main():
         assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
         assert r.stdout.count("Choice:") == 2, r.stdout
         assert "Choose 1-5." in r.stdout, r.stdout
+        # Trailing junk is not a choice ("2junk" used to
+        # launch the game); surrounding spaces are fine.
+        # Empty game dir: choosing Game fails to start and
+        # returns to the menu (plain hint shown), then 5
+        # quits with exit 1 -- a first run with no game
+        # files copied in must not exit or hang.
+        r = subprocess.run([drakkhen, "--game-dir", game],
+                           input="2junk\n 2 \n5\n",
+                           capture_output=True, text=True,
+                           timeout=30)
+        assert r.returncode == 1, (r.returncode, r.stdout,
+                                   r.stderr)
+        assert "Choose 1-5." in r.stdout, r.stdout
+        assert "Could not start" in r.stdout, r.stdout
+        assert r.stdout.count("Choice:") == 3, r.stdout
+        # Creation warns before replacing an existing party
+        # and cancels on anything but y (here: n, then quit).
+        with open(os.path.join(game, "PERSO.SAV"), "wb") as fh:
+            fh.write(b"OLD")
+        r = subprocess.run([drakkhen, "--game-dir", game],
+                           input="1\nn\n5\n",
+                           capture_output=True, text=True,
+                           timeout=30)
+        assert r.returncode == 1, (r.returncode, r.stdout)
+        assert "Warning: Creation will replace" in r.stdout, r.stdout
+        assert "Creation cancelled" in r.stdout, r.stdout
+        with open(os.path.join(game, "PERSO.SAV"), "rb") as fh:
+            assert fh.read() == b"OLD"
+        os.remove(os.path.join(game, "PERSO.SAV"))
         # A blocked PERSO.SAV target fails before the side
         # saves are touched (no partial trio behind a failure).
         with open(os.path.join(game, "objet.1sr"), "wb") as fh:

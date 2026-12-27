@@ -1387,6 +1387,20 @@ static void check_pointer_timing(void)
           "timing: long pause resyncs to now + period");
     check(dk_creator_present_deadline_us(1000000, 1000) == 15268,
           "timing: far-future deadline (tick wrap) resyncs");
+    /* Visible pointer: present draws the inverted arrow into
+     * the presented framebuffer copy only. */
+    {
+        dk_creator_state_t pst;
+        memset(&pst, 0, sizeof(pst));
+        pst.fb_draw = (uint8_t *)calloc(1, 64000);
+        pst.ptr_x = 10;
+        pst.ptr_y = 10;
+        dk_creator_present(&pst);
+        check(drak_framebuffer()[10 * 320 + 10] == 0xFF &&
+                  pst.fb_draw[10 * 320 + 10] == 0,
+              "present: pointer arrow drawn, draw buffer clean");
+        free(pst.fb_draw);
+    }
 
     /* Exact rate, no drift: 54 steps in the first 1000 ms from
      * a zero remainder, 55 in the next (109 in 2000 ms), and

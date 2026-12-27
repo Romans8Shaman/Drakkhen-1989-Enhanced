@@ -119,8 +119,31 @@ void dk_creator_present(dk_creator_state_t *st)
     if (st->scripted || !st->fb_draw)
         return;
     fb = drak_framebuffer();
-    if (fb)
+    if (fb) {
         memcpy(fb, st->fb_draw, DRAK_VIDEO_SIZE);
+        /* Visible pointer: the creator drew no pointer sprite,
+         * so keyboard/joystick pointer movement was invisible
+         * (only the OS mouse cursor showed).  Draw a plain
+         * inverted arrow into the presented copy only; the
+         * creator's own draw buffer is untouched. */
+    static const char *const arrow[] = {
+        "X.........", "XX........", "XXX.......",
+        "XXXX......", "XXXXX.....", "XXXXXX....",
+        "XXXXXXX...", "XXXXXXXX..", "XXXXX.....",
+        "XX.XX.....", "X...XX....", ".....XX...",
+        "......XX..", ".......XX."
+    };
+        int ax, ay;
+        for (ay = 0; ay < 14; ay++)
+            for (ax = 0; ax < 10; ax++) {
+                int px = st->ptr_x + ax, py = st->ptr_y + ay;
+                if (arrow[ay][ax] == 'X' && px >= 0 &&
+                    px < DRAK_VIDEO_W && py >= 0 &&
+                    py < DRAK_VIDEO_H)
+                    fb[(size_t)py * DRAK_VIDEO_W + (size_t)px] ^=
+                        0xFFu;
+            }
+    }
     /* Present first, then pace to the next retrace-grid
      * deadline.  This used to sleep a flat 14 ms before
      * presenting, so every frame reached the screen a

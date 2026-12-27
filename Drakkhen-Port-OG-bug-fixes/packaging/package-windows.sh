@@ -124,8 +124,11 @@ fi
 # known text exactly (line endings aside); launchers must name
 # the executable they run; licenses must be the expected texts.
 _placeholder=$(tr -d '\r' < "$SRC/game/PLACE_YOUR_GAME_FILES_HERE.txt")
-_expected='Place your own Drakkhen game files in this folder.
-The port bundles no game files; it reads your original files at runtime.'
+_expected='Place your own Drakkhen game files directly in this folder.
+Files such as DRAKM.CC1, DRAKTJ.CC1 and DRK1 sit here, not in a subfolder.
+The port bundles no game files; it reads your original files at runtime.
+First time: choose 1 Creation to make a party, then 2 Game.
+Back up PERSO.SAV, OBJET.SAV and ACTIV.SAV first if you want to keep a party.'
 if [ "$_placeholder" != "$_expected" ]; then
     echo "package-windows: placeholder content changed: $SRC/game/PLACE_YOUR_GAME_FILES_HERE.txt" >&2
     exit 1
@@ -172,22 +175,32 @@ check_bat_exact() {
     fi
 }
 check_bat_exact "$SRC/Play Drakkhen.bat" '@echo off
+cd /d "%~dp0"
 REM Play Drakkhen -- double-click this file.
 REM Runs the ported game using the original game files in the game\ folder.
 "%~dp0drakkhen.exe" --game-dir "%~dp0game"
 set RC=%ERRORLEVEL%
-if not "%RC%"=="0" echo Exited with an error -- see the message above.
+REM Exit 0 = played and quit; 1 = quit from the launcher menu.
+REM Both are normal: close without an error message or pause.
+if "%RC%"=="0" exit /b 0
+if "%RC%"=="1" exit /b 1
+echo Exited with an error -- see the message above.
 pause
 exit /b %RC%'
 check_bat_exact "$SRC/Character Creator.bat" '@echo off
+cd /d "%~dp0"
 REM Character Creator -- double-click this file.
 REM Creates a new starting party and saves it into the game\ folder.
 "%~dp0creator.exe" --game-dir "%~dp0game" --out-dir "%~dp0game"
 set RC=%ERRORLEVEL%
-if not "%RC%"=="0" echo Exited with an error -- see the message above.
+REM Exit 0 = party saved; 1 = creator aborted.  Both normal.
+if "%RC%"=="0" exit /b 0
+if "%RC%"=="1" exit /b 1
+echo Exited with an error -- see the message above.
 pause
 exit /b %RC%'
 check_bat_exact "$SRC/Harness.bat" '@echo off
+cd /d "%~dp0"
 REM Harness -- self-test: decodes game\DRAKM.CC1 and shows a test pattern.
 REM Exit code 0 means the files decoded correctly.
 "%~dp0harness.exe" "%~dp0game\DRAKM.CC1"

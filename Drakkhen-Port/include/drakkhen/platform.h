@@ -135,6 +135,31 @@ static inline int drak_key_from_label(int label, int positional)
     return positional;
 }
 
+/* Default window scale for a display's usable area: the largest
+ * integer scale (1..6) whose window fits, reserving 48 px of
+ * height for the title bar / window frame.  The old fixed scale 3
+ * (960x600) was small on a modern 1080p+ display and wider than
+ * an 800x600 one.  Unknown usable size keeps the requested
+ * scale.  Pure arithmetic, pinned by test_platform_input. */
+static inline int drak_default_window_scale(int requested,
+                                            int usable_w,
+                                            int usable_h,
+                                            int frame_h)
+{
+    int s, sy;
+    if (requested < 1)
+        requested = 1;
+    if (usable_w <= 0 || usable_h <= 0 || frame_h <= 0)
+        return requested;
+    s = usable_w / DRAK_VIDEO_W;
+    sy = (usable_h - 48) / frame_h;
+    if (sy < s)
+        s = sy;
+    if (s > 6)
+        s = 6;
+    return s < 1 ? 1 : s;
+}
+
 /* ---- keys ----
  * Platform-independent key codes. Letters and digits use their ASCII
  * values ('a'..'z', '0'..'9'); the rest are symbolic. */

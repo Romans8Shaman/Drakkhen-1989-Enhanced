@@ -226,6 +226,16 @@ int drak_platform_init(const char *title, int scale) {
      * square pixels and the mouse mapping stays exact.  Before
      * this the window was fixed at scale x 320x200 with no
      * fullscreen at all. */
+    /* Default window size fits the display: largest integer
+     * scale that fits the usable area (960x600 was small on
+     * 1080p+ and too wide for 800x600).  Headless keeps the
+     * requested scale exactly. */
+    if (!g_headless) {
+        SDL_Rect usable;
+        if (SDL_GetDisplayUsableBounds(0, &usable) == 0)
+            scale = drak_default_window_scale(
+                scale, usable.w, usable.h, DRAK_VIDEO_H);
+    }
     g_window = SDL_CreateWindow(
         title ? title : "Drakkhen",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,

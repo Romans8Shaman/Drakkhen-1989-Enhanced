@@ -1,6 +1,7 @@
 Drakkhen port for Windows 11 -- README
 =====================================
 
+Build: 2026-12-26
 Version: Drakkhen Enhanced
 Original-game bug fixes plus quality-of-life improvements.
 Original spell names are preserved.
@@ -20,7 +21,7 @@ game\DRAKM.CC1, game\DRAKTJ.CC1, game\DRDRIVER.6C1 and the rest
 sit directly there (not nested in a subfolder). Extra DOSBox or
 Steam launcher files are harmless but unnecessary. The game
 files are NOT included here and must come from your own install.
-Extract this package to a short path with ordinary (ASCII)
+Extract the zip fully first (do not run from inside the zip) to a writable folder (not Program Files), ideally a short path with ordinary (ASCII)
 folder names; spaces are fine.
 
 HOW TO PLAY
@@ -31,16 +32,34 @@ HOW TO PLAY
    (or choose 1 Creation at the game's launcher menu -- it runs
    the same creator and returns to the menu afterwards).
    Launcher menu: 1 Creation, 2 Game, 3 Select video card,
-   4 Joystick calibration, 5 Return to DOS. Joystick calibration
+   4 Joystick calibration, 5 Quit (Return to DOS). Joystick calibration
    is the original upper-left / centre / lower-right flow and
    lasts for the session only (no file is written); the stick is
    ignored until calibrated.
-   Controls: arrows move/turn and step the pointer;
-   Home/PgUp/End/PgDn step it diagonally; Q/W and Space are the
-   button keys (Insert/Delete also work); mouse left = button 2,
-   right = button 1. A calibrated joystick walks/turns, aims the
-   pointer, and its buttons act as button 1/2. The window can be
-   resized; F11 or Alt+Enter toggles fullscreen.
+   FIRST TIME: choose 1 Creation and make a party, then
+   choose 2 Game. If a "F1 Drive A / F2 Hard Disk" prompt
+   appears, press F2. If the keys seem to do nothing, click
+   inside the game window once, then try again.
+   TRAVEL: HOLD the arrow keys -- hold Up to walk forward,
+   hold Left/Right to turn, hold Down to step back. A single
+   tap only nudges the party; travelling means keeping the
+   key held down. Arrows also step the pointer on menu and
+   character screens; Home/PgUp/End/PgDn step it diagonally.
+   FIGHTING: combat is real-time and nobody attacks on their
+   own. Press F1-F4 to select a party member, make sure a
+   weapon or spell is chosen, then click the monster to
+   attack it. Repeat for each member you want fighting.
+   Clicking in the 3D view also deploys the selected member
+   toward that point (how you talk, pick things up, and
+   enter buildings -- walk up, then click inside).
+   Q/W and Space are the button keys (Insert/Delete also
+   work); mouse left = button 2, right = button 1, as in
+   the original. A calibrated joystick walks/turns, aims
+   the pointer, and its buttons act as button 1/2. The
+   window opens sized to fit your display, can be resized;
+   F11 or Alt+Enter toggles fullscreen. The on-screen
+   pointer arrow follows keyboard and joystick movement,
+   not just the mouse.
 
 QUALITY-OF-LIFE IMPROVEMENTS (this build)
 -----------------------------------------
@@ -49,13 +68,21 @@ bug fixes plus quality-of-life improvements.
 Leveling is gentler (shared combat XP, catch-up bonus,
 thresholds at 60%, 2 night encounters/day; a solo character
 earns exactly as in the original).  Extra keys in game:
-M map + compass, Tab party overview, G message log,
-K spell subtitles/grid (original spell names unchanged),
-F quest journal, P inventory panel, F10 pause,
-F12 speed 100/50/25%, PrintScreen screenshot (PPM).
+E in-game manual (start here: 6 pages, Left/Right turn
+the page), M map + compass, Tab party overview, G message
+log, K spell subtitles/grid (original spell names
+unchanged), F quest journal, P inventory panel, A save
+slots/quicksave, . wait, F10 pause (also pauses when the
+window loses focus; F10 resumes), F12 speed 100/50/25%,
+PrintScreen screenshot (PPM).
 Settings persist in drakkhen-qol.cfg next to the game;
 defaults match the plain port.
 
+BACK UP FIRST: saves are written into the game\ folder
+(PERSO.SAV, OBJET.SAV, ACTIV.SAV), replacing any party there.
+Copy those three files somewhere safe before creating a party
+or saving if you want to keep an existing party. Creation
+warns and asks before it will replace an existing party.
 Saves are written into the game\ folder (PERSO.SAV and friends),
 alongside your original files. The original game files are never
 modified by the port except for the save files it writes, exactly
@@ -97,8 +124,8 @@ TROUBLESHOOTING
 ---------------
 - "drakkhen: --game-dir is required": you ran drakkhen.exe
   directly instead of the .bat file. Use "Play Drakkhen.bat".
-- An error about a missing file (the .bat pause keeps it on
-  screen): the game\ folder is empty or incomplete. Copy the
+- A hint that game files are missing and a return to the menu:
+  the game\ folder is empty or incomplete. Copy the
   game data files from your Steam Drakkhen folder into it.
 - No sound: the game uses your normal Windows audio device; check
   your volume and default playback device. Creator music plays
@@ -112,13 +139,9 @@ TROUBLESHOOTING
 
 KNOWN LIMITATIONS (this build)
 ------------------------------
-- This Windows build has been compiled and its file format
-  verified, but it has NOT yet been played through on a real
-  Windows 11 machine. The game logic itself is verified on Linux
-  (the automated test suite passes in SDL2 and stub builds, plus
-  sanitizer spot-checks), and the Windows binary is built from the
-  exact same code. First run, mouse/keyboard feel, and audible
-  sound are still human checks (below).
+- This Windows build has been played on real Windows; GUI
+  problems were found and are being fixed. A full playthrough
+  on Windows is still unverified.
 - Picture/colours are verified against DOSBox captures at the
   positions/headings/zones checked (load frame differs only by
   the DOSBox mouse cursor; the frame after Return is
@@ -135,8 +158,8 @@ KNOWN LIMITATIONS (this build)
   DOSBox captures, but it has not been listened to yet on any
   machine -- please note any wrong tempo, balance, or timbre.
 - The creator's full flow is tested headless with scripted
-  mouse/keyboard/joystick (including a stick-only party), but
-  not yet by a human on a real display.
+  mouse/keyboard/joystick (including a stick-only party), and by a human on a real display; GUI problems found there
+  are being fixed.
 - Building interiors can be entered in normal play: walk up to
   a building and click inside it to deploy the current character
   through the gate (idle approach alone does not open it). The

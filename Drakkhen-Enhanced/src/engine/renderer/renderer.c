@@ -2656,8 +2656,11 @@ void dk_eng_FUN_2ac6_040d(dk_engine_state_t *st)
  * renderer_internal.h). The pointer sprite itself lives in the
  * overlay segment's blob, which was not recovered; the dance
  * below preserves the save/restore mechanics (capture the
- * background under the pointer, erase by restoring it) and draws
- * no sprite -- see NOTES.md. The pointer is the 16x16 region at
+ * background under the pointer, erase by restoring it).  It now
+ * also draws a plain inverted arrow there: without it the
+ * keyboard/joystick-driven pointer was invisible (only the OS
+ * mouse cursor showed, and it does not follow keyboard/stick
+ * pointer movement).  The pointer is the 16x16 region at
  * pointer_state.ptr_x/ptr_y. */
 
 bool dk_eng_overlay_dance_active(const dk_engine_state_t *st)
@@ -2706,9 +2709,28 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     g_overlay_ptr_x = x;
     g_overlay_ptr_y = y;
     g_overlay_restore_pending = true;
-    /* The pointer sprite draw goes here once its blob is
-     * recovered (see NOTES.md); until then the dance captures
-     * and restores the background without drawing a sprite. */
+    /* Draw the pointer arrow into the captured region; the
+     * post-present restore erases it, so the draw buffer the
+     * game logic reads is never permanently altered.  Pixels
+     * are inverted (XOR 0xFF) so the arrow contrasts with any
+     * palette/background without inventing a palette entry. */
+    if (g_overlay_save_dst) {
+    static const char *const arrow[] = {
+        "X.........", "XX........", "XXX.......",
+        "XXXX......", "XXXXX.....", "XXXXXX....",
+        "XXXXXXX...", "XXXXXXXX..", "XXXXX.....",
+        "XX.XX.....", "X...XX....", ".....XX...",
+        "......XX..", ".......XX."
+    };
+        int ax, ay;
+        for (ay = 0; ay < 14 && ay < g_overlay_save_h; ay++)
+            for (ax = 0; ax < 10 && ax < g_overlay_save_w; ax++) {
+                size_t off = (size_t)ay * DRAK_VIDEO_W + (size_t)ax;
+                if (arrow[ay][ax] == 'X' &&
+                    off < g_overlay_save_dst_len)
+                    g_overlay_save_dst[off] ^= 0xFFu;
+            }
+    }
 }
 
 void dk_eng_overlay_post_present(dk_engine_state_t *st)

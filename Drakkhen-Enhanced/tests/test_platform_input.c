@@ -199,6 +199,14 @@ int main(int argc, char **argv)
     }
     drak_event evs[32];
     int n;
+    /* Default window scale fits the display. */
+    CHECK(drak_default_window_scale(3, 1920, 1040, 200) == 4);
+    CHECK(drak_default_window_scale(3, 1920, 1080, 200) == 5);
+    CHECK(drak_default_window_scale(3, 1366, 728, 200) == 3);
+    CHECK(drak_default_window_scale(3, 800, 552, 200) == 2);
+    CHECK(drak_default_window_scale(3, 3840, 2120, 200) == 6);
+    CHECK(drak_default_window_scale(3, 0, 0, 200) == 3);
+    CHECK(drak_default_window_scale(3, 1920, 1040, 240) == 4);
     check_stage50_helpers();
     check_stage54_helpers();
 

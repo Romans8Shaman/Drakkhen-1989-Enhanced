@@ -2488,6 +2488,8 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100;
     g_st.pointer_state.ptr_y = 60;
     dk_eng_overlay_pre_present(&g_st);
+    CHECK(pix(100, 60) == (0x11 ^ 0xFF),
+          "overlay pre: pointer arrow drawn (inverted)");
     memset(FB(), 0x22, 64000);
     dk_eng_FUN_2ac6_040d(&g_st);
     CHECK(pix(100, 60) == 0x11 && pix(115, 75) == 0x11 &&
