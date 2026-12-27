@@ -1,0 +1,49 @@
+name: apply-update
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        required: true
+        type: string
+      zip:
+        required: true
+        type: string
+      count:
+        required: true
+        type: string
+      message:
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+      - env:
+          BRANCH: ${{ inputs.branch }}
+          ZIP: ${{ inputs.zip }}
+          COUNT: ${{ inputs.count }}
+          MESSAGE: ${{ inputs.message }}
+        run: |
+          set -euo pipefail
+          git fetch origin temp-apply-gui-waves
+          git show "origin/temp-apply-gui-waves:$ZIP" > /tmp/update.zip
+          unzip -Z1 /tmp/update.zip
+          actual=$(unzip -Z1 /tmp/update.zip | grep -vc '/$' || true)
+          echo "files=$actual expected=$COUNT"
+          test "$actual" -eq "$COUNT"
+          mkdir -p /tmp/overlay
+          unzip -q -o /tmp/update.zip -d /tmp/overlay
+          cp -a /tmp/overlay/. .
+          git config user.name "Romans8Shaman"
+          git config user.email "12585748+Romans8Shaman@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git diff --cached --quiet && { echo 'no changes'; exit 1; }
+          git commit -m "$MESSAGE"
+          git push origin "HEAD:$BRANCH"
