@@ -109,6 +109,12 @@ typedef struct {
     uint8_t key_queue[16];
     uint8_t key_queue_head;
     uint8_t key_queue_count;
+    /* Port-only: set by dk_creator_input_text when ESC ended
+     * name entry with an empty name, so the caller can ask to
+     * quit.  last_scancode cannot carry this: a fast ESC tap's
+     * key-up can clear it in the text-box tick before the
+     * caller looks. */
+    bool input_esc;
     uint8_t dir_bits;        /* DS:120A: 1 up, 2 down, 4 left,
                                 8 right, 0x80 stick button 1 /
                                 W-position/Space/Insert keys;

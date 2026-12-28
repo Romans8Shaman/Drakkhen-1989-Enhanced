@@ -174,15 +174,16 @@ int dk_creator_drive_screen(dk_creator_state_t *st)
         return 0;
     dk_creator_clear_message_area(st);
     dk_creator_text_color(st, 2);
-    dk_creator_draw_text_at(st, 0x5A, 0x91, "Drive for CHARACTERS");
-    dk_creator_draw_text_at(st, 0x5A, 0x9B, "F1   drive A:");
-    if (st->drive_choice == 2) {
-        dk_creator_draw_text_at(st, 0x5A, 0xA5, "F2  drive B:");
-        if (st->hard_disk != 0)
-            dk_creator_draw_text_at(st, 0x5A, 0xAF, "F3  Hard Disk");
-    } else {
-        dk_creator_draw_text_at(st, 0x5A, 0xA5, "F2  Hard Disk");
-    }
+    /* Plain wording: every choice saves into the same game
+     * folder in this port (there are no floppy drives), so the
+     * original "F1 drive A: / F2 drive B: / F3 Hard Disk" menu
+     * only confused -- players had to be told in the README
+     * which key was safe.  F1/F2/F3 still answer as before,
+     * and Enter now confirms too. */
+    dk_creator_draw_text_at(st, 0x5A, 0x91, "Save your party");
+    dk_creator_draw_text_at(st, 0x5A, 0x9B, "in the game folder.");
+    dk_creator_draw_text_at(st, 0x5A, 0xA5, "Press Enter to save");
+    dk_creator_draw_text_at(st, 0x5A, 0xAF, "(or F1, F2 or F3)");
     dk_creator_present(st);
     /* Wait for any pending key to clear, then for F1/F2/F3. */
     st->last_scancode = 0;
@@ -193,6 +194,8 @@ int dk_creator_drive_screen(dk_creator_state_t *st)
             return 0;
         }
         sc = st->last_scancode;
+        if (sc == 0x1C) /* Enter: confirm the save */
+            return 1;
         if (sc == 0x3B)
             return 0;
         if (sc == 0x3C)

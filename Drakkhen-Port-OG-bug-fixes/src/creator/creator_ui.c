@@ -850,6 +850,7 @@ int dk_creator_input_text(dk_creator_state_t *st, int x, int y,
      * same pump drain as the key-down. */
     st->key_queue_head = 0;
     st->key_queue_count = 0;
+    st->input_esc = false;
     while (!done && !st->quit) {
         uint8_t ch;
         if (st->key_queue_count != 0) {
@@ -910,7 +911,11 @@ int dk_creator_input_text(dk_creator_state_t *st, int x, int y,
                 dk_creator_input_wait_sleep(st);
             }
         } else if (ch == 0x01) {
-            /* ESC: clear the buffer, done. */
+            /* ESC: clear the buffer, done.  Remember an ESC
+             * on an already-empty name: the caller asks to
+             * quit then, instead of retrying forever. */
+            if (len == 0)
+                st->input_esc = true;
             buf[0] = '\0';
             done = true;
         } else if (ch == 0x1C) {
@@ -986,6 +991,19 @@ void dk_creator_dice_out(dk_creator_state_t *st)
     dk_creator_clip_y(0, 199);
 }
 
+/* Plain on-screen hint line in the free strip at the bottom of
+ * the central panel (y 178, below the 155/165 prompt lines; the
+ * panel interior ends at y 188).  The original screens gave no
+ * instructions at all: nothing said to click, that Enter finishes
+ * a name, or what ESC does on each screen (it differs), so a
+ * first-time player could sit on a screen that looked stuck.
+ * Colour 1 matches the prompt lines. */
+static void dk_creator_hint(dk_creator_state_t *st, const char *text)
+{
+    dk_creator_text_color(st, 1);
+    dk_creator_draw_text_centered(st, 178, text);
+}
+
 /* 103c:055d -- the main creation screen: sex, then class, then
  * name.  Reconstructed from the disassembly (the decompile is
  * garbled by control-flow recovery failures). */
@@ -1026,6 +1044,7 @@ void dk_creator_screen_create(dk_creator_state_t *st)
             dk_creator_draw_text_at(
                 st, 120, 165,
                 dk_creator_messages[DK_CREATOR_MSG_NAME_COLON]);
+            dk_creator_hint(st, "Enter: done. ESC: clear name");
             dk_creator_ui_tick(st);
             /* The original copies 1894->1898 here (saving the
              * screen under the text box); the port's text box
@@ -1039,8 +1058,40 @@ void dk_creator_screen_create(dk_creator_state_t *st)
                                             11, false);
                 if (st->quit)
                     return;
-                if (name_buf[0] == '\0')
+                if (name_buf[0] == '\0') {
+                    /* ESC with an empty name asks to quit the
+                     * creator, like ESC on the other screens.
+                     * Before this, ESC in name entry only cleared
+                     * and retried forever, so there was no way
+                     * out of this screen except typing a name.
+                     * ESC with text typed still just clears it
+                     * (the input routine returns empty either way,
+                     * so the first ESC clears and a second ESC,
+                     * on the now-empty name, asks).  Enter on an
+                     * empty name still just retries. */
+                    if (st->input_esc) {
+                        st->input_esc = false;
+                        st->last_scancode = 0;
+                        dk_creator_exit(st, 1);
+                        if (st->quit)
+                            return;
+                        /* Staying: redraw the prompt lines the
+                         * confirm box covered. */
+                        dk_creator_bg_to_draw(st);
+                        dk_creator_text_color(st, 1);
+                        dk_creator_draw_text_at(
+                            st, 120, 155,
+                            dk_creator_class_names[cls]);
+                        dk_creator_draw_text_at(
+                            st, 120, 165,
+                            dk_creator_messages[
+                                DK_CREATOR_MSG_NAME_COLON]);
+                        dk_creator_hint(
+                            st, "Enter: done. ESC: clear name");
+                        dk_creator_ui_tick(st);
+                    }
                     continue;
+                }
                 for (i = 0; i < st->chars_created; i++) {
                     if (strcmp(st->party[i].name, name_buf) == 0)
                         dup = 1;
@@ -1064,6 +1115,7 @@ void dk_creator_screen_create(dk_creator_state_t *st)
             dk_creator_draw_text_at(
                 st, 120, 155,
                 dk_creator_messages[DK_CREATOR_MSG_CHOOSE_CLASS]);
+            dk_creator_hint(st, "Click a class. ESC: quit");
             pick = dk_creator_pick_list(st, 4);
             if (pick >= 0 && st->mouse_buttons == 2) {
                 static const uint8_t masks[4] = { 1, 2, 4, 8 };
@@ -1088,6 +1140,7 @@ void dk_creator_screen_create(dk_creator_state_t *st)
             dk_creator_draw_text_at(
                 st, 120, 155,
                 dk_creator_messages[DK_CREATOR_MSG_CHOOSE_SEX]);
+            dk_creator_hint(st, "Click a choice. ESC: quit");
             pick = dk_creator_pick_list(st, 2);
             if (pick >= 0 && st->mouse_buttons == 2) {
                 if (pick == 0) {
@@ -1146,6 +1199,20 @@ void dk_creator_screen_assign(dk_creator_state_t *st)
             st->cursor_flag = 0;
         }
         dk_creator_draw_sprite(st, 10, 0x55, 0xBD);
+        /* Right-panel hints: what NO means while the prompt is
+         * up, then how assignment works once it is dismissed
+         * (the screen otherwise shows bare numbers and stat
+         * names with no instruction).  Lines sit between
+         * "Satisfied?" (y 143) and the YES/NO boxes (y 168)
+         * and below the boxes (y 182), inside the right panel. */
+        dk_creator_text_color(st, 1);
+        if (st->satisfied != 0) {
+            dk_creator_draw_text_at(st, 250, 154, "NO: re-roll");
+        } else {
+            dk_creator_draw_text_at(st, 250, 150, "Drag a number");
+            dk_creator_draw_text_at(st, 250, 160, "onto a stat");
+        }
+        dk_creator_draw_text_at(st, 250, 182, "ESC: quit");
         if (st->satisfied != 0) {
             int answer;
             dk_creator_text_color(st, 0xF);
@@ -1229,6 +1296,7 @@ bool dk_creator_confirm_keep(dk_creator_state_t *st)
         dk_creator_draw_text_centered(
             st, 0xA5,
             dk_creator_messages[DK_CREATOR_MSG_GROUP_DONE_2]);
+        dk_creator_hint(st, "Click YES or NO. ESC: quit");
         answer = dk_creator_yes_no(st);
         if (answer > 0)
             return answer == 1;
@@ -1236,6 +1304,15 @@ bool dk_creator_confirm_keep(dk_creator_state_t *st)
             return false;
         dk_creator_redraw(st);
         dk_creator_ui_tick(st);
+        /* ESC asks to quit the creator, as on the other
+         * screens; it used to do nothing here, so a
+         * keyboard player had no way out but clicking. */
+        if (st->last_scancode == 0x01) {
+            st->last_scancode = 0;
+            dk_creator_exit(st, 1);
+            if (st->quit)
+                return false;
+        }
     }
 }
 
@@ -1274,6 +1351,9 @@ void dk_creator_message_box(dk_creator_state_t *st, const char *text,
         dk_creator_draw_text_centered(
             st, 0xAA, dk_creator_messages[DK_CREATOR_MSG_PRESS_KEY]);
     }
+    /* A click dismisses the box too; say so (the box only
+     * ever said "Press any key", and layout 1 said nothing). */
+    dk_creator_draw_text_centered(st, 180, "(or click)");
     dk_creator_present(st);
     st->last_scancode = 0;
     while (!st->quit && st->last_scancode == 0 &&
@@ -1293,7 +1373,9 @@ int dk_creator_confirm_abort(dk_creator_state_t *st)
     int answer = 0;
 
     dk_creator_clear_message_area(st);
+    dk_creator_draw_text_centered(st, 0x96, "Quit the creator?");
     dk_creator_draw_text_centered(st, 0xA0, "Are you sure ( Y - N )?");
+    dk_creator_draw_text_centered(st, 0xAA, "Y: quit   N or ESC: stay");
     dk_creator_present(st);
     st->last_scancode = 0;
     while (!st->quit && answer == 0) {
@@ -1309,7 +1391,15 @@ int dk_creator_confirm_abort(dk_creator_state_t *st)
             answer = 0;
             break;
         } else if (ch == 0x01) {
-            /* ESC counts as N. */
+            /* ESC counts as N.  Wait for it to be released:
+             * a held ESC otherwise still reads as pressed in
+             * the caller's next loop iteration and immediately
+             * reopens this confirm. */
+            while (!st->quit && st->last_scancode == 0x01) {
+                if (!dk_creator_pump_input(st))
+                    st->quit = true;
+                dk_creator_input_wait_sleep(st);
+            }
             break;
         } else {
             dk_creator_input_wait_sleep(st);
@@ -1348,8 +1438,13 @@ void dk_creator_disk_error(dk_creator_state_t *st, const char *path)
         dk_creator_draw_text_centered(st, 0xA0,
                                       "Hard Disk Problem");
     }
+    /* Name the file that failed: "Hard Disk Problem" alone
+     * gave the player nothing to check or report. */
+    if (path && path[0] != '\0')
+        dk_creator_draw_text_centered(st, 0x96, path);
     dk_creator_draw_text_centered(
         st, 0xAA, dk_creator_messages[DK_CREATOR_MSG_PRESS_KEY]);
+    dk_creator_draw_text_centered(st, 180, "(or click)");
     dk_creator_present(st);
     st->last_scancode = 0;
     while (!st->quit && st->last_scancode == 0 &&

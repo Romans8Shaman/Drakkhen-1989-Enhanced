@@ -37,8 +37,9 @@ HOW TO PLAY
    lasts for the session only (no file is written); the stick is
    ignored until calibrated.
    FIRST TIME: choose 1 Creation and make a party, then
-   choose 2 Game. If a "F1 Drive A / F2 Hard Disk" prompt
-   appears, press F2. If the keys seem to do nothing, click
+   choose 2 Game. If a save/load prompt appears, press F2
+   (or Enter) for the game folder; ESC cancels. If the keys
+   seem to do nothing, click
    inside the game window once, then try again.
    TRAVEL: HOLD the arrow keys -- hold Up to walk forward,
    hold Left/Right to turn, hold Down to step back. A single
@@ -75,10 +76,14 @@ as the original game did.
 
 In the creator: pick sex, then class (each combination once per
 party), type a name, answer "Satisfied?" (NO re-rolls, twice at
-most), then drag each rolled value onto a stat. ESC asks "Are you
-sure" except during name entry, where it just clears the name.
-At the end you can keep the party or redo it; the drive screen
-(F1/F2/F3) always saves into the game\ folder in this port.
+most), then drag each rolled value onto a stat. Each screen
+shows a short hint line. ESC asks "Quit the creator?" (Y quits,
+N or ESC stays); during name entry ESC clears the name, and
+ESC on an empty name asks to quit. At the end you can keep
+the party or redo it (ESC there asks to quit too); the save
+screen always saves into the game\ folder -- press Enter
+(or F1, F2 or F3). In the game, ESC cancels the menu and
+answers No in Y/N prompts.
 A calibrated joystick moves the creator pointer (button 2 =
 mouse-left, button 1 = mouse-right); creator music plays during
 creation (F9 toggles mute), as in the original.
@@ -137,8 +142,8 @@ KNOWN LIMITATIONS (this build)
 - Mouse buttons match the original table: left click is button 2
   (menu select, spell step, dialogue grid), right click is
   button 1 (select/toggle/cast). Spell names draw in the
-  original rune glyphs. Saving asks F1 Drive A / F2 Hard Disk
-  after confirming, as in DOSBox; choose F2.
+  original rune glyphs. Saving/loading asks "F2 game folder
+  / ESC cancel" after confirming; Enter also confirms.
 - Sound is implemented and was compared headlessly against
   DOSBox captures, but it has not been listened to yet on any
   machine -- please note any wrong tempo, balance, or timbre.
@@ -172,7 +177,7 @@ PLEASE CHECK (first human run)
    stick; Q/W/Space/Insert/Delete; resize/fullscreen; Alt-Tab
    while holding input; character screen (use/sell/pool);
    dialogue grid cells 0-8; spell step and cast.
-3. Save (choose F2 Hard Disk), quit, reload.
+3. Save (press F2 or Enter), quit, reload.
 4. Make a party in the creator (try a re-roll, a 7+-character
    name, drag assignment, keep NO once, ESC abort; stick
    pointer/drag, button keys, pointer feel, creator music),

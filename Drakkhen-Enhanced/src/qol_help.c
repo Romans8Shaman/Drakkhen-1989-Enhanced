@@ -50,7 +50,7 @@ static const struct { const char *title; const char *body; } k_pages[] = {
       "A save slots/quicksave\n"
       "Panels: click to choose;\n"
       "right-click or ESC closes.\n"
-      "ESC also closes map/party/log.\n"
+      "ESC: close/cancel/No.\n"
       "F10 pause  F12 speed\n"
       "HOLD Up to travel; hold\n"
       "Left/Right to turn. Click\n"

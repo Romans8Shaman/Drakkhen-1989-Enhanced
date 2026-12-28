@@ -3043,6 +3043,22 @@ static void test_139f(dk_engine_state_t *st)
         dk_eng_FUN_13ad_0ef0(st);
         check(g_0749_calls == 0 && g_pump_seq_pos == 1,
               "modal close: 0ef0 menu loop returns, no dispatch");
+        /* ESC cancels the menu without dispatching the
+         * hovered Save row (it used to do nothing). */
+        {
+            static const int seq_esc[2] = { 0x01, 0 };
+            reset_state(st);
+            st->unk_6984 = 1;
+            dg_set_u16(st, 0x030A, dg_u16(st, 0x030A) & ~0x0080u);
+            st->shop_flag = 0;
+            st->pointer_state.ptr_x = 0x70;
+            st->pointer_state.ptr_y = 0x91; /* Save row hovered */
+            st->pointer_state.buttons_b = 0;
+            pump_seq(seq_esc, 2);
+            dk_eng_FUN_13ad_0ef0(st);
+            check(g_0749_calls == 0 && g_pump_seq_pos == 2,
+                  "0ef0 ESC cancels, Save row not dispatched");
+        }
         /* 139f entry button-release wait. */
         setup_139f_sell(st, 1);
         pump_seq(seq_quit, 1);
@@ -4550,6 +4566,7 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
             { 0, { 0x3C, 0 }, 2, 0, 0, 1 },       /* F2 */
             { 0, { 0x3D, 0 }, 2, 7, 0, 7 },       /* F3 -> 697c */
             { 1, { 0x3C, 0 }, 2, 7, 0, 7 },       /* mode1 F2 */
+            { 1, { 0x1C, 0 }, 2, 7, 0, 7 },       /* mode1 Enter */
             { 1, { 0x3D, 0x3B, 0 }, 3, 7, 0, 0 }, /* F3 ignored */
             { 2, { 0x3C, 0 }, 2, 7, 0, 1 },       /* mode2 F2 */
             { 2, { 0x3D, 0x3B, 0 }, 3, 7, 0, 0 },
@@ -4663,6 +4680,18 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         pump_seq(seq_n, 1);
         check(dk_eng_FUN_13ad_0e26(st, "SURE?", 0xDD) == 0,
               "2n 0e26: N returns 0");
+        /* ESC answers No too (it used to do nothing), and
+         * its release is consumed so it cannot reopen the
+         * quit confirm next frame. */
+        {
+            static const int seq_esc[2] = { 0x01, 0 };
+            reset_state(st);
+            stage2n_fb_setup(st);
+            pump_seq(seq_esc, 2);
+            check(dk_eng_FUN_13ad_0e26(st, "SURE?", 0xDD) == 0 &&
+                  g_pump_seq_pos == 2,
+                  "2n 0e26: ESC returns 0, release consumed");
+        }
     }
 
     /* ---- Window close (quit) in the dialogue modal waits ----

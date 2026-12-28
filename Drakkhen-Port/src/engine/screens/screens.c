@@ -2089,6 +2089,21 @@ void dk_eng_FUN_13ad_04b7(dk_engine_state_t *st)
     dk_eng_FUN_13ad_0190(st, dk_scr_msg_str(st, 62 + entry));
 }
 
+/* Draw a plain (non-table) string in the 04f8 dialogue the
+ * same way 13ad:048e draws table entries: to the visible
+ * buffer and to the current draw target, so the present
+ * before the wait actually shows it. */
+static void dk_scr_dialogue_text(int x, int y, const char *text)
+{
+    uint8_t *target = dk_eng_renderer_target();
+    dk_eng_FUN_2e33_001a_len(x, y,
+                             dk_eng_renderer_visible_buffer(),
+                             text, strlen(text));
+    if (target && target != dk_eng_renderer_visible_buffer())
+        dk_eng_FUN_2e33_001a_len(x, y, target, text,
+                                 strlen(text));
+}
+
 /* 13ad:04f8 -- FUN_13ad_04f8: dialog-flow chain step.  `msg_idx`
  * is the message index (the original adds 6 and draws that entry
  * of the DGROUP table at 0x05A8); `mode` selects the option set.
@@ -2117,23 +2132,19 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
             y = 0x55;
         }
         dk_eng_FUN_13ad_048e(st, 0x76, 0x42, msg_idx + 6);
-        dk_eng_FUN_13ad_048e(st, 0x72, y, 0);
-        dk_eng_FUN_13ad_048e(st, 0x90, y, 3);
+        /* Plain wording instead of the original drive menu
+         * ("F1 Drive A: / F2 Hard Disk"): the drive choice is
+         * a no-op in this port (2a9f:0047 is a DOS stub and
+         * saves always use the game folder), so the menu only
+         * made first-time players guess -- and F1 led into an
+         * insert-disk prompt.  Advertise the one useful key;
+         * F1/F3 still answer exactly as before for anyone who
+         * presses them, and Enter now answers like F2. */
+        dk_scr_dialogue_text(0x72, y, "F2");
+        dk_scr_dialogue_text(0x90, y, "game folder");
         row = y + 10;
-        dk_eng_FUN_13ad_048e(st, 0x72, row, 1);
-        if (mode == 0) {
-            dk_eng_FUN_13ad_048e(st, 0x90, row, 4);
-            row = y + 0x14;
-            dk_eng_FUN_13ad_048e(st, 0x72, row, 2);
-            dk_eng_FUN_13ad_048e(st, 0x90, row, 5);
-        }
-        y = row;
-        if (mode == 1) {
-            dk_eng_FUN_13ad_048e(st, 0x90, y, 5);
-        }
-        if (mode == 2) {
-            dk_eng_FUN_13ad_048e(st, 0x90, y, 4);
-        }
+        dk_scr_dialogue_text(0x72, row, "ESC");
+        dk_scr_dialogue_text(0x90, row, "cancel");
         /* Present before the wait (see 0190): without
          * it this F1/F2 drive dialogue was invisible --
          * the title frame stayed on screen and mouse /
@@ -2157,7 +2168,7 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
             if (sc == 0x3B) { /* F1 */
                 choice = 0;
             }
-            if (sc == 0x3C) { /* F2 */
+            if (sc == 0x3C || sc == 0x1C) { /* F2 or Enter */
                 choice = mode == 1 ? (int)st->unk_697c : 1;
             }
             if (sc == 0x3D && mode == 0) { /* F3 */
@@ -2257,7 +2268,7 @@ int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
      * of Y.  The pump stands in for the keyboard ISR. */
     st->pointer_state.last_scancode = 0;
     sc = 0;
-    while (sc != 0x15 && sc != 0x31 &&
+    while (sc != 0x15 && sc != 0x31 && sc != 0x01 &&
            !scr_modal_exit_requested()) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
@@ -2265,6 +2276,18 @@ int dk_eng_FUN_13ad_0e26(dk_engine_state_t *st, const char *msg,
             break; /* window close answers No, even beside a Y */
         }
         sc = (int)st->pointer_state.last_scancode;
+    }
+    if (sc == 0x01) {
+        /* ESC answers No (it used to do nothing in this
+         * confirm, so ESC-to-cancel players were stuck).
+         * Wait for the release so a held ESC does not
+         * immediately reopen the quit confirm in the
+         * caller's next frame. */
+        while (st->pointer_state.last_scancode == 0x01 &&
+               !scr_modal_exit_requested()) {
+            dk_input_pump(st);
+            drak_input_wait_sleep_ms(1);
+        }
     }
     dk_eng_FUN_1a4a_041c(st);
     dk_eng_FUN_1a4a_02a7(st);
@@ -2394,6 +2417,13 @@ void dk_eng_FUN_13ad_0ef0(dk_engine_state_t *st)
         dk_input_pump(st);
         if (scr_modal_exit_requested()) {
             return; /* window close: no row is dispatched */
+        }
+        if (st->pointer_state.last_scancode == 0x01) {
+            /* ESC cancels the menu (it used to do nothing;
+             * only clicking the Cancel row closed it).  The
+             * release waits below consume the held key. */
+            row = 4;
+            break;
         }
     }
     switch (row) {

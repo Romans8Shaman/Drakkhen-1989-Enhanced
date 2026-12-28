@@ -811,6 +811,29 @@ static void check_screens_headless(void)
           "screens: confirm_keep with abort -> false");
     st.abort = 0;
 
+    /* Clarity wave: Enter confirms the save screen, ESC on
+     * the keep screen asks to quit (N stays, then YES keeps),
+     * and ESC answers the quit confirm as N. */
+    sched_reset();
+    st.quit = false;
+    st.hard_disk = 1;
+    st.drive_choice = 2;
+    sched_tap(DRAK_KEY_RETURN);
+    check(dk_creator_drive_screen(&st) == 1 && !st.quit,
+          "screens: drive screen Enter -> save");
+    sched_reset();
+    st.abort = 0;
+    st.mouse_buttons = 0;
+    sched_tap(DRAK_KEY_ESCAPE);
+    sched_tap('n');
+    sched_click(268, 172); /* YES box */
+    check(dk_creator_confirm_keep(&st) && !st.quit,
+          "screens: confirm_keep ESC+N stays, YES keeps");
+    sched_reset();
+    sched_tap(DRAK_KEY_ESCAPE);
+    check(dk_creator_confirm_abort(&st) == 0 && !st.quit,
+          "screens: confirm abort ESC -> N (stay)");
+
     /* Name-input edges: 11th char, punctuation/space, ESC clear,
      * backspace on an empty buffer. */
     {
@@ -839,8 +862,16 @@ static void check_screens_headless(void)
         /* The buffer is cleared (055d retries on empty); the
          * returned length is stale, as in the original -- the
          * caller ignores it. */
-        check(nbuf[0] == '\0' && !st.quit,
+        check(nbuf[0] == '\0' && !st.quit && !st.input_esc,
               "screens: input_text ESC clears buffer (len %d)", nlen);
+        /* ESC on an empty name is flagged so the caller can
+         * ask to quit instead of retrying forever. */
+        sched_reset();
+        st.last_scancode = 0;
+        sched_tap(DRAK_KEY_ESCAPE);
+        nlen = dk_creator_input_text(&st, 144, 165, nbuf, 11, false);
+        check(nbuf[0] == '\0' && st.input_esc && !st.quit,
+              "screens: input_text ESC on empty name flags quit ask");
         sched_reset();
         st.last_scancode = 0;
         sched_tap(DRAK_KEY_BACKSPACE);
@@ -2166,6 +2197,65 @@ static void stick_type_name(const char *name)
     }
 }
 
+/* Clarity hint lines draw with the real font, on a fresh
+ * state (the stage2m state carries stale input fields). */
+static void check_creator_hints(const char *game_dir)
+{
+    dk_creator_state_t st;
+    int band, x, y;
+
+    if (!fullflow_state_init(&st, game_dir, game_dir)) {
+        check(false, "hints: state init");
+        return;
+    }
+    st.font_loaded =
+        dk_font_from_spoc_decoded(st.spoc, st.spoc_len, &st.font);
+    check(st.font_loaded, "hints: font loads");
+
+    /* Sex -> class -> name, then the name hint band. */
+    sched_reset();
+    sched_click(30, 143); /* Woman */
+    sched_click(30, 143); /* first class */
+    sched_type_name("A");
+    dk_creator_screen_create(&st);
+    band = 0;
+    for (y = 178; y < 186; y++)
+        for (x = 90; x < 230; x++)
+            if (st.fb_draw[y * 320 + x] == 1)
+                band++;
+    check(band > 0 && !st.quit,
+          "hints: name hint line drawn (%d px)", band);
+
+    /* Keep hint band. */
+    memset(st.fb_draw, 0, 64000);
+    memset(st.fb_bg, 0, 64000);
+    sched_reset();
+    sched_click(268, 172); /* YES */
+    check(dk_creator_confirm_keep(&st), "hints: keep YES");
+    band = 0;
+    for (y = 178; y < 186; y++)
+        for (x = 90; x < 230; x++)
+            if (st.fb_draw[y * 320 + x] == 1)
+                band++;
+    check(band > 0, "hints: keep hint line drawn (%d px)", band);
+
+    /* Plain save-screen text (no drive menu). */
+    memset(st.fb_draw, 0, 64000);
+    st.drive_choice = 2;
+    sched_reset();
+    sched_tap(DRAK_KEY_RETURN);
+    check(dk_creator_drive_screen(&st) == 1,
+          "hints: save screen Enter confirms");
+    band = 0;
+    for (y = 145; y < 185; y++)
+        for (x = 90; x < 230; x++)
+            if (st.fb_draw[y * 320 + x] == 2)
+                band++;
+    check(band > 0, "hints: plain save text drawn (%d px)", band);
+
+    fullflow_state_shutdown(&st);
+}
+
 static void check_stick_flow(const char *game_dir)
 {
     /* Target rects (creator_data.c tables): list rows
@@ -3193,6 +3283,7 @@ int main(int argc, char **argv)
     if (argc > 2) {
         check_assets(argv[2]);
         check_full_flow(argv[2]);
+        check_creator_hints(argv[2]);
         check_stick_flow(argv[2]);
     }
 
