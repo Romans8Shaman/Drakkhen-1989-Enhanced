@@ -67,7 +67,15 @@ extern "C" {
 typedef enum {
     DK_QOL_SLOT_MANUAL = 0, /* index 1..8 */
     DK_QOL_SLOT_QUICK,      /* index ignored (use 1) */
-    DK_QOL_SLOT_AUTO        /* index 1..3 */
+    DK_QOL_SLOT_AUTO,       /* index 1..3 */
+    /* The pre-load backup (<base>/pre-load-backup/): not a
+     * listed slot.  Loading any slot other than slot 1
+     * stages it into the stock trio, overwriting slot 1;
+     * the previous stock trio is written here first (and
+     * the load is refused if that backup fails), so the
+     * overwritten party stays recoverable by copying the
+     * three files back.  Index ignored (use 1). */
+    DK_QOL_SLOT_BACKUP
 } dk_qol_slot_kind_t;
 
 typedef struct {
@@ -78,6 +86,7 @@ typedef struct {
 dk_qol_slot_t dk_qol_slot_manual(int index); /* 1..8 */
 dk_qol_slot_t dk_qol_slot_quick(void);
 dk_qol_slot_t dk_qol_slot_auto(int index);   /* 1..3 */
+dk_qol_slot_t dk_qol_slot_backup(void);      /* pre-load backup */
 bool dk_qol_slot_valid(dk_qol_slot_t slot);
 /* List order: manual 1..8, quicksave, autosave 1..3.
  * Returns an invalid slot (index 0 manual) out of range. */

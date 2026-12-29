@@ -1480,12 +1480,27 @@ void dk_eng_attack(dk_engine_state_t *st, dk_char_record_t *attacker,
         }
     }
     /* QoL (Enhanced only): auto fight back.  When a monster
-     * melee-attacks a party member, that member immediately
-     * counterattacks the monster once with their held weapon
-     * (or empty-handed), instead of standing idle until the
-     * player selects them and clicks.  Guarded against
-     * recursion (the counterattack itself never triggers
-     * another), and only while both are still alive/active. */
+     * melee-attacks a party member (hit or miss -- the attempt
+     * is what the party answers), every melee-ready living
+     * member in sprite-rect range counterattacks once, instead
+     * of standing idle until the player selects them and
+     * clicks.  A member who is far away, in spell mode, holding
+     * a bow, already acted/casting, or still on attack cooldown
+     * does not teleport a hit in; auto-combat's move-to-target
+     * order (main.c) is what brings them into the fight.  The
+     * victim must still be alive/active after the monster's
+     * swing, and the monster must still be alive/active and in
+     * range of the victim, so a scripted/remote call to this
+     * function cannot start a counterattack across the screen.
+     * Each counterattacker gets the real swing trigger the
+     * normal attack loop (1c82:16f2) applies -- face target,
+     * direction/frame reset, +0x40 = 10, slot state cleared --
+     * before the damage roll, so a miss still visibly swings
+     * (previously damage landed with no animation at all), plus
+     * the 16f2 attack countdown and the acted flag, so neither
+     * the combat tick nor auto-combat reuses them immediately.
+     * Guarded against recursion, and auto_combat=0 in the QoL
+     * config disables it (with auto-heal/focus-fire). */
     {
         static int qol_counterattacking;
         int attacker_is_monster =
@@ -1496,19 +1511,32 @@ void dk_eng_attack(dk_engine_state_t *st, dk_char_record_t *attacker,
             target < &st->party_records[DK_PARTY_SIZE];
         if (!qol_counterattacking && attacker_is_monster &&
             target_is_party &&
+            qol_settings_current()->help.auto_combat &&
+            target->hp_cur != 0 &&
+            dk_combat_rec_state_22(target) == 0 &&
             attacker->hp_cur != 0 &&
-            dk_combat_rec_state_22(attacker) == 0) {
-            /* Whole living party fights back at once, not
-             * only the victim: three idle members while the
-             * fourth died was the reported failure. */
+            dk_combat_rec_state_22(attacker) == 0 &&
+            /* Victim-range check without requiring the victim
+             * personally to be melee-ready (a spell-mode victim
+             * still gets defended by melee-ready allies): */
+            qol_auto_combat_in_melee_range(target, attacker)) {
             int i;
             qol_counterattacking = 1;
             for (i = 0; i < DK_PARTY_SIZE; i++) {
                 dk_char_record_t *member = &st->party_records[i];
-                if (member->hp_cur != 0 &&
-                    dk_combat_rec_state_22(member) == 0 &&
-                    attacker->hp_cur != 0)
-                    dk_eng_attack(st, member, attacker);
+                if (attacker->hp_cur == 0 ||
+                    dk_combat_rec_state_22(attacker) != 0)
+                    break; /* dead/inactive: stop swinging */
+                if (!qol_auto_combat_melee_ready(member, attacker))
+                    continue;
+                qol_auto_combat_swing_pose(member, attacker);
+                dk_eng_FUN_191b_064a(st, member, i);
+                dk_combat_set_rec_cnt_59(
+                    member,
+                    (uint8_t)qol_auto_combat_cooldown(member));
+                member->effect_flags |= 0x00800000u; /* acted */
+                dk_combat_set_rec_tgt_5f(member, 0);
+                dk_eng_attack(st, member, attacker);
             }
             qol_counterattacking = 0;
         }

@@ -674,6 +674,10 @@ void dk_eng_FUN_11dc_0756(dk_engine_state_t *st, int mode, int x, int y);
 void dk_eng_FUN_2951_01f6(dk_engine_state_t *st, int a, int b, int chunk,
                           dk_farptr_t dst);
 void dk_set_overlay_mode(int mode); /* 2ac6:0257 */
+/* Renderer overlay attached-state detach (renderer.c);
+ * declared here too so the launcher can drop the pointer
+ * before freeing the engine state. */
+void dk_eng_overlay_detach_state(dk_engine_state_t *st);
 void dk_input_pump(dk_engine_state_t *st);
 
 /* --- renderer / dosbios (mapped, not ported) --- */

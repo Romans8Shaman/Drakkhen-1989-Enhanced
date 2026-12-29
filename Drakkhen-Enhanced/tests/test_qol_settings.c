@@ -64,6 +64,7 @@ int main(int argc, char **argv)
 
     /* Defaults reproduce the pre-QoL build exactly. */
     qol_settings_defaults(&s);
+    CHECK(s.help.auto_combat); /* auto-combat on by default */
     CHECK(s.window_scale == 0); /* caller's scale (3) */
     CHECK(!s.fullscreen);
     CHECK(s.master_volume == 100);
@@ -106,6 +107,7 @@ int main(int argc, char **argv)
     s.controls.key_binding[QOL_ACTION_DOWN] = 'z'; /* S reserved */
     s.controls.key_binding[QOL_ACTION_CONFIRM] = 'x';
     s.controls.key_binding[QOL_ACTION_BUTTON1] = 'b' /* F9 reserved original mute */;
+    s.help.auto_combat = false; /* auto_combat=0 disables it */
     CHECK(qol_settings_save(k_path, &s));
     CHECK(qol_settings_load(k_path, &loaded));
     CHECK(loaded.window_scale == 4);
@@ -121,6 +123,7 @@ int main(int argc, char **argv)
     CHECK(loaded.controls.gamepad_button1 == 4);
     CHECK(loaded.controls.gamepad_button2 == 5);
     CHECK(loaded.controls.gamepad_deadzone == 6000);
+    CHECK(!loaded.help.auto_combat);
     CHECK(loaded.controls.key_binding[QOL_ACTION_UP] == 'w');
     CHECK(loaded.controls.key_binding[QOL_ACTION_DOWN] == 'z');
     CHECK(loaded.controls.key_binding[QOL_ACTION_CONFIRM] == 'x');
@@ -612,6 +615,41 @@ int main(int argc, char **argv)
         qol_settings_audio_snapshot(&audio);
         CHECK(audio.mute && audio.sound.mono);
         qol_settings_reset_current();
+    }
+
+    /* In-game settings panel rows. */
+    {
+        qol_settings_t panel;
+        char row[64];
+        int i5;
+        qol_settings_defaults(&panel);
+        for (i5 = 0; i5 < QOL_SETTINGS_PANEL_ROWS; i5++)
+            CHECK(qol_settings_panel_format_row(
+                      row, sizeof(row), &panel, i5) > 0);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, -1) == -1);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel,
+                  QOL_SETTINGS_PANEL_ROWS) == -1);
+        CHECK(qol_settings_panel_adjust(&panel, 0, 0) &&
+              panel.accessibility.overlay_text_scale == 2);
+        CHECK(qol_settings_panel_adjust(&panel, 0, -1) &&
+              panel.accessibility.overlay_text_scale == 1);
+        CHECK(qol_settings_panel_adjust(&panel, 3, 0) &&
+              panel.help.autosave_enabled);
+        CHECK(qol_settings_panel_adjust(&panel, 5, 1) &&
+              panel.accessibility.message_persistence_seconds > 0);
+        CHECK(qol_settings_panel_adjust(&panel, 6, -1) &&
+              panel.master_volume == 90);
+        panel.master_volume = 100;
+        CHECK(qol_settings_panel_adjust(&panel, 6, 1) &&
+              panel.master_volume == 100); /* clamped */
+        CHECK(!qol_settings_panel_adjust(&panel, 99, 1));
+        CHECK(qol_settings_panel_row_at(20, 28) == 0);
+        CHECK(qol_settings_panel_row_at(20, 28 + 11 * 8) == 8);
+        CHECK(qol_settings_panel_row_at(20, 27) == -1);
+        CHECK(qol_settings_panel_row_at(4, 40) == -1);
+        CHECK(qol_settings_panel_row_at(20, 28 + 11 * 9) == -1);
     }
 
     remove(k_path);

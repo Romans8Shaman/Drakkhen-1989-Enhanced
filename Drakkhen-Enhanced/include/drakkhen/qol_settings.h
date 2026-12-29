@@ -23,6 +23,7 @@
 #define DRAKKHEN_QOL_SETTINGS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "drakkhen/qol_av.h"
 #include "drakkhen/qol_controls.h"
@@ -106,6 +107,26 @@ typedef struct {
  * callback always sees one consistent combination instead of
  * racing the game thread's whole-struct rewrite. */
 void qol_settings_audio_snapshot(qol_audio_settings_t *out);
+
+/* ---- in-game settings panel (key O) ----
+ * The settings a player most needs mid-game, editable
+ * without hand-editing the config file.  Every row takes
+ * effect immediately through qol_settings_current() and
+ * persists via the platform shutdown save.  Rows are
+ * drawn by the caller at y=28+row*11 (see
+ * qol_settings_panel_row_at). */
+#define QOL_SETTINGS_PANEL_ROWS 9
+/* "LABEL: VALUE" for a row; -1 on bad arguments. */
+int qol_settings_panel_format_row(char *buf, size_t cap,
+                                  const qol_settings_t *settings,
+                                  int row);
+/* Adjust a row in place: dir -1/+1 (0 = toggle/cycle
+ * forward).  Sanitises.  False on bad arguments. */
+bool qol_settings_panel_adjust(qol_settings_t *settings,
+                               int row, int dir);
+/* Row containing screen point (x,y) in the modal panel
+ * (8,8,304x184), else -1. */
+int qol_settings_panel_row_at(int x, int y);
 
 #ifdef __cplusplus
 }

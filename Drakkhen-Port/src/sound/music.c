@@ -391,6 +391,7 @@ void dk_ifgm_chip_reset(dk_ifgm_t *d) {
 void dk_ifgm_reset(dk_ifgm_t *d) {
     for (int i = 0; i < DK_IFGM_CHANNELS; i++) {
         d->music[i].flags |= 0x40;
+        d->music[i].flags &= 0xFFFBu; /* no SFX owns a channel */
         d->sfx[i].flags |= 0x40;
         ifgm_shadow_reset(&d->shadow[i]);
     }
@@ -473,8 +474,16 @@ bool dk_ifgm_load_sfx_data(dk_ifgm_t *d, const uint8_t *data, size_t len) {
     d->sfx_data_len = len;
     d->sfx_base = data;
     d->sfx_inst = data + info.sfx_inst_off;
-    for (int i = 0; i < DK_IFGM_CHANNELS; i++)
+    for (int i = 0; i < DK_IFGM_CHANNELS; i++) {
         d->sfx[i].flags |= 0x40; /* stopped */
+        /* Reloading stops every SFX, so hand each OPL
+         * channel back to its music voice: leaving the
+         * music link bit (0x04) set made the tick sync
+         * the stopped SFX voice forever, so the music
+         * never resumed (and a sounding SFX note was
+         * never keyed off by the music resync). */
+        d->music[i].flags &= 0xFFFBu;
+    }
     return true;
 }
 
@@ -756,6 +765,15 @@ static uint16_t ifgm_cmd(dk_ifgm_t *d, dk_ifgm_voice_t *voices, bool is_music,
                     v->flags |= 0x40; /* stop (only if not stopped) */
             } else {
                 v->flags |= 0x40; /* AH=0C stops unconditionally */
+                /* Hand the channel back to the music voice
+                 * (clear its SFX-active link bit), as the
+                 * SFX end event does.  Without this a stop
+                 * or mute left the tick syncing the stopped
+                 * SFX voice forever: the music channel
+                 * stayed stolen/silent and the SFX note
+                 * was never keyed off.  A 0x80 start bit in
+                 * the same command re-links below. */
+                v->link->flags &= 0xFFFBu;
             }
         }
         if (cmd & 0x0080) {

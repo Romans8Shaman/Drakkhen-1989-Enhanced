@@ -51,6 +51,14 @@ dk_qol_slot_t dk_qol_slot_auto(int index)
     return s;
 }
 
+dk_qol_slot_t dk_qol_slot_backup(void)
+{
+    dk_qol_slot_t s;
+    s.kind = DK_QOL_SLOT_BACKUP;
+    s.index = 1;
+    return s;
+}
+
 bool dk_qol_slot_valid(dk_qol_slot_t slot)
 {
     switch (slot.kind) {
@@ -60,6 +68,8 @@ bool dk_qol_slot_valid(dk_qol_slot_t slot)
         return true;
     case DK_QOL_SLOT_AUTO:
         return slot.index >= 1 && slot.index <= DK_QOL_AUTO_SLOTS;
+    case DK_QOL_SLOT_BACKUP:
+        return true;
     }
     return false;
 }
@@ -152,6 +162,8 @@ dk_qol_save_result_t dk_qol_saves_slot_dir(const char *base_dir,
         (void)snprintf(sub, sizeof(sub), "slot%d", slot.index);
     else if (slot.kind == DK_QOL_SLOT_QUICK)
         (void)snprintf(sub, sizeof(sub), "quicksave");
+    else if (slot.kind == DK_QOL_SLOT_BACKUP)
+        (void)snprintf(sub, sizeof(sub), "pre-load-backup");
     else
         (void)snprintf(sub, sizeof(sub), "autosave%d", slot.index);
     if (!join_path(buf, buf_len, base_dir, sub))

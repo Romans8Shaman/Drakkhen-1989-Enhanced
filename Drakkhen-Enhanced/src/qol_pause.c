@@ -2,8 +2,50 @@
 
 #include "drakkhen/qol_pause.h"
 
+#if defined(_MSC_VER)
+#include <intrin.h>
+#else
+#include <stdatomic.h>
+#endif
 #include <stddef.h>
 #include <string.h>
+
+/* The global instance and its atomic paused snapshot for
+ * the audio thread (see qol_pause.h).  Same interlocked /
+ * C11-atomic pattern as the settings audio snapshot. */
+static dk_qol_pause_t g_global;
+static bool g_global_initialised;
+#if defined(_MSC_VER)
+static volatile long g_global_paused;
+#else
+static _Atomic int g_global_paused;
+#endif
+
+static void publish_global_paused(const dk_qol_pause_t *p)
+{
+    if (p != &g_global)
+        return;
+#if defined(_MSC_VER)
+    (void)_InterlockedExchange(
+        &g_global_paused,
+        (p->paused || p->auto_paused || p->focus_paused) ? 1 : 0);
+#else
+    atomic_store_explicit(
+        &g_global_paused,
+        (p->paused || p->auto_paused || p->focus_paused) ? 1 : 0,
+        memory_order_release);
+#endif
+}
+
+bool dk_qol_pause_global_is_paused(void)
+{
+#if defined(_MSC_VER)
+    return _InterlockedCompareExchange(&g_global_paused, 0, 0) != 0;
+#else
+    return atomic_load_explicit(&g_global_paused,
+                                memory_order_acquire) != 0;
+#endif
+}
 
 void dk_qol_pause_init(dk_qol_pause_t *p)
 {
@@ -13,17 +55,16 @@ void dk_qol_pause_init(dk_qol_pause_t *p)
     p->autopause_enabled = true;
     p->speed_percent = DK_QOL_SPEED_REALTIME;
     p->autopause_member = -1;
+    publish_global_paused(p);
 }
 
 dk_qol_pause_t *dk_qol_pause_global(void)
 {
-    static dk_qol_pause_t global;
-    static bool initialised;
-    if (!initialised) {
-        dk_qol_pause_init(&global);
-        initialised = true;
+    if (!g_global_initialised) {
+        dk_qol_pause_init(&g_global);
+        g_global_initialised = true;
     }
-    return &global;
+    return &g_global;
 }
 
 bool dk_qol_pause_is_paused(const dk_qol_pause_t *p)
@@ -37,6 +78,7 @@ void dk_qol_pause_focus_lost(dk_qol_pause_t *p)
         return;
     p->focus_paused = true;
     p->phase = 0;
+    publish_global_paused(p);
 }
 
 void dk_qol_pause_focus_gained(dk_qol_pause_t *p)
@@ -45,6 +87,7 @@ void dk_qol_pause_focus_gained(dk_qol_pause_t *p)
         return;
     p->focus_paused = false;
     p->phase = 0;
+    publish_global_paused(p);
 }
 
 void dk_qol_pause_set_paused(dk_qol_pause_t *p, bool paused)
@@ -53,6 +96,7 @@ void dk_qol_pause_set_paused(dk_qol_pause_t *p, bool paused)
         return;
     p->paused = paused;
     p->phase = 0; /* next frame after a resume always runs */
+    publish_global_paused(p);
 }
 
 void dk_qol_pause_toggle(dk_qol_pause_t *p)
@@ -73,6 +117,7 @@ void dk_qol_pause_resume(dk_qol_pause_t *p)
     p->auto_paused = false;
     p->focus_paused = false;
     p->phase = 0;
+    publish_global_paused(p);
 }
 
 int dk_qol_pause_speed_percent(const dk_qol_pause_t *p)
@@ -114,6 +159,7 @@ void dk_qol_pause_set_autopause_enabled(dk_qol_pause_t *p, bool enabled)
     p->autopause_enabled = enabled;
     if (!enabled)
         p->auto_paused = false; /* Disabling resumes auto */
+    publish_global_paused(p);
 }
 
 void dk_qol_pause_reset_baseline(dk_qol_pause_t *p)
@@ -125,6 +171,7 @@ void dk_qol_pause_reset_baseline(dk_qol_pause_t *p)
     memset(p->hp_was_dead, 0, sizeof(p->hp_was_dead));
     p->auto_paused = false;
     p->autopause_member = -1;
+    publish_global_paused(p);
 }
 
 static unsigned divisor_for_speed(int speed_percent)
@@ -208,6 +255,7 @@ dk_qol_autopause_event_t dk_qol_pause_observe_party(
         p->auto_paused = true;
         p->autopause_member = member;
         p->phase = 0;
+        publish_global_paused(p);
     }
     return event;
 }

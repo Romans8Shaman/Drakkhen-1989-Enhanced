@@ -52,6 +52,27 @@ static const dk_creator_script_t dk_reference_script = {
     }
 };
 
+/* True when a save trio member already exists in out_dir
+ * (either case spelling).  -1 when a path cannot be built. */
+static int existing_save_in(const char *out_dir)
+{
+    static const char *const names[] = {
+        "PERSO.SAV", "perso.sav", "OBJET.SAV", "objet.sav",
+        "ACTIV.SAV", "activ.sav"
+    };
+    size_t i;
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        char path[DRAK_PATH_MAX];
+        int n = snprintf(path, sizeof(path), "%s/%s",
+                         out_dir, names[i]);
+        if (n < 0 || (size_t)n >= sizeof(path))
+            return -1;
+        if (drak_path_exists_utf8(path))
+            return 1;
+    }
+    return 0;
+}
+
 static void usage(const char *prog)
 {
     fprintf(stderr,
@@ -346,6 +367,11 @@ int main(int argc, char **argv)
         } else if (load_script(script_path, &script) != 0) {
             return 2;
         }
+        if (existing_save_in(out_dir) > 0)
+            fprintf(stderr,
+                    "creator: warning: replacing the existing "
+                    "party in %s (PERSO.SAV, OBJET.SAV and "
+                    "ACTIV.SAV); there is no undo\n", out_dir);
         rc = dk_creator_run_scripted(game_dir, out_dir, &script);
         if (rc != 0) {
             fprintf(stderr, "creator: scripted creation failed\n");
@@ -356,7 +382,41 @@ int main(int argc, char **argv)
     }
 
     {
-        int rc = dk_creator_run_interactive(game_dir, out_dir);
+        int rc;
+        /* Standalone Creation overwrites the party in the
+         * output folder when it finishes, exactly as the
+         * launcher's Creation does -- but this executable
+         * used to do it with no warning at all, so a stray
+         * double-click on Character Creator could silently
+         * destroy a party in progress.  Warn and ask first,
+         * as the launcher does; anything but y/Y cancels. */
+        int existing = existing_save_in(out_dir);
+        if (existing < 0) {
+            fprintf(stderr,
+                    "creator: output folder path is too long\n");
+            return 3;
+        }
+        if (existing) {
+            char line[64];
+            printf("Warning: Creation will replace the "
+                   "existing party in %s (PERSO.SAV, "
+                   "OBJET.SAV and ACTIV.SAV) when you finish. "
+                   "There is no undo -- back those three "
+                   "files up first if you want to keep that "
+                   "party.\n", out_dir);
+            printf("Type y then Enter to continue, anything "
+                   "else to cancel: ");
+            fflush(stdout);
+            if (!fgets(line, sizeof(line), stdin) ||
+                !((line[0] == 'y' || line[0] == 'Y') &&
+                  (line[1] == '\n' || line[1] == '\r' ||
+                   line[1] == '\0'))) {
+                printf("Creation cancelled; existing party "
+                       "kept.\n");
+                return 1;
+            }
+        }
+        rc = dk_creator_run_interactive(game_dir, out_dir);
         if (rc == 0) {
             printf("creator: party created and saved to %s\n",
                    out_dir);

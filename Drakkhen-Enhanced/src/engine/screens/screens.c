@@ -3458,7 +3458,22 @@ int dk_eng_FUN_1b20_139f(dk_engine_state_t *st)
         }
         if (st->pointer_state.last_scancode == 0x01 &&
             !scr_modal_exit_requested()) { /* ESC */
-            dk_eng_FUN_13ad_0ed1(st);
+            /* Enhanced: ESC closes the character screen
+             * (the universal close key) instead of the
+             * original quit confirm, which stays on the
+             * main screen.  Wait for release first, or the
+             * held ESC reaches the top-level dispatcher
+             * and opens quit confirm anyway. */
+            while (st->pointer_state.last_scancode == 0x01 &&
+                   !scr_modal_exit_requested()) {
+                dk_input_pump(st);
+                drak_input_wait_sleep_ms(1);
+            }
+            if (!scr_modal_exit_requested()) {
+                dk_scr_dgroup_set_u16(st, 0x6D72, 0);
+                st->unk_0c9e = 0;
+                return 0;
+            }
         }
         if (scr_modal_exit_requested()) {
             return 0; /* quit confirmed, or closed in the Y/N wait */

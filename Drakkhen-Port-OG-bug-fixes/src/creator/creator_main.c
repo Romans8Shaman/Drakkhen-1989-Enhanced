@@ -105,6 +105,7 @@ void dk_creator_music_stop(dk_creator_state_t *st)
     if (!st || !st->music_started)
         return;
     (void)drak_sound_music_cmd(0, 0, 0x40);
+    (void)drak_sound_sfx_cmd(0, 0, 0x40); /* no SFX left sounding */
     st->music_started = false;
 }
 

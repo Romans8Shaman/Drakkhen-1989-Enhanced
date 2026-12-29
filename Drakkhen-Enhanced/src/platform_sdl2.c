@@ -1166,6 +1166,14 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
             memset(stream, 0, (size_t)len);
         return;
     }
+    if (dk_qol_pause_global_is_paused()) {
+        /* Paused (F10 / auto / focus): silence WITHOUT
+         * rendering, so the sequencers freeze and the
+         * music/SFX resume where they left off instead
+         * of playing on under the pause. */
+        memset(stream, 0, (size_t)len);
+        return;
+    }
     while (frames > 0) {
         int n = frames > 256 ? 256 : frames;
         dk_sound_engine_render(g_sound, tmp, n);
@@ -1312,6 +1320,7 @@ void drak_sound_tick(void) {
     /* Interactive: the audio callback drives the sequencers.
      * Headless has no device, so the frame tick drives them
      * (see drak_sound_init). */
-    if (g_sound_headless && g_sound)
+    if (g_sound_headless && g_sound &&
+        !dk_qol_pause_global_is_paused())
         dk_sound_engine_tick(g_sound);
 }

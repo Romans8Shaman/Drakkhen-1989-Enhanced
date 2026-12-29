@@ -2519,6 +2519,31 @@ static void test_stage2n_branches(const char *game_dir)
           "00e6: white/black pointer presented");
     CHECK(pix(100,60) == 0x11 && VIS()[60*320+100] == 0x11,
           "00e6: draw+visible clean, no stale pointer");
+    /* Modal-wait refresh: moved pointer erases/redraws on
+     * the presented framebuffer without a scene present. */
+    g_st.pointer_state.ptr_x = 140; g_st.pointer_state.ptr_y = 80;
+    dk_eng_pointer_fb_refresh(&g_st);
+    CHECK(drak_framebuffer()[60*320+100] == 0x11 &&
+              drak_framebuffer()[80*320+140] == 0 &&
+              drak_framebuffer()[81*320+141] == 16,
+          "pointer fb refresh: old erased, new drawn");
+    dk_eng_pointer_fb_refresh(&g_st); /* unmoved: no-op */
+    CHECK(drak_framebuffer()[81*320+141] == 16,
+          "pointer fb refresh: unmoved keeps pointer");
+    /* Panel draw: pointer on top, erase restores panel. */
+    memset(drak_framebuffer(), 0x2A, 64000);
+    dk_eng_pointer_fb_invalidate();
+    dk_eng_pointer_fb_draw(&g_st);
+    CHECK(drak_framebuffer()[81*320+141] == 16,
+          "pointer fb draw: on top of panel pixels");
+    dk_eng_pointer_fb_erase();
+    CHECK(drak_framebuffer()[80*320+140] == 0x2A &&
+              drak_framebuffer()[81*320+141] == 0x2A,
+          "pointer fb erase: panel background restored");
+    g_st.pointer_state.ptr_x = 150;
+    dk_eng_pointer_fb_refresh(&g_st);
+    CHECK(drak_framebuffer()[81*320+151] == 0x2A,
+          "pointer fb refresh: nothing committed, no draw");
     /* Edge-clipped capture. */
     g_st.pointer_state.ptr_x = 315;
     g_st.pointer_state.ptr_y = 195;
@@ -2598,6 +2623,18 @@ static void test_stage2n_branches(const char *game_dir)
               "overlay: freed capture target never written");
     }
     dk_set_overlay_mode(0);
+    /* Detach before freeing the state: the attached pointer
+     * must not dangle.  After detach, overlay-mode calls
+     * touch no state byte and present draws no pointer. */
+    dk_eng_overlay_attach_state(&g_st);
+    g_st.unk_3640[0x30] = 0x55;
+    dk_eng_overlay_detach_state(&g_st);
+    dk_set_overlay_mode(0x40);
+    dk_set_overlay_mode(0);
+    CHECK(g_st.unk_3640[0x30] == 0x55,
+          "overlay detach: mode calls touch no freed state");
+    dk_eng_FUN_2b66_00e6();
+    CHECK(1, "overlay detach: present runs with no state");
     dk_eng_overlay_attach_state(NULL);
     dk_eng_FUN_2ac6_02be(NULL);
     dk_eng_FUN_2ac6_040d(NULL);

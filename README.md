@@ -1,8 +1,8 @@
 # Drakkhen 1989 MSDOS decompilation PC port
 
-> **IMPORTANT: GUI problems are being fixed.**
->
-> **NOTE: The enhanced port is not ready yet and is taking longer than anticipated.**
+> IMPORTANT: The GUI and launcher are not ready yet. Do not use them. Launch the game directly instead.
+
+> NOTE: The enhanced port is not ready for release yet. A public release is still in preparation.
 
 Portable-C port of Drakkhen (1989, PC/DOS), from a completed
 decompilation. Honest solo MALIKA playthrough verified to credits
@@ -19,14 +19,10 @@ on `main`, so one source archive contains all three.
 | `Drakkhen-Enhanced/` | Drakkhen Enhanced | OG bug fixes plus quality-of-life improvements: leveling Option B, map/compass, spell subtitles, save slots/autosaves, message log, pause/slow-motion, manual/tutorial, and more. |
 
 Each subfolder is a complete, self-contained source tree
-(`CMakeLists.txt`, `src/`, `include/`, `tests/`, `tools/`,
-`packaging/`, `docs/`). Build inside the version folder you want.
-
-**Start with [CONTINUE_HERE.md](CONTINUE_HERE.md)** — the single
-living document. Version rules: [BRANCHES.md](BRANCHES.md).
-Stage reports are combined in each version's `docs/STAGE_REPORTS.md`,
-indexed by `docs/STAGE_INDEX.md`. Individual reports are not kept
-in the repo.
+(`CMakeLists.txt`, `cmake/`, `src/`, `include/`, `tests/`,
+`packaging/`, `third_party/`). Build inside the version folder
+you want: `cmake -B build -S .` (headless stub build:
+`-DDRAKKHEN_USE_STUB=ON`).
 
 Original game files are not included and must be supplied by the
 user: copy your own files into the package `game\` folder.

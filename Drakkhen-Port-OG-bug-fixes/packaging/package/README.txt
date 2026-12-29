@@ -32,7 +32,7 @@ HOW TO PLAY
    (or choose 1 Creation at the game's launcher menu -- it runs
    the same creator and returns to the menu afterwards).
    Launcher menu: 1 Creation, 2 Game, 3 Select video card,
-   4 Joystick calibration, 5 Quit (Return to DOS). Joystick calibration
+   4 Joystick calibration, 5 Quit (close the game). Joystick calibration
    is the original upper-left / centre / lower-right flow and
    lasts for the session only (no file is written); the stick is
    ignored until calibrated.

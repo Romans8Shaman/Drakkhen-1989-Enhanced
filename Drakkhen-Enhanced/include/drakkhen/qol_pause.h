@@ -80,6 +80,14 @@ void dk_qol_pause_init(dk_qol_pause_t *p);
 dk_qol_pause_t *dk_qol_pause_global(void);
 
 bool dk_qol_pause_is_paused(const dk_qol_pause_t *p);
+
+/* Thread-safe snapshot of the GLOBAL instance's paused
+ * state, for the SDL audio callback: while paused the
+ * callback outputs silence without rendering, so the
+ * music/SFX sequencers freeze and resume in place instead
+ * of playing on under the pause.  Published atomically by
+ * every mutator when it changes the global instance. */
+bool dk_qol_pause_global_is_paused(void);
 /* Focus loss/gain: gain resumes only a focus pause,
  * never a manual or auto pause. */
 void dk_qol_pause_focus_lost(dk_qol_pause_t *p);

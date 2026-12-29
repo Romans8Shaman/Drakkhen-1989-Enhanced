@@ -304,6 +304,9 @@ int qol_journal_format(char *buf, size_t cap,
                qol_journal_next_transition(n));
     else
         APPEND("Next step: none (final step).\n");
+    APPEND("What to do: explore, talk to people, and "
+           "follow what they ask. E is the manual, "
+           "M the map, G the message log.\n");
     APPEND("No objective is guessed for flags the "
            "original game does not label.");
 #undef APPEND
@@ -322,7 +325,7 @@ void qol_journal_draw(const qol_journal_t *journal,
     if (!palette) palette = &def;
     text_scale = clamp_text_scale(text_scale);
     panel_frame(fb, fb_w, fb_h, palette,
-                "QUEST JOURNAL (F/ESC closes)", 1);
+                "QUEST JOURNAL (F/ESC closes)", text_scale);
     (void)snprintf(line, sizeof(line),
                    "STORY STEP %d/14  FLAGS DONE %d/16",
                    clamp_zone_sub(journal->zone_sub),
@@ -356,11 +359,17 @@ void qol_journal_draw(const qol_journal_t *journal,
                        "NEXT STEP: NONE (FINAL STEP)",
                        palette->heading, 1);
     }
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, 160,
+                   "WHAT TO DO: EXPLORE, TALK TO PEOPLE,",
+                   palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 168,
-                   "CLICK OUTSIDE OR ESC CLOSES",
+                   "FOLLOW WHAT THEY ASK. E MANUAL, M MAP,",
                    palette->heading, 1);
     dk_qol_fb_text(fb, fb_w, fb_h, 14, 176,
-                   "NO OBJECTIVE IS GUESSED FOR THESE",
+                   "G LOG. CLICK OR ESC CLOSES THIS.",
+                   palette->heading, 1);
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, 184,
+                   "NO OBJECTIVE IS GUESSED FOR THESE FLAGS",
                    palette->disabled, 1);
 }
 

@@ -33,6 +33,7 @@
  */
 
 #include "combat.h"
+#include "drakkhen/qol_settings.h"
 #include "drakkhen/rng.h"
 
 #include <limits.h>
@@ -708,18 +709,98 @@ int main(int argc, char **argv) {
         check(att->level == 5, "0985: no level-up on a miss");
     }
 
-    /* QoL auto fight back: monster melee on a party member
-     * triggers that member's immediate counterattack. */
+    /* QoL auto fight back: a monster melee attack on a party
+     * member triggers immediate counterattacks from melee-ready
+     * living members in range, with the swing-animation trigger
+     * (+0x40 = 10, direction/frame reset), attack cooldown and
+     * acted flag set -- not silent damage from the whole party
+     * wherever they stand. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *att = &st->monster_records[0];
+        dk_char_record_t *tgt = &st->party_records[0];
+        int i;
+        att->level = 1; att->xp_pool = 100;
+        att->class_mask_monster = 1;
+        att->sprite_x = 110;
+        for (i = 0; i < DK_PARTY_SIZE; i++) {
+            st->party_records[i].effect_flags |= 0x10u;
+            st->party_records[i].stats[0] = 18;
+            st->party_records[i].stats[1] = 21;
+        }
+        /* Member 1 far away, member 2 in spell mode, member 3
+         * on attack cooldown: none of them may counter. */
+        st->party_records[1].sprite_x = 20;
+        st->party_records[2].effect_flags &= ~0x10u;
+        st->party_records[3].unk_59[0] = 5;
+        tgt->unk_3c[1] = 2; tgt->unk_3e = 7; tgt->unk_3f[1] = 5;
+        dk_eng_attack(st, att, tgt);
+        check(att->hp_cur < 10 || att->xp_pool < 100,
+              "QoL: attacked member counterattacks immediately");
+        check(tgt->unk_3f[1] == 10 && tgt->unk_3c[0] == 2 &&
+              tgt->unk_3c[1] == 0 && tgt->unk_3e == 0,
+              "QoL: counterattack triggers swing animation");
+        check(tgt->unk_59[0] != 0 &&
+              (tgt->effect_flags & 0x00800000u) != 0,
+              "QoL: counterattack sets cooldown and acted");
+        check(st->party_records[1].unk_59[0] == 0 &&
+              (st->party_records[1].effect_flags & 0x00800000u) == 0 &&
+              st->party_records[2].unk_59[0] == 0 &&
+              st->party_records[3].unk_59[0] == 5,
+              "QoL: far/spell-mode/cooldown members do not counter");
+    }
+    /* Dead victim: no counterattack at all. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *att = &st->monster_records[0];
+        dk_char_record_t *tgt = &st->party_records[0];
+        att->level = 20; att->xp_pool = 100;
+        att->class_mask_monster = 1; att->sprite_x = 110;
+        att->stats[0] = 18; att->stats[1] = 21;
+        att->effect_flags |= 0x00002000u; /* guaranteed heavy hit */
+        tgt->hp_cur = 1;
+        st->party_records[1].effect_flags |= 0x10u;
+        st->party_records[1].stats[0] = 18;
+        st->party_records[1].stats[1] = 21;
+        dk_eng_attack(st, att, tgt);
+        check(tgt->hp_cur == 0, "QoL: victim died to the swing");
+        check(st->party_records[1].unk_59[0] == 0 &&
+              (st->party_records[1].effect_flags & 0x00800000u) == 0,
+              "QoL: no counterattack for a dead victim");
+    }
+    /* auto_combat=0 disables the counterattack. */
+    reset_state(st, dgroup);
+    {
+        dk_char_record_t *att = &st->monster_records[0];
+        dk_char_record_t *tgt = &st->party_records[0];
+        qol_settings_t cfg;
+        att->level = 1; att->xp_pool = 100;
+        att->class_mask_monster = 1; att->sprite_x = 110;
+        tgt->effect_flags |= 0x10u;
+        tgt->stats[0] = 18; tgt->stats[1] = 21;
+        qol_settings_defaults(&cfg);
+        cfg.help.auto_combat = false;
+        qol_settings_set_current(&cfg);
+        dk_eng_attack(st, att, tgt);
+        qol_settings_reset_current();
+        check(tgt->unk_59[0] == 0 &&
+              (tgt->effect_flags & 0x00800000u) == 0,
+              "QoL: auto_combat=0 disables counterattack");
+    }
+    /* Remote monster call: victim out of melee range, so no
+     * counterattack even though the attack function ran. */
     reset_state(st, dgroup);
     {
         dk_char_record_t *att = &st->monster_records[0];
         dk_char_record_t *tgt = &st->party_records[0];
         att->level = 1; att->xp_pool = 100;
-        att->class_mask_monster = 1;
+        att->class_mask_monster = 1; att->sprite_x = 20;
+        tgt->effect_flags |= 0x10u;
         tgt->stats[0] = 18; tgt->stats[1] = 21;
         dk_eng_attack(st, att, tgt);
-        check(att->hp_cur < 10 || att->xp_pool < 100,
-              "QoL: attacked member counterattacks immediately");
+        check(tgt->unk_59[0] == 0 &&
+              (tgt->effect_flags & 0x00800000u) == 0,
+              "QoL: no counterattack from out of range");
     }
     /* I. Apply damage (05d0): non-lethal XP and lethal death. */
     reset_state(st, dgroup);

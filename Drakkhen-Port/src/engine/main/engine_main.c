@@ -385,12 +385,14 @@ static int launcher_menu(int speaker)
         printf("  2  Game (play with your party)\n");
         printf("  3  Select video card\n");
         printf("  4  Joystick calibration\n");
-        printf("  5  Quit (Return to DOS)\n");
+        printf("  5  Quit (close the game)\n");
         printf("Type a number 1-5, then press Enter.\n");
         printf("Choice: ");
         fflush(stdout);
-        if (!fgets(line, sizeof(line), stdin))
+        if (!fgets(line, sizeof(line), stdin)) {
+            printf("No input; quitting Drakkhen.\n");
             return 2;
+        }
         /* Consume an over-long line whole; its tail
          * must not be read as the next menu choice. */
         if (!strchr(line, '\n') && !feof(stdin)) {
@@ -436,6 +438,7 @@ static int launcher_menu(int speaker)
             dk_launcher_run_joystick_calibration();
             break;
         case '5':
+            printf("Quitting Drakkhen.\n");
             return 2;
         default:
             printf("Choose 1-5.\n");
@@ -617,6 +620,7 @@ static int run_engine(const char *game_dir, int headless, int frames,
                                   DK_EXPECT_ENGINE_LEN) != 0) {
         fprintf(stderr, "drakkhen: cannot load the DGROUP image\n");
         free(engine_img);
+        dk_eng_overlay_detach_state(st);
         free(st);
         drak_platform_shutdown();
         return 3;
@@ -711,6 +715,9 @@ static int run_engine(const char *game_dir, int headless, int frames,
         }
     }
 
+    /* Drop the renderer's attached-state pointer before
+     * freeing: it must not dangle into the menu loop. */
+    dk_eng_overlay_detach_state(st);
     free(st);
     drak_platform_shutdown();
     return rc;
@@ -852,6 +859,10 @@ int main(int argc, char **argv)
                                 load_save, save_out, speaker);
             if (!loop_menu)
                 return rc;
+            if (rc != 3)
+                printf("Back at the launcher menu. Choose 2 "
+                       "to play again, 1 to make a new party, "
+                       "or 5 to quit.\n");
             if (rc == 3)
                 printf("Could not start. Check that your "
                        "original game files sit directly in "

@@ -114,6 +114,8 @@ def main():
         assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
         assert r.stdout.count("Choice:") == 2, r.stdout
         assert "Choose 1-5." in r.stdout, r.stdout
+        assert "5  Quit (close the game)" in r.stdout, r.stdout
+        assert "Quitting Drakkhen." in r.stdout, r.stdout
         # Trailing junk is not a choice ("2junk" used to
         # launch the game); surrounding spaces are fine.
         # Empty game dir: choosing Game fails to start and
@@ -138,6 +140,21 @@ def main():
                            capture_output=True, text=True,
                            timeout=30)
         assert r.returncode == 1, (r.returncode, r.stdout)
+        assert "Warning: Creation will replace" in r.stdout, r.stdout
+        assert "Creation cancelled" in r.stdout, r.stdout
+        with open(os.path.join(game, "PERSO.SAV"), "rb") as fh:
+            assert fh.read() == b"OLD"
+        os.remove(os.path.join(game, "PERSO.SAV"))
+        # The standalone creator warns before replacing an
+        # existing party too (it used to overwrite silently);
+        # cancelling leaves the save untouched, exit 1.
+        with open(os.path.join(game, "PERSO.SAV"), "wb") as fh:
+            fh.write(b"OLD")
+        r = subprocess.run([creator, "--game-dir", game,
+                            "--out-dir", game],
+                           input="n\n", capture_output=True,
+                           text=True, timeout=30)
+        assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
         assert "Warning: Creation will replace" in r.stdout, r.stdout
         assert "Creation cancelled" in r.stdout, r.stdout
         with open(os.path.join(game, "PERSO.SAV"), "rb") as fh:

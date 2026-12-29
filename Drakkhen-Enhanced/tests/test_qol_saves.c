@@ -178,6 +178,27 @@ static void test_pause(void)
           dk_qol_pause_observe_party(NULL, cur, max, 4) ==
               DK_QOL_AUTOPAUSE_NONE,
           "NULL state is safe (realtime)");
+
+    /* Global paused snapshot for the audio callback:
+     * follows manual, focus and auto pause of the global
+     * instance only, and clears on resume. */
+    dk_qol_pause_init(dk_qol_pause_global());
+    check(!dk_qol_pause_global_is_paused(),
+          "global snapshot: unpaused at init");
+    dk_qol_pause_set_paused(dk_qol_pause_global(), true);
+    check(dk_qol_pause_global_is_paused(),
+          "global snapshot: manual pause publishes");
+    dk_qol_pause_resume(dk_qol_pause_global());
+    dk_qol_pause_focus_lost(dk_qol_pause_global());
+    check(dk_qol_pause_global_is_paused(),
+          "global snapshot: focus pause publishes");
+    dk_qol_pause_focus_gained(dk_qol_pause_global());
+    check(!dk_qol_pause_global_is_paused(),
+          "global snapshot: resume clears");
+    dk_qol_pause_init(&p);
+    dk_qol_pause_set_paused(&p, true);
+    check(!dk_qol_pause_global_is_paused(),
+          "global snapshot: local instance does not publish");
 }
 
 /* ---------------------------------------------------------------- */
@@ -267,8 +288,9 @@ static void test_saves(const char *parent)
           !dk_qol_slot_valid(dk_qol_slot_manual(0)) &&
           dk_qol_slot_valid(dk_qol_slot_quick()) &&
           dk_qol_slot_valid(dk_qol_slot_auto(3)) &&
-          !dk_qol_slot_valid(dk_qol_slot_auto(4)),
-          "slot validation 8 manual + quick + 3 auto");
+          !dk_qol_slot_valid(dk_qol_slot_auto(4)) &&
+          dk_qol_slot_valid(dk_qol_slot_backup()),
+          "slot validation 8 manual + quick + 3 auto + backup");
     check(dk_qol_slot_from_list_index(0).index == 1 &&
           dk_qol_slot_from_list_index(8).kind == DK_QOL_SLOT_QUICK &&
           dk_qol_slot_from_list_index(11).kind == DK_QOL_SLOT_AUTO &&
@@ -284,6 +306,10 @@ static void test_saves(const char *parent)
                                 dir, sizeof(dir)) == DK_QOL_SAVE_OK &&
           strstr(dir, "slot2") != NULL,
           "slot2 in slot2/ subdir");
+    check(dk_qol_saves_slot_dir(base, dk_qol_slot_backup(),
+                                dir, sizeof(dir)) == DK_QOL_SAVE_OK &&
+          strstr(dir, "pre-load-backup") != NULL,
+          "pre-load backup in pre-load-backup/ subdir");
 
     /* Empty base: list all absent, read not found. */
     check(dk_qol_saves_list(base, metas) == DK_QOL_TOTAL_SLOTS &&
@@ -303,6 +329,16 @@ static void test_saves(const char *parent)
                             &meta) == DK_QOL_SAVE_OK &&
           memcmp(&g_data, &g_back, sizeof(g_data)) == 0,
           "slot2 trio round-trips byte-identical");
+    /* Pre-load backup holds a trio byte-identical and is
+     * not one of the 12 listed slots. */
+    check(dk_qol_saves_write(base, dk_qol_slot_backup(), &g_data,
+                             "Before loading another slot", t0) ==
+              DK_QOL_SAVE_OK &&
+          dk_qol_saves_read(base, dk_qol_slot_backup(), &g_back,
+                            NULL) == DK_QOL_SAVE_OK &&
+          memcmp(&g_data, &g_back, sizeof(g_data)) == 0 &&
+          dk_qol_saves_list(base, metas) == DK_QOL_TOTAL_SLOTS,
+          "pre-load backup trio round-trips, list stays 12");
     check(meta.exists && meta.trio_complete && meta.checksum_ok &&
           meta.has_meta_file && meta.timestamp == t0 &&
           strcmp(meta.label, "before palace") == 0 &&

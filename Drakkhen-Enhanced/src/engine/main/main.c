@@ -1150,6 +1150,11 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
      * keyboard refresh, as the original callback ran after
      * its input handlers. */
     engine_pointer_timer_update(st, passive);
+    /* Modal waits only pump: redraw a moved pointer on
+     * the presented framebuffer now, or it stays frozen
+     * at its old spot until the wait ends (OS cursor is
+     * hidden).  No-op when unmoved / nothing presented. */
+    dk_eng_pointer_fb_refresh(st);
 }
 
 void dk_input_pump(dk_engine_state_t *st)
@@ -1611,7 +1616,9 @@ int dk_engine_run_frames(dk_engine_state_t *st, int n)
  * top-right every top-level frame. */
 static dk_qol_map_t g_qol_map;
 static int g_qol_map_ready;
-static int g_qol_overlay; /* 0 none,1 party,2 log,3 spells,4 journal,5 inventory,6 manual,7 saves */
+static int g_qol_overlay; /* 0 none,1 party,2 log,3 spells,4 journal,5 inventory,6 manual,7 saves,8 settings */
+static int g_qol_settings_cursor;
+static int g_qol_in_0d1e; /* indoor/individual loop: panels+pause gate it too */
 static qol_save_panel_t g_qol_save_panel;
 static dk_qol_slot_meta_t g_qol_save_metas[DK_QOL_TOTAL_SLOTS];
 static qol_autosave_state_t g_qol_autosave = { -1 };
@@ -1646,7 +1653,7 @@ static int qol_panel_open(void)
      * panels: arrows/clicks used to travel, deploy and
      * fight blind behind them.  The party overview is a
      * small glance panel and deliberately stays live. */
-    return (g_qol_overlay >= 2 && g_qol_overlay <= 7) ||
+    return (g_qol_overlay >= 2 && g_qol_overlay <= 8) ||
            dk_qol_map_visible(&g_qol_map);
 }
 
@@ -1659,6 +1666,8 @@ static void qol_reset_session(void)
     g_qol_map_ready = 1; /* clear fog; do not load a sidecar */
     g_qol_map_path[0] = '\0';
     g_qol_overlay = 0;
+    g_qol_settings_cursor = 0;
+    g_qol_in_0d1e = 0;
     qol_save_panel_init(&g_qol_save_panel);
     memset(g_qol_save_metas, 0, sizeof(g_qol_save_metas));
     qol_autosave_state_init(&g_qol_autosave);
@@ -1923,6 +1932,37 @@ static void qol_load_slot(dk_engine_state_t *st, int list_index)
         return;
     }
     result = dk_qol_saves_read(g_game_dir, slot, data, NULL);
+    if (result == DK_QOL_SAVE_OK &&
+        !(slot.kind == DK_QOL_SLOT_MANUAL && slot.index == 1)) {
+        /* Staging overwrites the stock trio (slot 1) with
+         * no undo: back the current stock trio up first
+         * (pre-load-backup/), and refuse the load if that
+         * backup cannot be written -- never destroy the
+         * current party to load another one.  An absent or
+         * unreadable stock trio has nothing good to back
+         * up, so loading over it stays possible. */
+        dk_qol_save_data_t *stock = malloc(sizeof(*stock));
+        if (!stock) {
+            result = DK_QOL_SAVE_ERR_IO;
+        } else {
+            if (dk_qol_saves_read(g_game_dir,
+                                  dk_qol_slot_manual(1),
+                                  stock, NULL) == DK_QOL_SAVE_OK)
+                result = dk_qol_saves_write(
+                    g_game_dir, dk_qol_slot_backup(), stock,
+                    "Before loading another slot", 0);
+            free(stock);
+        }
+        if (result != DK_QOL_SAVE_OK) {
+            (void)snprintf(msg, sizeof(msg),
+                           "Load refused: backup failed: %s",
+                           dk_qol_saves_result_str(result));
+            qol_save_panel_message(msg);
+            qol_refresh_save_metas();
+            free(data);
+            return;
+        }
+    }
     if (result == DK_QOL_SAVE_OK)
         result = dk_qol_saves_write(g_game_dir,
                                     dk_qol_slot_manual(1), data,
@@ -1937,8 +1977,13 @@ static void qol_load_slot(dk_engine_state_t *st, int list_index)
         return;
     }
     qol_stage_slot_fog(slot); /* Per-slot fog */
-    (void)snprintf(msg, sizeof(msg), "Loading %s (now stock save)",
-                   qol_save_slot_label(list_index));
+    if (slot.kind == DK_QOL_SLOT_MANUAL && slot.index == 1)
+        (void)snprintf(msg, sizeof(msg), "Loading %s",
+                       qol_save_slot_label(list_index));
+    else
+        (void)snprintf(msg, sizeof(msg),
+                       "Loading %s (old save in pre-load-backup)",
+                       qol_save_slot_label(list_index));
     qol_save_panel_message(msg);
     g_qol_overlay = 0;
     dk_eng_FUN_13ad_0d84(st, 1, g_game_dir);
@@ -2091,7 +2136,18 @@ static void qol_handle_panel_click(dk_engine_state_t *st, int button,
                                    int x, int y)
 {
     qol_ensure_panels(st);
-    if (g_qol_overlay < 3 || g_qol_overlay > 7)
+    /* Log/map/journal: any click closes (they have no
+     * clickable rows; clicks used to do nothing at all,
+     * leaving ESC/keyboard as the only way out). */
+    if (dk_qol_map_visible(&g_qol_map)) {
+        dk_qol_map_set_visible(&g_qol_map, 0);
+        return;
+    }
+    if (g_qol_overlay == 2 || g_qol_overlay == 4) {
+        qol_close_overlay();
+        return;
+    }
+    if (g_qol_overlay < 3 || g_qol_overlay > 8)
         return; /* log/map: clicks suppressed, keys close */
     if (button != 1 || !qol_panel_point_inside(x, y)) {
         qol_close_overlay();
@@ -2121,6 +2177,20 @@ static void qol_handle_panel_click(dk_engine_state_t *st, int button,
     } else if (g_qol_overlay == 7) {
         qol_save_panel_click_row(&g_qol_save_panel,
                                  qol_save_panel_row_at(x, y));
+    } else if (g_qol_overlay == 8) {
+        int row = qol_settings_panel_row_at(x, y);
+        if (row >= 0) {
+            qol_settings_t next = *qol_settings_current();
+            char msg[64];
+            g_qol_settings_cursor = row;
+            if (qol_settings_panel_adjust(&next, row, 0)) {
+                qol_settings_set_current(&next);
+                if (qol_settings_panel_format_row(
+                        msg, sizeof(msg),
+                        qol_settings_current(), row) > 0)
+                    dk_qol_log_capture(msg);
+            }
+        }
     }
 }
 
@@ -2286,6 +2356,36 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
         return 1;
     }
 
+    if (g_qol_overlay == 8) {
+        if (key == DRAK_KEY_ESCAPE || key == 'o' || key == 'O') {
+            g_qol_overlay = 0;
+            return 1;
+        }
+        if (key == DRAK_KEY_UP)
+            g_qol_settings_cursor =
+                (g_qol_settings_cursor + QOL_SETTINGS_PANEL_ROWS - 1) %
+                QOL_SETTINGS_PANEL_ROWS;
+        else if (key == DRAK_KEY_DOWN)
+            g_qol_settings_cursor =
+                (g_qol_settings_cursor + 1) % QOL_SETTINGS_PANEL_ROWS;
+        else if (key == DRAK_KEY_LEFT || key == DRAK_KEY_RIGHT ||
+                 key == DRAK_KEY_RETURN) {
+            qol_settings_t next = *qol_settings_current();
+            char msg[64];
+            int dir = key == DRAK_KEY_LEFT ? -1
+                    : key == DRAK_KEY_RIGHT ? 1 : 0;
+            if (qol_settings_panel_adjust(
+                    &next, g_qol_settings_cursor, dir)) {
+                qol_settings_set_current(&next);
+                if (qol_settings_panel_format_row(
+                        msg, sizeof(msg), qol_settings_current(),
+                        g_qol_settings_cursor) > 0)
+                    dk_qol_log_capture(msg);
+            }
+        }
+        return 1;
+    }
+
     /* ESC closes the non-modal overlays (party, log,
      * map) too, not just the modal panels: ESC is the
      * universal "close this" key a modern player tries
@@ -2293,7 +2393,8 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
      * ESC handler with the overlay still on screen.  Only
      * consumed while an overlay is actually open, so plain
      * ESC in the game keeps its original meaning. */
-    if (key == DRAK_KEY_ESCAPE && g_qol_top_level_pump &&
+    if (key == DRAK_KEY_ESCAPE &&
+        (g_qol_top_level_pump || g_qol_in_0d1e) &&
         (g_qol_overlay == 1 || g_qol_overlay == 2 ||
          dk_qol_map_visible(&g_qol_map))) {
         g_qol_overlay = 0;
@@ -2305,12 +2406,13 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
      * other than the panel-switch keys are consumed, like
      * the modal panels: spell hotkeys, F1-F4 and wait used
      * to act blind behind them. */
-    if (g_qol_top_level_pump &&
+    if ((g_qol_top_level_pump || g_qol_in_0d1e) &&
         (g_qol_overlay == 2 || dk_qol_map_visible(&g_qol_map)) &&
         !(key == 'm' || key == 'M' || key == DRAK_KEY_TAB ||
           key == 'g' || key == 'G' || key == 'k' || key == 'K' ||
           key == 'f' || key == 'F' || key == 'p' || key == 'P' ||
-          key == 'e' || key == 'E' || key == 'a' || key == 'A'))
+          key == 'e' || key == 'E' || key == 'a' || key == 'A' ||
+          key == 'o' || key == 'O'))
         return 1;
 
     /* Nested-modal suppression: panel/map/wait keys
@@ -2319,12 +2421,19 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
      * pass through to the original modal instead of opening a
      * panel that cannot gate that loop, or advancing the clock
      * with wait.  Screenshot/pause/speed above/below still act. */
-    if (!g_qol_top_level_pump &&
+    /* Indoors (0d1e) panels/pause gate the loop itself
+     * (see dk_eng_FUN_1055_0d1e), so panel keys act there
+     * too; wait ('.') still must not advance the clock
+     * inside a nested loop.  Other nested modals
+     * (dialogue, character screen) keep passing through. */
+    if (!g_qol_top_level_pump && !g_qol_in_0d1e &&
         (key == 'm' || key == 'M' || key == DRAK_KEY_TAB ||
          key == 'g' || key == 'G' || key == 'k' || key == 'K' ||
          key == 'f' || key == 'F' || key == 'p' || key == 'P' ||
          key == 'e' || key == 'E' || key == 'a' || key == 'A' ||
-         key == '.'))
+         key == 'o' || key == 'O' || key == '.'))
+        return 0;
+    if (!g_qol_top_level_pump && key == '.')
         return 0;
     if (key == 'm' || key == 'M') {
         (void)dk_qol_map_handle_key(&g_qol_map, key);
@@ -2370,6 +2479,11 @@ static int qol_handle_key(dk_engine_state_t *st, int key)
     }
     if (key == 'a' || key == 'A') {
         qol_open_overlay(st, 7);
+        return 1;
+    }
+    if (key == 'o' || key == 'O') {
+        qol_open_overlay(st, 8);
+        g_qol_settings_cursor = 0;
         return 1;
     }
     if (key == '.') {
@@ -2448,6 +2562,9 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
     if (!fb)
         return;
     if (scene_fresh) {
+        /* Snapshot the scene without pointer pixels, or a
+         * gated frame resurrects a stale arrow. */
+        dk_eng_pointer_fb_erase();
         memcpy(g_qol_clean_fb, fb, DRAK_VIDEO_SIZE);
         /* The scene redraw does not clear the top strip, so
          * a PAUSED label from a gated frame can be baked
@@ -2459,6 +2576,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
         g_qol_clean_fb_ready = 1;
     } else if (g_qol_clean_fb_ready) {
         memcpy(fb, g_qol_clean_fb, DRAK_VIDEO_SIZE);
+        dk_eng_pointer_fb_invalidate();
     }
     qol_ensure_panels(st);
     if (dk_qol_map_set_position(&g_qol_map, (int)st->save_globals.x,
@@ -2467,15 +2585,21 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
         /* Persist fog sidecar on each newly visited
          * tile (max 1024 writes); it was loaded but never saved. */
         (void)dk_qol_map_save_file(&g_qol_map, g_qol_map_path);
-    /* Persistent compass, top-right. */
-    dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 292, 0, 28, 9,
-                   palette.background);
-    dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 294, 2,
-                   dk_qol_compass_label(st->save_globals.heading),
-                   palette.text, 1);
-    if (dk_qol_pause_is_paused(dk_qol_pause_global()))
+    /* Persistent compass, top-right (honours text scale). */
+    {
+        int cw = text_scale > 1 ? 56 : 28;
+        dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 320 - cw, 0,
+                       cw, 5 * text_scale + 4, palette.background);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 322 - cw, 2,
+                       dk_qol_compass_label(st->save_globals.heading),
+                       palette.text, text_scale);
+    }
+    if (dk_qol_pause_is_paused(dk_qol_pause_global())) {
+        dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 125, 0, 70,
+                       5 * text_scale + 4, palette.background);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 140, 2,
-                       "PAUSED", palette.selected, 1);
+                       "PAUSED", palette.selected, text_scale);
+    }
     if (settings->accessibility.high_contrast_overlays) {
         dk_qol_map_palette_t map_palette =
             dk_qol_map_default_palette();
@@ -2489,6 +2613,10 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
     } else {
         dk_qol_map_draw(&g_qol_map, fb, DRAK_VIDEO_W, DRAK_VIDEO_H);
     }
+    if (dk_qol_map_visible(&g_qol_map))
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 96, 192,
+                       "CLICK OR ESC CLOSES MAP", palette.heading,
+                       1);
     if (g_qol_overlay == 1) {
         dk_qol_member_t members[4];
         for (i = 0; i < 4; i++) {
@@ -2530,7 +2658,8 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
         dk_qol_fb_frame(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304,
                         184, palette.border);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 12,
-                       "MESSAGE LOG (G/ESC closes)", palette.heading, 1);
+                       "MESSAGE LOG (CLICK/G/ESC CLOSES)", palette.heading,
+                       text_scale);
         if (n == 0)
             dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 24,
                            "(no messages yet)", palette.disabled, 1);
@@ -2612,7 +2741,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
         dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304, 184, palette.background);
         dk_qol_fb_frame(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304, 184, palette.border);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 12,
-                       qol_manual_page_title(g_qol_manual_page), palette.heading, 1);
+                       qol_manual_page_title(g_qol_manual_page), palette.heading, text_scale);
         while (*body && row < 22) {
             char line[48]; int len = 0;
             while (body[len] && body[len] != '\n' && len < 47) len++;
@@ -2639,7 +2768,7 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                         184, palette.border);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 12,
                        "SAVE SLOTS (A/ESC closes)",
-                       palette.heading, 1);
+                       palette.heading, text_scale);
         for (i = 0; i < DK_QOL_TOTAL_SLOTS; i++) {
             char row[64];
             qol_save_panel_format_row(row, sizeof(row), i,
@@ -2660,6 +2789,44 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                        palette.heading, 1);
         dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 180,
                        g_qol_save_panel.message, palette.text, 1);
+    }
+
+    if (g_qol_overlay == 8) {
+        dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304,
+                       184, palette.background);
+        dk_qol_fb_frame(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 8, 8, 304,
+                        184, palette.border);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 12,
+                       "SETTINGS (O/ESC closes)", palette.heading,
+                       text_scale);
+        for (i = 0; i < QOL_SETTINGS_PANEL_ROWS; i++) {
+            char row[64];
+            if (qol_settings_panel_format_row(row, sizeof(row),
+                                              settings, i) > 0)
+                dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14,
+                               28 + i * 11, row,
+                               i == g_qol_settings_cursor
+                                   ? palette.selected : palette.text,
+                               1);
+        }
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 132,
+                       "UP/DOWN CHOOSE  LEFT/RIGHT CHANGE",
+                       palette.heading, 1);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 141,
+                       "CLICK A ROW TO CHANGE IT",
+                       palette.heading, 1);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 152,
+                       "KEYS: M MAP  G LOG  K SPELLS  F JOURNAL",
+                       palette.text, 1);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 161,
+                       "P PACK  E MANUAL  A SAVES  O SETTINGS",
+                       palette.text, 1);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 170,
+                       "TAB PARTY  . WAIT  F10 PAUSE  F12 SPEED",
+                       palette.text, 1);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H, 14, 181,
+                       "CHANGES APPLY NOW, SAVED ON QUIT",
+                       palette.disabled, 1);
     }
 
     if (g_qol_overlay == 0)
@@ -2712,13 +2879,22 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
             g_qol_overlay == 0) {
             const char *line = dk_qol_log_get_recent(log, 0);
             if (line) {
+                char shown[37];
+                int h = 5 * text_scale + 5;
+                (void)snprintf(shown, sizeof(shown), "%s", line);
                 dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                               8, 188, 304, 10, palette.background);
+                               8, 200 - h, 304, h,
+                               palette.background);
                 dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                               14, 190, line, palette.text, 1);
+                               14, 202 - h, shown, palette.text,
+                               text_scale);
             }
         }
     }
+    /* Pointer last: panels/map/log/pause/compass used to
+     * draw over the presented arrow, and gated frames
+     * never redrew it at all. */
+    dk_eng_pointer_fb_draw(st);
 }
 
 /* QoL frame steps shared by dk_engine_frame (headless
@@ -2737,6 +2913,20 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
 static int g_auto_frame;
 static int g_auto_cooldown[4];
 static int g_auto_defend_until, g_auto_last_party_hp = -1;
+static uint32_t g_auto_party_fingerprint;
+/* Reset every piece of auto-combat state.  Called from inside
+ * qol_auto_tick when the party identity changes (load/new
+ * party), so no panel/session code needs to know about it and
+ * a stale defend window/cooldown can never act on a party it
+ * was not earned with. */
+static void qol_auto_reset_state(uint32_t fingerprint)
+{
+    g_auto_frame = 0;
+    memset(g_auto_cooldown, 0, sizeof(g_auto_cooldown));
+    g_auto_defend_until = 0;
+    g_auto_last_party_hp = -1;
+    g_auto_party_fingerprint = fingerprint;
+}
 static void qol_auto_equip(dk_engine_state_t *st)
 {
     int i, j;
@@ -2761,18 +2951,24 @@ static void qol_auto_equip(dk_engine_state_t *st)
 static void qol_auto_tick(dk_engine_state_t *st)
 {
     int i, monsters = 0, total_hp = 0;
-    int weakest_member = -1, weakest_pct = 101, healer = -1;
     int weakest_monster = -1, weakest_monster_hp = 1 << 30;
+    uint32_t fingerprint =
+        qol_auto_combat_party_fingerprint(st->party_records);
+    if (fingerprint != g_auto_party_fingerprint) {
+        /* First tick, a load, or a new party: baseline only,
+         * no auto action this frame. */
+        qol_auto_reset_state(fingerprint);
+        for (i = 0; i < DK_PARTY_SIZE; i++)
+            total_hp += st->party_records[i].hp_cur;
+        g_auto_last_party_hp = total_hp;
+        return;
+    }
     for (i = 0; i < 4; i++) {
         dk_char_record_t *r = &st->party_records[i];
         if (g_auto_cooldown[i] > 0) g_auto_cooldown[i]--;
         total_hp += r->hp_cur;
-        if (r->hp_cur > 0 && r->hp_max > 0) {
-            int pct = r->hp_cur * 100 / r->hp_max;
-            if (pct < weakest_pct) { weakest_pct = pct; weakest_member = i; }
-            if (r->mp_cur >= 4 && healer < 0) healer = i;
-        }
-        if (st->monster_records[i].hp_cur > 0) {
+        if (st->monster_records[i].hp_cur > 0 &&
+            st->monster_records[i].unk_1c[6] == 0) {
             monsters++;
             if (st->monster_records[i].hp_cur < weakest_monster_hp) {
                 weakest_monster_hp = st->monster_records[i].hp_cur;
@@ -2784,27 +2980,57 @@ static void qol_auto_tick(dk_engine_state_t *st)
     if (g_auto_last_party_hp >= 0 && total_hp < g_auto_last_party_hp)
         g_auto_defend_until = g_auto_frame + 900;
     g_auto_last_party_hp = total_hp;
+    if (!qol_settings_current()->help.auto_combat)
+        return; /* auto_combat=0: no heal, no focus-fire */
     if (monsters == 0 || g_auto_frame >= g_auto_defend_until)
         return;
     qol_auto_equip(st);
-    if (weakest_member >= 0 && weakest_pct < 35 && healer >= 0 &&
-        g_auto_cooldown[healer] == 0) {
-        dk_char_record_t *h = &st->party_records[healer];
-        h->mp_cur = (uint8_t)(h->mp_cur - 4);
-        dk_eng_effect_slot_build_2(st, &st->party_records[weakest_member], 1);
-        g_auto_cooldown[healer] = 60;
-        dk_qol_log_capture("Auto-combat: HEALMIN cast");
+    /* Auto-heal: only a member who can actually cast HEALMIN
+     * (Magician/Priest, level, MP incl. half-cost flag, not
+     * acted/casting, cooldown expired) heals the weakest member
+     * under 35% HP, for the spell's real 4 HP (the item path
+     * effect_slot_build_2 healed 8 and any class could do it).
+     * The cast pose (+0x40 = 0x0F facing lock, direction/frame
+     * reset), cast sound, acted flag and cooldown are all set,
+     * and the healer's selected spell/weapon mode and target
+     * link are left exactly as the player set them; the pose
+     * clears through the normal animation tick. */
+    {
+        int target_member = -1;
+        int healer = qol_autoheal_pick(st->party_records,
+                                       g_auto_cooldown,
+                                       &target_member);
+        if (healer >= 0 && target_member >= 0) {
+            dk_char_record_t *h = &st->party_records[healer];
+            dk_char_record_t *t = &st->party_records[target_member];
+            const dk_qol_spell_info_t *info =
+                dk_qol_spell_info(DK_SPELL_HEALMIN);
+            int cost = info ? info->mp_cost : 4;
+            int amount = info ? info->amount : 4;
+            if ((h->effect_flags & 0x00080000u) != 0) cost >>= 1;
+            h->mp_cur = (uint8_t)(h->mp_cur - cost);
+            qol_autoheal_cast_pose(h, t);
+            dk_eng_sound_event(st, 0x17); /* cast sound (1b21) */
+            dk_eng_FUN_170e_07ed(st, t, amount); /* HEALMIN: 4 HP */
+            h->effect_flags |= 0x00800000u; /* acted */
+            h->unk_5d[2] = 0; /* no stale target link */
+            g_auto_cooldown[healer] = QOL_AUTOHEAL_COOLDOWN_FRAMES;
+            dk_qol_log_capture("Auto-combat: HEALMIN cast");
+        }
     }
     if (weakest_monster >= 0) {
         dk_char_record_t *m = &st->monster_records[weakest_monster];
         for (i = 0; i < DK_PARTY_SIZE; i++) {
             dk_char_record_t *r = &st->party_records[i];
             if (r->hp_cur == 0 || g_auto_cooldown[i] > 0) continue;
+            if (r->unk_1c[6] != 0) continue;
             if ((r->effect_flags & 0x00800000u) != 0) continue;
+            if ((r->effect_flags & DK_EFF_STATUS_ACTIVE) != 0)
+                continue; /* mid-cast: do not steal the action */
             r->effect_flags |= 0x10u;
             dk_eng_FUN_1c82_1537(st, i, r, (int)m->sprite_x + 0x40,
                                  (int)m->sprite_y + 5);
-            g_auto_cooldown[i] = ((r->class_mask & 0xF) * 2 + 5) - (r->level / 4);
+            g_auto_cooldown[i] = qol_auto_combat_cooldown(r);
             if (g_auto_cooldown[i] < 5) g_auto_cooldown[i] = 5;
         }
     }
@@ -4980,8 +5206,10 @@ void dk_eng_FUN_1055_0ca7(dk_engine_state_t *st)
 void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
 {
     int iVar1 = 0, iVar2 = 0, uVar3 = 1;
+    int qol_gated_snapshot = 0;
     if (!st)
         return;
+    g_qol_in_0d1e = 1; /* panels/pause/auto work indoors */
     dg_set_u16(st, 0x030A, (uint16_t)(dg_u16(st, 0x030A) | 0x10u));
     dk_eng_FUN_1055_0c4b(st);
     dk_set_overlay_mode(0);
@@ -5018,6 +5246,25 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
             dk_input_pump(st);
         if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
             goto epilogue;
+        /* QoL gate indoors: an open panel/map/log or
+         * F10 pause freezes the interior tick/dispatch
+         * exactly as at top level (keys/clicks still pump
+         * above, so it can always be closed/resumed).
+         * First gated frame snapshots the interior scene;
+         * later ones restore it under the panel. */
+        if (qol_panel_open() ||
+            dk_qol_pause_is_paused(dk_qol_pause_global())) {
+            qol_draw_overlays(st, qol_gated_snapshot ? 0 : 1);
+            qol_gated_snapshot = 1;
+            drak_present();
+            drak_input_wait_sleep_ms(10);
+            continue;
+        }
+        qol_gated_snapshot = 0;
+        /* Auto defence tick indoors too: it only
+         * ran on top-level frames, so the party never
+         * fought back inside buildings/individual mode. */
+        qol_auto_tick(st);
         dk_eng_FUN_1055_0395(st);
         if ((dg_u16(st, 0x02FE) & 0xFu) == 0 && st->unk_04b6 == 0)
             dk_eng_FUN_1055_0ca7(st);
@@ -5051,6 +5298,7 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
             {
                 uint8_t *fb = drak_framebuffer();
                 if (fb) {
+                    dk_eng_pointer_fb_erase();
                     if (param == -1 || param == 0xFFFF) {
                         dk_qol_fb_rect(fb, DRAK_VIDEO_W,
                                        DRAK_VIDEO_H,
@@ -5061,6 +5309,7 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
                                        16, 1);
                     }
                     qol_draw_hover_label(st, fb);
+                    dk_eng_pointer_fb_draw(st);
                     drak_present();
                 }
             }
@@ -5073,6 +5322,7 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
      * returns above used to skip it, leaving 030a bit 0x10 set and
      * the overlay at 0. */
 epilogue:
+    g_qol_in_0d1e = 0;
     dk_set_overlay_mode(0x40);
     dk_eng_FUN_22db_14e8(st);
     dg_set_u16(st, 0x032A, 0);

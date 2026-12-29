@@ -264,6 +264,8 @@ static bool apply_pair(qol_settings_t *s, const char *key,
         (void)parse_bool(value, &s->help.auto_pause);
     else if (strcmp(key, "autosave_enabled") == 0)
         (void)parse_bool(value, &s->help.autosave_enabled);
+    else if (strcmp(key, "auto_combat") == 0)
+        (void)parse_bool(value, &s->help.auto_combat);
     else
         return false; /* unknown key (forward compatibility) */
     return true;
@@ -594,7 +596,8 @@ bool qol_settings_save(const char *path,
             "friendly_protection=%d\n"
             "wait_ticks=%d\n"
             "auto_pause=%d\n"
-            "autosave_enabled=%d\n",
+            "autosave_enabled=%d\n"
+            "auto_combat=%d\n",
             s.graphics.aspect_mode,
             s.graphics.linear_filter ? 1 : 0,
             s.graphics.brightness_percent,
@@ -630,7 +633,8 @@ bool qol_settings_save(const char *path,
             s.help.friendly_protection ? 1 : 0,
             s.help.wait_ticks,
             s.help.auto_pause ? 1 : 0,
-            s.help.autosave_enabled ? 1 : 0);
+            s.help.autosave_enabled ? 1 : 0,
+            s.help.auto_combat ? 1 : 0);
     for (i = 0; ok && i < QOL_ACTION_COUNT; i++) {
         char name[16];
         if (!qol_controls_key_name(s.controls.key_binding[i],
@@ -672,7 +676,7 @@ static qol_settings_t g_current = {
     { 0, false, false },
     { 100, 100, 100, 100, 100, 100, 100, 2 },
     { false, false, 1, 0, false },
-    { true, 100, true, 60, true, false } /* autosave off */
+    { true, 100, true, 60, true, false, true } /* autosave off */
 };
 static bool g_current_ready = true;
 
@@ -776,4 +780,115 @@ void qol_settings_reset_current(void)
     qol_settings_defaults(&g_current);
     g_current_ready = true;
     publish_audio_settings();
+}
+
+/* ---- in-game settings panel ---- */
+
+int qol_settings_panel_format_row(char *buf, size_t cap,
+                                  const qol_settings_t *settings,
+                                  int row)
+{
+    if (!buf || cap == 0 || !settings ||
+        row < 0 || row >= QOL_SETTINGS_PANEL_ROWS)
+        return -1;
+    switch (row) {
+    case 0:
+        return snprintf(buf, cap, "TEXT SIZE: %s",
+                        settings->accessibility.overlay_text_scale > 1
+                            ? "LARGE" : "NORMAL");
+    case 1:
+        return snprintf(buf, cap, "HIGH CONTRAST PANELS: %s",
+                        settings->accessibility.high_contrast_overlays
+                            ? "ON" : "OFF");
+    case 2:
+        return snprintf(buf, cap, "AUTO-PAUSE LOW HP: %s",
+                        settings->help.auto_pause ? "ON" : "OFF");
+    case 3:
+        return snprintf(buf, cap, "AUTOSAVE: %s",
+                        settings->help.autosave_enabled ? "ON" : "OFF");
+    case 4:
+        return snprintf(buf, cap, "STICKY BUTTONS: %s",
+                        settings->accessibility.sticky_buttons
+                            ? "ON" : "OFF");
+    case 5:
+        return snprintf(buf, cap, "MESSAGE STAYS: %d SEC",
+                        settings->accessibility
+                            .message_persistence_seconds);
+    case 6:
+        return snprintf(buf, cap, "MASTER VOLUME: %d%%",
+                        settings->master_volume);
+    case 7:
+        return snprintf(buf, cap, "MUTE: %s",
+                        settings->mute ? "ON" : "OFF");
+    default:
+        return snprintf(buf, cap, "FRIENDLY PROTECTION: %s",
+                        settings->help.friendly_protection
+                            ? "ON" : "OFF");
+    }
+}
+
+bool qol_settings_panel_adjust(qol_settings_t *settings,
+                               int row, int dir)
+{
+    if (!settings || row < 0 || row >= QOL_SETTINGS_PANEL_ROWS)
+        return false;
+    if (dir < -1) dir = -1;
+    if (dir > 1) dir = 1;
+    switch (row) {
+    case 0:
+        settings->accessibility.overlay_text_scale =
+            dir < 0 ? 1
+            : dir > 0 ? 2
+            : settings->accessibility.overlay_text_scale > 1 ? 1 : 2;
+        break;
+    case 1:
+        settings->accessibility.high_contrast_overlays =
+            !settings->accessibility.high_contrast_overlays;
+        break;
+    case 2:
+        settings->help.auto_pause = !settings->help.auto_pause;
+        break;
+    case 3:
+        settings->help.autosave_enabled =
+            !settings->help.autosave_enabled;
+        break;
+    case 4:
+        settings->accessibility.sticky_buttons =
+            !settings->accessibility.sticky_buttons;
+        break;
+    case 5: {
+        static const int steps[] = { 0, 3, 5, 10 };
+        int cur = settings->accessibility
+                      .message_persistence_seconds;
+        int i, idx = 0;
+        for (i = 0; i < 4; i++)
+            if (steps[i] == cur)
+                idx = i;
+        idx = (idx + (dir < 0 ? 3 : 1)) % 4;
+        settings->accessibility.message_persistence_seconds =
+            steps[idx];
+        break;
+    }
+    case 6:
+        settings->master_volume += (dir < 0 ? -10 : 10);
+        break;
+    case 7:
+        settings->mute = !settings->mute;
+        break;
+    default:
+        settings->help.friendly_protection =
+            !settings->help.friendly_protection;
+        break;
+    }
+    qol_settings_sanitize(settings);
+    return true;
+}
+
+int qol_settings_panel_row_at(int x, int y)
+{
+    int row;
+    if (x < 8 || x >= 8 + 304 || y < 28)
+        return -1;
+    row = (y - 28) / 11;
+    return row < QOL_SETTINGS_PANEL_ROWS ? row : -1;
 }

@@ -2895,8 +2895,9 @@ static void test_139f(dk_engine_state_t *st)
         check(r == 1 && st->unk_1b0a == (uint16_t)(mute_before ^ 1u),
               "139f case 0 + F9: mute toggled, result kept");
     }
-    /* ESC tail runs after case 0 (quit confirm, N
-     * answer: no quit call, case result returned). */
+    /* Enhanced ESC closes the character screen after
+     * release (no quit confirm, member selection cleared,
+     * 0 returned so the driver leaves the screen). */
     reset_state(st);
     st->main_loop_flag = 1;
     st->pointer_state.buttons_b = 0;
@@ -2907,9 +2908,9 @@ static void test_139f(dk_engine_state_t *st)
         pump_seq(seq_esc, 2);
         g_pump_clears_scancode = 1;
         r = dk_eng_FUN_1b20_139f(st);
-        check(r == 1 && g_16a4_calls == quit_before &&
-                  g_pump_seq_pos >= 2,
-              "139f case 0 + ESC: quit confirm ran, N keeps screen");
+        check(r == 0 && g_16a4_calls == quit_before &&
+                  st->main_loop_flag == 0 && st->unk_0c9e == 0,
+              "139f case 0 + ESC: screen closes, no quit confirm");
     }
 
     /* Case 0 non-sell (not in a shop): 0f88 returns 0, screen

@@ -12,6 +12,7 @@
 #endif
 
 #include "drakkhen/platform.h"
+#include "drakkhen/qol_pause.h"
 #include "drakkhen/qol_settings.h"
 #include "drakkhen/script_input.h"
 
@@ -325,6 +326,7 @@ void drak_sound_play_song(int song_id) {
 }
 
 void drak_sound_tick(void) {
-    if (g_sound)
+    /* Paused: sequencers freeze, as in the SDL2 callback. */
+    if (g_sound && !dk_qol_pause_global_is_paused())
         dk_sound_engine_tick(g_sound);
 }

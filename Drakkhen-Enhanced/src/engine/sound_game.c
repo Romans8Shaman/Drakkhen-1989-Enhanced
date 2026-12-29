@@ -271,11 +271,15 @@ void dk_sound_load_bank(dk_engine_state_t *eng, const char *game_dir,
     bool ok;
 
     if (!first_load(eng)) {
-        /* Stop the current music (skipped on the first load). */
+        /* Stop the current music (skipped on the first load),
+         * and any sounding SFX/song with it, so a bank
+         * change cannot leave the old area's effect droning
+         * over the new music. */
         if (is_adlib(eng))
             (void)drak_sound_music_cmd(0, 0, 0x40);
         else
             (void)drak_sound_music_cmd(0, 0, 0x41);
+        (void)drak_sound_sfx_cmd(0, 0, 0x40);
     } else {
         clear_first_load(eng);
     }
@@ -374,13 +378,25 @@ void dk_sound_load_bank_index(dk_engine_state_t *eng, const char *game_dir,
     dk_sound_load_bank(eng, game_dir, DK_FILE_MUSIC, chunk);
 }
 
-/* 28f9:022a -- stop the music. */
+/* Stop every SFX voice (AdLib AH=0C stop / speaker SFX
+ * stop).  Songs play through the SFX layer on AdLib, so a
+ * music stop or a sound mute that only stopped the music
+ * voices left the current song/effect droning on -- the
+ * reported buzz that mute/stop did not silence. */
+static void stop_sfx(void)
+{
+    (void)drak_sound_sfx_cmd(0, 0, 0x40);
+}
+
+/* 28f9:022a -- stop the music (and, in this port, any
+ * sounding SFX/song with it: see stop_sfx). */
 void dk_sound_stop_music(dk_engine_state_t *eng)
 {
     if (is_adlib(eng))
         (void)drak_sound_music_cmd(0, 0, 0x40);
     else
         (void)drak_sound_music_cmd(0, 0, 0x41);
+    stop_sfx();
 }
 
 /* 28f9:0254 -- 1-byte `retf` stub (empty). */
@@ -514,6 +530,8 @@ void dk_sound_options_screen(dk_engine_state_t *eng)
             dk_sound_stop_music(eng);
     } else if (sc == 0x3C) { /* F2: toggle sound mute */
         eng->unk_1b09 = (uint8_t)(eng->unk_1b09 ^ 1u);
+        if (sound_muted(eng))
+            stop_sfx(); /* muting silences what is sounding */
     } else if (sc == 0x3D) { /* F3: volume screen */
         dk_sound_volume_screen(eng);
     }
@@ -588,7 +606,15 @@ void dk_sound_toggle_mute(dk_engine_state_t *eng)
     eng->unk_1b0a = (uint16_t)(eng->unk_1b0a ^ 1u);
     eng->unk_1b09 = (uint8_t)(eng->unk_1b09 ^ 1u);
     if (music_muted(eng)) {
-        dk_sound_stop_music(eng);
+        dk_sound_stop_music(eng); /* also silences SFX */
+    } else if (sound_muted(eng)) {
+        /* Flags were out of sync: this flip muted sound
+         * while unmuting music, so silence the SFX too. */
+        stop_sfx();
+        if (is_adlib(eng))
+            (void)drak_sound_music_cmd(0, 0, 0xA0);
+        else
+            (void)drak_sound_music_cmd(0, 0, 0xA1);
     } else if (is_adlib(eng)) {
         (void)drak_sound_music_cmd(0, 0, 0xA0);
         if (qol_settings_current()->sound

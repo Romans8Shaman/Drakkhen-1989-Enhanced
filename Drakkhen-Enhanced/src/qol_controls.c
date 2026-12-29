@@ -61,6 +61,7 @@ bool qol_controls_key_reserved(int key)
     case 'p': case 'P': /* pack */
     case 'e': case 'E': /* manual */
     case 'a': case 'A': /* save slots */
+    case 'o': case 'O': /* settings panel */
     case 's': case 'S': /* save panel save */
     case 'l': case 'L': /* save panel load */
     case 'q': case 'Q': /* save panel quicksave */

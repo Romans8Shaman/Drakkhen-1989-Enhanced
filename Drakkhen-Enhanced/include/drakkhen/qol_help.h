@@ -23,6 +23,8 @@ typedef struct {
     int wait_ticks; /* clock ticks per . press, 1..600 */
     bool auto_pause; /* Low-HP/death auto-pause */
     bool autosave_enabled; /* Opt-in, default off */
+    bool auto_combat; /* Counterattack + auto-heal/focus-fire;
+                       * auto_combat=0 in cfg disables all three */
 } qol_help_settings_t;
 void qol_help_defaults(qol_help_settings_t *out);
 void qol_help_sanitize(qol_help_settings_t *s);
@@ -117,6 +119,51 @@ int qol_friendly_identity_key(int attacker_index, int slot,
 typedef struct { int clock_a; int clock_tick; int hours_crossed; } qol_wait_result_t;
 qol_wait_result_t qol_wait_advance(int clock_a, int clock_tick,
                                    const int limits[9], int ticks);
+
+/* Enhanced auto-combat helpers (pure, no RNG/state): the
+ * counterattack in combat.c and the auto-heal in main.c share
+ * these gates so they can be regression-tested without a frame.
+ * Record fields used: +0x22 state byte (unk_1c[6], 0 = active),
+ * +0x20 cannot-act timer (unk_1c[4..5]), +0x59 attack countdown
+ * (unk_59[0]), direction bytes +0x3C/+0x3D, frame +0x3E and
+ * animation state/count +0x3F/+0x40 (unk_3f[0]/[1]). */
+#define QOL_AUTOHEAL_THRESHOLD_PCT 35
+#define QOL_AUTOHEAL_COOLDOWN_FRAMES 60
+/* Melee-ready: living, active, weapon mode, empty-handed or a
+ * real non-bow held weapon, not already acted/casting, attack
+ * countdown expired, and the monster inside sprite-rect melee
+ * range (half-widths/heights plus a small weapon-reach slack).
+ * A far-away or spell-mode member is left to the player's order
+ * (or auto-combat's move-to-target order), never teleports a hit. */
+bool qol_auto_combat_in_melee_range(const dk_char_record_t *member,
+                                    const dk_char_record_t *monster);
+bool qol_auto_combat_melee_ready(const dk_char_record_t *member,
+                                 const dk_char_record_t *monster);
+/* The 1c82:16f2 attack countdown, clamped so a high level or a
+ * corrupt class mask can never wrap it to a huge/zero wait. */
+int qol_auto_combat_cooldown(const dk_char_record_t *rec);
+/* Start the swing/cast pose the animation tick (1564:0db0)
+ * advances: face the target (1f9d:1f99 direction rule), reset
+ * previous-direction/frame, and set +0x40 to 10 (swing, as
+ * 1c82:16f2 does) or 0x0F (cast facing lock, as 170e:03c6). */
+void qol_auto_combat_swing_pose(dk_char_record_t *member,
+                                const dk_char_record_t *target);
+void qol_autoheal_cast_pose(dk_char_record_t *healer,
+                            const dk_char_record_t *target);
+/* Pick an auto-heal: weakest living member under the threshold
+ * and the first healer who can actually cast HEALMIN (class
+ * mask + minimum level from the spell table -- Drakkhen has no
+ * separate known-spells list -- MP cost with the half-cost flag,
+ * alive/active, not acted/casting, cooldown expired).  Returns
+ * the healer index and sets *target_out, or -1 (target -1). */
+int qol_autoheal_pick(const dk_char_record_t party[DK_PARTY_SIZE],
+                      const int cooldown[DK_PARTY_SIZE],
+                      int *target_out);
+/* Identity fingerprint of the party (names/classes/maxima, not
+ * current HP/MP): a change means a load/new party, so stale
+ * auto-combat frame/cooldown/defend state must reset. */
+uint32_t qol_auto_combat_party_fingerprint(
+    const dk_char_record_t party[DK_PARTY_SIZE]);
 
 #ifdef __cplusplus
 }

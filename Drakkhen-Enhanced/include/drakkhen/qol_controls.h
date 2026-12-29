@@ -68,7 +68,7 @@ typedef struct {
 void qol_controls_defaults(qol_controls_t *out);
 /* Clamp ranges and make key bindings distinct:
  * invalid bindings and bindings to reserved QoL keys (M map,
- * G log, K spells, F journal, P pack, E manual, A save slots,
+ * G log, K spells, F journal, P pack, E manual, A save slots, O settings,
  * D/U/T/R pack
  * actions, '.' wait, Tab party, F10 pause, F12 speed,
  * PrintScreen screenshot) revert; for a duplicate the first

@@ -991,6 +991,11 @@ static void dk_input_pump_internal(dk_engine_state_t *st, int passive)
      * keyboard refresh, as the original callback ran after
      * its input handlers. */
     engine_pointer_timer_update(st, passive);
+    /* Modal waits only pump: redraw a moved pointer on
+     * the presented framebuffer now, or it stays frozen
+     * at its old spot until the wait ends (OS cursor is
+     * hidden).  No-op when unmoved / nothing presented. */
+    dk_eng_pointer_fb_refresh(st);
 }
 
 void dk_input_pump(dk_engine_state_t *st)

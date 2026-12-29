@@ -111,6 +111,111 @@ int main(int argc, char **argv)
       CHECK(w2.clock_a==1 && w2.clock_tick==0 && w2.hours_crossed==1);
       w2=qol_wait_advance(8,60,lim,1);
       CHECK(w2.clock_a==0 && w2.clock_tick==0 && w2.hours_crossed==1); }
+    /* Auto-combat gates: counterattack readiness, cooldown,
+     * swing/cast pose, HEALMIN pick, party fingerprint. */
+    {
+        dk_char_record_t party[DK_PARTY_SIZE], mon;
+        int cd[DK_PARTY_SIZE] = {0,0,0,0};
+        int target = -2, i2;
+        for (i2 = 0; i2 < DK_PARTY_SIZE; i2++) {
+            memset(&party[i2], 0, sizeof(party[i2]));
+            memcpy(party[i2].name, "MEMBER", 7);
+            party[i2].name[0] = (char)('A' + i2);
+            party[i2].hp_cur = party[i2].hp_max = 20;
+            party[i2].mp_cur = party[i2].mp_max = 20;
+            party[i2].level = 5;
+            party[i2].class_mask = 1; /* Fighter */
+            party[i2].sprite_x = 100; party[i2].sprite_y = 100;
+            party[i2].unk_32[2] = party[i2].unk_32[3] = 8;
+            party[i2].held_weapon_slot = DK_HELD_EMPTY;
+            party[i2].effect_flags = 0x10u; /* weapon mode */
+        }
+        memset(&mon, 0, sizeof(mon));
+        mon.hp_cur = mon.hp_max = 20;
+        mon.sprite_x = 110; mon.sprite_y = 100;
+        mon.unk_32[2] = mon.unk_32[3] = 8;
+        CHECK(h.auto_combat); /* default on */
+        CHECK(qol_auto_combat_in_melee_range(&party[0], &mon));
+        CHECK(qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].sprite_x = 40; /* far away: no teleport hit */
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].sprite_x = 100;
+        party[0].effect_flags = 0; /* spell mode */
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].effect_flags = 0x10u | 0x00800000u; /* acted */
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].effect_flags = 0x10u | DK_EFF_STATUS_ACTIVE;
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].effect_flags = 0x10u;
+        party[0].unk_59[0] = 3; /* attack cooldown */
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].unk_59[0] = 0;
+        party[0].held_weapon_slot = 0;
+        party[0].items[0].id = 0x36; party[0].items[0].variant = 1;
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon)); /* bow */
+        party[0].items[0].variant = 0;
+        CHECK(qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].hp_cur = 0;
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        party[0].hp_cur = 20;
+        mon.hp_cur = 0;
+        CHECK(!qol_auto_combat_melee_ready(&party[0], &mon));
+        mon.hp_cur = 20;
+        /* Cooldown formula clamped, never wraps. */
+        party[0].class_mask = 8; party[0].level = 1;
+        CHECK(qol_auto_combat_cooldown(&party[0]) == 21);
+        party[0].class_mask = 1; party[0].level = 24;
+        CHECK(qol_auto_combat_cooldown(&party[0]) == 3);
+        party[0].class_mask = 0x0F; party[0].level = 1;
+        CHECK(qol_auto_combat_cooldown(&party[0]) == 30);
+        /* Swing pose faces target and starts the cycle. */
+        party[0].unk_3c[1] = 2; party[0].unk_3e = 7;
+        party[0].unk_3f[1] = 5;
+        qol_auto_combat_swing_pose(&party[0], &mon);
+        CHECK(party[0].unk_3c[0] == 2 && party[0].unk_3c[1] == 0 &&
+              party[0].unk_3e == 0 && party[0].unk_3f[1] == 10);
+        /* Auto-heal: weakest under 35%, only a real HEALMIN
+         * caster (Magician/Priest) is picked. */
+        party[0].hp_cur = 6; /* 30% of 20: weakest */
+        party[0].class_mask = 1; party[0].level = 5; /* Fighter */
+        party[1].class_mask = 1; /* Fighter, MP but wrong class */
+        party[2].class_mask = 8; /* Priest */
+        party[3].class_mask = 4; /* Magician */
+        CHECK(qol_autoheal_pick(party, cd, &target) == 2 &&
+              target == 0);
+        cd[2] = 10; /* priest on cooldown: magician steps in */
+        CHECK(qol_autoheal_pick(party, cd, &target) == 3 &&
+              target == 0);
+        cd[3] = 10;
+        CHECK(qol_autoheal_pick(party, cd, &target) == -1 &&
+              target == -1);
+        cd[2] = cd[3] = 0;
+        party[2].mp_cur = 3; party[3].mp_cur = 3; /* cost is 4 */
+        CHECK(qol_autoheal_pick(party, cd, &target) == -1);
+        party[2].effect_flags |= 0x00080000u; /* half cost: 2 */
+        CHECK(qol_autoheal_pick(party, cd, &target) == 2);
+        party[2].effect_flags &= ~0x00080000u;
+        party[2].mp_cur = 20; party[3].mp_cur = 20;
+        party[2].effect_flags |= 0x00800000u; /* acted */
+        CHECK(qol_autoheal_pick(party, cd, &target) == 3);
+        party[0].hp_cur = 7; /* exactly 35%: no heal */
+        CHECK(qol_autoheal_pick(party, cd, &target) == -1);
+        party[0].hp_cur = 6;
+        /* Cast pose: facing lock 0x0F, cycle reset. */
+        party[2].unk_3c[1] = 3; party[2].unk_3e = 4;
+        qol_autoheal_cast_pose(&party[2], &party[0]);
+        CHECK(party[2].unk_3c[1] == 0 && party[2].unk_3e == 0 &&
+              party[2].unk_3f[1] == 0x0F);
+        /* Fingerprint: stable under HP/MP change, changes with
+         * party identity (load/new party reset). */
+        {
+            uint32_t fp = qol_auto_combat_party_fingerprint(party);
+            party[0].hp_cur = 1; party[0].mp_cur = 0;
+            CHECK(qol_auto_combat_party_fingerprint(party) == fp);
+            party[0].name[0] = 'Z';
+            CHECK(qol_auto_combat_party_fingerprint(party) != fp);
+        }
+    }
     printf("qol_help %d checks %d fails\n",checks,fails);
     return fails?1:0;
 }

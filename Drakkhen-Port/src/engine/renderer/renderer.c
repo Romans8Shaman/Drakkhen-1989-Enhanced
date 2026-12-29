@@ -2481,7 +2481,140 @@ void dk_eng_renderer_clear_visible_page(void)
     fb = drak_framebuffer();
     if (fb)
         memset(fb, 0, DRAK_VIDEO_SIZE);
+    dk_eng_pointer_fb_invalidate();
     drak_present();
+}
+
+/* ---- pointer on the presented framebuffer ----
+ * Presents draw the pointer into the draw target, copy it to
+ * the framebuffer, then restore the target -- so the
+ * framebuffer keeps pointer pixels at the presented
+ * position, with the background under them saved here.
+ * Modal waits that only pump input (dialogue, character
+ * screen, menus) never re-present, so a moved mouse left
+ * the arrow frozen at its old spot (OS cursor hidden).
+ * dk_eng_pointer_fb_refresh() erases it there and redraws
+ * at the current position.  Callers that redraw the
+ * framebuffer themselves (Enhanced overlays) call
+ * dk_eng_pointer_fb_draw() last so the pointer sits on top
+ * of panels/map/log instead of under them; that recaptures
+ * the background, so a later refresh erases to panel
+ * pixels, never to a stale scene.  Refresh is a no-op
+ * until a present has committed a pointer, so it cannot
+ * flash a stale framebuffer before the first present. */
+static const char *const k_pointer_arrow[16] = {
+    "OOO........", "OXOO.......", "OXXOO......",
+    "OXXXOO.....", "OXXXXOO....", "OXXXXXOO...",
+    "OXXXXXXOO..", "OXXXXXXXOO.", "OXXXXXXXXO.",
+    "OXXXXXOOOO.", "OXXOXXOO...", "OXOOOXXOO..",
+    "OOO.OOXXOO.", ".....OOXXOO", "......OOXXO",
+    ".......OOOO"
+};
+static int g_fb_ptr_valid, g_fb_ptr_x, g_fb_ptr_y;
+static int g_fb_ptr_w, g_fb_ptr_h;
+static uint8_t g_fb_ptr_bg[16 * 16];
+/* Candidate recorded by pre_present, committed by the
+ * present paths once the pointer pixels reach the fb. */
+static int g_fb_ptr_cand_valid, g_fb_ptr_cand_x, g_fb_ptr_cand_y;
+static int g_fb_ptr_cand_w, g_fb_ptr_cand_h;
+static uint8_t g_fb_ptr_cand_bg[16 * 16];
+
+static void pointer_draw_into(uint8_t *dst, size_t dst_len,
+                              int w, int h)
+{
+    int ax, ay;
+    for (ay = 0; ay < 16 && ay < h; ay++)
+        for (ax = 0; ax < 11 && ax < w; ax++) {
+            size_t off = (size_t)ay * DRAK_VIDEO_W + (size_t)ax;
+            if (k_pointer_arrow[ay][ax] != '.' && off < dst_len)
+                dst[off] = (uint8_t)(k_pointer_arrow[ay][ax] == 'X'
+                                         ? 16 : 0);
+        }
+}
+
+void dk_eng_pointer_fb_invalidate(void)
+{
+    g_fb_ptr_valid = 0;
+    g_fb_ptr_cand_valid = 0;
+}
+
+void dk_eng_pointer_fb_erase(void)
+{
+    uint8_t *fb = drak_framebuffer();
+    int row;
+    if (fb && g_fb_ptr_valid)
+        for (row = 0; row < g_fb_ptr_h; row++)
+            memcpy(fb + (size_t)(g_fb_ptr_y + row) * DRAK_VIDEO_W +
+                       (size_t)g_fb_ptr_x,
+                   g_fb_ptr_bg + (size_t)row * 16,
+                   (size_t)g_fb_ptr_w);
+    g_fb_ptr_valid = 0;
+}
+
+/* Capture background at the pointer and draw it into the
+ * framebuffer (no present; the caller presents). */
+void dk_eng_pointer_fb_draw(dk_engine_state_t *st)
+{
+    uint8_t *fb = drak_framebuffer();
+    int x, y, row;
+    g_fb_ptr_valid = 0;
+    if (!st || !fb)
+        return;
+    x = st->pointer_state.ptr_x;
+    y = st->pointer_state.ptr_y;
+    if (x < 0 || y < 0 || x >= DRAK_VIDEO_W || y >= DRAK_VIDEO_H)
+        return;
+    g_fb_ptr_w = x + 16 > DRAK_VIDEO_W ? DRAK_VIDEO_W - x : 16;
+    g_fb_ptr_h = y + 16 > DRAK_VIDEO_H ? DRAK_VIDEO_H - y : 16;
+    for (row = 0; row < g_fb_ptr_h; row++)
+        memcpy(g_fb_ptr_bg + (size_t)row * 16,
+               fb + (size_t)(y + row) * DRAK_VIDEO_W + (size_t)x,
+               (size_t)g_fb_ptr_w);
+    g_fb_ptr_x = x;
+    g_fb_ptr_y = y;
+    g_fb_ptr_valid = 1;
+    pointer_draw_into(fb + (size_t)y * DRAK_VIDEO_W + (size_t)x,
+                      DRAK_VIDEO_SIZE -
+                          ((size_t)y * DRAK_VIDEO_W + (size_t)x),
+                      g_fb_ptr_w, g_fb_ptr_h);
+}
+
+/* Modal-wait refresh: pointer moved since the last
+ * present -> erase, redraw, present.  Same position or
+ * no committed pointer: nothing. */
+void dk_eng_pointer_fb_refresh(dk_engine_state_t *st)
+{
+    if (!st || !g_fb_ptr_valid)
+        return;
+    if ((int)st->pointer_state.ptr_x == g_fb_ptr_x &&
+        (int)st->pointer_state.ptr_y == g_fb_ptr_y)
+        return;
+    dk_eng_pointer_fb_erase();
+    dk_eng_pointer_fb_draw(st);
+    if (g_fb_ptr_valid)
+        drak_present();
+}
+
+static void pointer_fb_commit(size_t copied)
+{
+    size_t need;
+    if (!g_fb_ptr_cand_valid) {
+        g_fb_ptr_valid = 0;
+        return;
+    }
+    need = (size_t)(g_fb_ptr_cand_y + g_fb_ptr_cand_h - 1) *
+               DRAK_VIDEO_W +
+           (size_t)(g_fb_ptr_cand_x + g_fb_ptr_cand_w);
+    if (copied < need) {
+        g_fb_ptr_valid = 0;
+        return;
+    }
+    g_fb_ptr_x = g_fb_ptr_cand_x;
+    g_fb_ptr_y = g_fb_ptr_cand_y;
+    g_fb_ptr_w = g_fb_ptr_cand_w;
+    g_fb_ptr_h = g_fb_ptr_cand_h;
+    memcpy(g_fb_ptr_bg, g_fb_ptr_cand_bg, sizeof(g_fb_ptr_bg));
+    g_fb_ptr_valid = 1;
 }
 
 /* 2b66:00e6 -- invoke the overlay hooks and copy the current draw
@@ -2532,6 +2665,10 @@ static void present_target(int wait)
         fb = drak_framebuffer();
         if (fb)
             memcpy(fb, g_target, n);
+        if (fb)
+            pointer_fb_commit(n);
+        else
+            g_fb_ptr_valid = 0;
         drak_present();
         if (st)
             dk_eng_overlay_post_present(st);
@@ -2604,7 +2741,22 @@ dk_engine_state_t *dk_eng_overlay_attached_state(void)
 
 void dk_eng_overlay_attach_state(dk_engine_state_t *st)
 {
+    if (g_overlay_state != st)
+        overlay_clear_save(); /* capture belongs to the old state */
     g_overlay_state = st;
+}
+
+/* Detach `st` if it is the attached state.  The launcher
+ * frees the engine state when a game ends and returns to
+ * its menu; without this the module pointer dangled into
+ * freed memory, and the next present / overlay-mode call
+ * (creator, next game, shutdown) dereferenced it. */
+void dk_eng_overlay_detach_state(dk_engine_state_t *st)
+{
+    if (st && g_overlay_state == st) {
+        g_overlay_state = NULL;
+        overlay_clear_save();
+    }
 }
 
 /* 2ac6:02be -- install the overlay (the pointer dance): calls
@@ -2716,6 +2868,7 @@ bool dk_eng_overlay_dance_active(const dk_engine_state_t *st)
 void dk_eng_overlay_pre_present(dk_engine_state_t *st)
 {
     int x, y, row;
+    g_fb_ptr_cand_valid = 0;
     if (!st)
         return;
     x = st->pointer_state.ptr_x;
@@ -2753,6 +2906,15 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     g_overlay_ptr_x = x;
     g_overlay_ptr_y = y;
     g_overlay_restore_pending = true;
+    if (g_overlay_save_dst) {
+        g_fb_ptr_cand_x = x;
+        g_fb_ptr_cand_y = y;
+        g_fb_ptr_cand_w = g_overlay_save_w;
+        g_fb_ptr_cand_h = g_overlay_save_h;
+        memcpy(g_fb_ptr_cand_bg, g_overlay_save,
+               sizeof(g_fb_ptr_cand_bg));
+        g_fb_ptr_cand_valid = 1;
+    }
     /* Draw the pointer arrow into the captured region; the
      * post-present restore erases it, so the draw buffer the
      * game logic reads is never permanently altered.  Fill
@@ -2760,25 +2922,10 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
      * GAME.7AL, not white) with a black (palette 0)
      * outline baked into the bitmap: the old XOR-inverted
      * arrow came out purple over most backgrounds. */
-    if (g_overlay_save_dst) {
-    static const char *const arrow[] = {
-        "OOO........", "OXOO.......", "OXXOO......",
-        "OXXXOO.....", "OXXXXOO....", "OXXXXXOO...",
-        "OXXXXXXOO..", "OXXXXXXXOO.", "OXXXXXXXXO.",
-        "OXXXXXOOOO.", "OXXOXXOO...", "OXOOOXXOO..",
-        "OOO.OOXXOO.", ".....OOXXOO", "......OOXXO",
-        ".......OOOO"
-    };
-        int ax, ay;
-        for (ay = 0; ay < 16 && ay < g_overlay_save_h; ay++)
-            for (ax = 0; ax < 11 && ax < g_overlay_save_w; ax++) {
-                size_t off = (size_t)ay * DRAK_VIDEO_W + (size_t)ax;
-                if (arrow[ay][ax] != '.' &&
-                    off < g_overlay_save_dst_len)
-                    g_overlay_save_dst[off] =
-                        (uint8_t)(arrow[ay][ax] == 'X' ? 16 : 0);
-            }
-    }
+    if (g_overlay_save_dst)
+        pointer_draw_into(g_overlay_save_dst,
+                          g_overlay_save_dst_len,
+                          g_overlay_save_w, g_overlay_save_h);
 }
 
 void dk_eng_overlay_post_present(dk_engine_state_t *st)
@@ -2870,6 +3017,10 @@ char *dk_eng_FUN_2998_000e(dk_engine_state_t *st)
     fb = drak_framebuffer();
     if (fb)
         memcpy(fb, g_buf_draw, DRAK_VIDEO_SIZE);
+    if (fb)
+        pointer_fb_commit(DRAK_VIDEO_SIZE);
+    else
+        g_fb_ptr_valid = 0;
     drak_present();
     if (st)
         dk_eng_overlay_post_present(st);

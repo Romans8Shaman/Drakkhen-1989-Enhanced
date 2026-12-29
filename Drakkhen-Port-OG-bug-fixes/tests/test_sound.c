@@ -1551,6 +1551,12 @@ static void test_reload_and_guards(const char *game_dir)
         check((d.sfx[0].flags & 0x40) == 0 &&
                   (d.music[0].flags & 0x04) != 0,
               "play_song inside the song table still starts");
+        (void)dk_ifgm_sfx_cmd(&d, 1, 0, 0x40); /* SFX stop */
+        check((d.sfx[0].flags & 0x40) != 0 &&
+                  (d.music[0].flags & 0x04) == 0,
+              "SFX stop unlinks the music channel (mute/stop "
+              "silence SFX and return the channel)");
+        dk_ifgm_play_song(&d, 0); /* sounding again for reload */
         /* Reloading SFX data rebases the retained sequence
          * pointers onto the new copy. */
         {
@@ -1561,6 +1567,9 @@ static void test_reload_and_guards(const char *game_dir)
             check(d.sfx[0].seq_start >= sfx2 &&
                       d.sfx[0].seq_start < sfx2 + sizeof(sfx2),
                   "SFX sequence pointer rebased on reload");
+            check((d.sfx[0].flags & 0x40) != 0 &&
+                      (d.music[0].flags & 0x04) == 0,
+                  "SFX reload stops SFX and unlinks music channel");
         }
     }
 

@@ -466,6 +466,17 @@ void dk_eng_renderer_clear_visible_page(void);
  * arguments: the disassembly reads no [bp+6]. */
 void dk_eng_FUN_2b66_00e6(void);
 void dk_eng_present_no_retrace(void);
+/* Pointer on the presented framebuffer: refresh redraws a
+ * moved pointer during modal waits that only pump input;
+ * draw puts it on top of caller-drawn framebuffer content
+ * (Enhanced panels/map/log/pause) before the caller
+ * presents; erase restores the background under it (clean
+ * scene snapshots); invalidate drops the saved background
+ * after the framebuffer was redrawn wholesale. */
+void dk_eng_pointer_fb_refresh(dk_engine_state_t *st);
+void dk_eng_pointer_fb_draw(dk_engine_state_t *st);
+void dk_eng_pointer_fb_erase(void);
+void dk_eng_pointer_fb_invalidate(void);
 
 /* 2ac6:0257 -- overlay mode: 0 turns the overlay off, 0x40 turns
  * it on. Declared by sound_game.h; defined here. */
@@ -489,6 +500,10 @@ int dk_eng_FUN_2ac6_021b(dk_engine_state_t *st, int param);
  * functions (dk_set_overlay_mode). main installs it; it is a
  * reference to main's single state struct, never a copy. */
 void dk_eng_overlay_attach_state(dk_engine_state_t *st);
+
+/* Detach the attached state if it is `st` (call before
+ * freeing it, so no module pointer dangles). */
+void dk_eng_overlay_detach_state(dk_engine_state_t *st);
 
 /* 2ac6:040d -- redraw the saved overlay region: copy the saved
  * w x h bitmap back into its destination (stride 320). The source

@@ -13,6 +13,7 @@ void qol_help_defaults(qol_help_settings_t *out)
     out->wait_ticks = 60;
     out->auto_pause = true;
     out->autosave_enabled = false; /* No unprompted writes */
+    out->auto_combat = true;
 }
 
 /* A bool field filled from arbitrary bytes (a hand-built or
@@ -33,6 +34,7 @@ void qol_help_sanitize(qol_help_settings_t *s)
     normalize_bool(&s->friendly_protection);
     normalize_bool(&s->auto_pause);
     normalize_bool(&s->autosave_enabled);
+    normalize_bool(&s->auto_combat);
     if (s->breakage_percent < 0) s->breakage_percent = 0;
     if (s->breakage_percent > 400) s->breakage_percent = 400;
     if (s->wait_ticks < 1) s->wait_ticks = 1;
@@ -60,7 +62,7 @@ static const struct { const char *title; const char *body; } k_pages[] = {
       "Hover names every button.\n"
       "Enter: individual mode;\n"
       "Enter again: regroup/travel.\n"
-      "F11 fullscreen." },
+      "O settings  F11 fullscreen." },
     { "MANUAL 2/6 COMBAT + XP",
       "Combat is real-time. Select a\n"
       "member (F1-F4), weapon or spell\n"
@@ -68,10 +70,11 @@ static const struct { const char *title; const char *body; } k_pages[] = {
       "the spell bar; Enter in the grid\n"
       "only selects),\n"
       "then click the target.\n"
-      "Whole party fights back at\n"
-      "once, equips best weapons,\n"
-      "focuses weakest monster,\n"
-      "heals under 35% HP.\n"
+      "Melee-ready members in range\n"
+      "counterattack; party equips\n"
+      "best weapons, focuses weakest\n"
+      "monster, heals under 35% HP.\n"
+      "auto_combat=0 in cfg off.\n"
       "QoL XP: half by damage, half\n"
       "shared by the living; catch-up\n"
       "bonus if over 2 levels behind.\n"
@@ -390,4 +393,141 @@ qol_wait_result_t qol_wait_advance(int clock_a, int clock_tick,
         }
     }
     return r;
+}
+
+/* ---- Enhanced auto-combat gates (see qol_help.h) ---- */
+static int auto_abs(int v) { return v < 0 ? -v : v; }
+static bool auto_active(const dk_char_record_t *rec)
+{
+    /* +0x22 state byte must be 0 (the dk_eng_attack guard) and
+     * the +0x20 cannot-act timer must not be negative (1537). */
+    int16_t word_20 = (int16_t)(uint16_t)(
+        (uint16_t)rec->unk_1c[4] | ((uint16_t)rec->unk_1c[5] << 8));
+    return rec->unk_1c[6] == 0 && word_20 >= 0;
+}
+static bool auto_busy(const dk_char_record_t *rec)
+{
+    /* Acted (a player/auto order is in progress), casting a
+     * status spell, or not deployed (0x400, as 0db0/02be skip). */
+    return (rec->effect_flags &
+            (0x00800000u | DK_EFF_STATUS_ACTIVE | 0x00000400u)) != 0;
+}
+bool qol_auto_combat_in_melee_range(const dk_char_record_t *member,
+                                    const dk_char_record_t *monster)
+{
+    int dx, dy, reach_x, reach_y;
+    if (!member || !monster) return false;
+    dx = auto_abs((int)member->sprite_x - (int)monster->sprite_x);
+    dy = auto_abs((int)member->sprite_y - (int)monster->sprite_y);
+    reach_x = (int)member->unk_32[2] + (int)monster->unk_32[2] + 4;
+    reach_y = (int)member->unk_32[3] + (int)monster->unk_32[3] + 2;
+    return dx <= reach_x && dy <= reach_y;
+}
+bool qol_auto_combat_melee_ready(const dk_char_record_t *member,
+                                 const dk_char_record_t *monster)
+{
+    if (!member || !monster) return false;
+    if (member->hp_cur == 0 || monster->hp_cur == 0) return false;
+    if (!auto_active(member) || !auto_active(monster)) return false;
+    if (auto_busy(member)) return false;
+    if ((member->effect_flags & 0x00000010u) == 0)
+        return false; /* spell mode: not melee-ready */
+    if (member->unk_59[0] != 0) return false; /* attack cooldown */
+    if (member->held_weapon_slot != DK_HELD_EMPTY) {
+        const dk_item_t *held;
+        if (member->held_weapon_slot >= DK_ITEM_SLOTS) return false;
+        held = &member->items[member->held_weapon_slot];
+        if (held->id == 0 || held->variant == 1)
+            return false; /* empty slot held, or a bow (1537) */
+    }
+    return qol_auto_combat_in_melee_range(member, monster);
+}
+int qol_auto_combat_cooldown(const dk_char_record_t *rec)
+{
+    int cd;
+    if (!rec) return 5;
+    cd = ((int)(rec->class_mask & 0x0Fu) * 2 + 5) -
+         ((int)rec->level / 4);
+    if (cd < 3) cd = 3;
+    if (cd > 30) cd = 30;
+    return cd;
+}
+static void auto_face(dk_char_record_t *rec,
+                      const dk_char_record_t *target)
+{
+    int dx = auto_abs((int)rec->sprite_x - (int)target->sprite_x);
+    int dy = auto_abs((int)rec->sprite_y - (int)target->sprite_y);
+    if (dx > dy)
+        rec->unk_3c[0] = (uint8_t)(rec->sprite_x > target->sprite_x
+                                       ? 4 : 2);
+    else
+        rec->unk_3c[0] = (uint8_t)(rec->sprite_y > target->sprite_y
+                                       ? 1 : 3);
+    rec->unk_3c[1] = 0; /* previous direction: restart cycle */
+    rec->unk_3e = 0;    /* first animation frame */
+}
+void qol_auto_combat_swing_pose(dk_char_record_t *member,
+                                const dk_char_record_t *target)
+{
+    if (!member || !target) return;
+    auto_face(member, target);
+    member->unk_3f[1] = 10; /* +0x40 swing state (16f2) */
+}
+void qol_autoheal_cast_pose(dk_char_record_t *healer,
+                            const dk_char_record_t *target)
+{
+    if (!healer || !target) return;
+    auto_face(healer, target);
+    healer->unk_3f[1] = 0x0F; /* +0x40 cast facing lock (03c6) */
+}
+int qol_autoheal_pick(const dk_char_record_t party[DK_PARTY_SIZE],
+                      const int cooldown[DK_PARTY_SIZE],
+                      int *target_out)
+{
+    const dk_qol_spell_info_t *info = dk_qol_spell_info(DK_SPELL_HEALMIN);
+    int i, weakest = -1, weakest_pct = 101;
+    if (target_out) *target_out = -1;
+    if (!party || !info) return -1;
+    for (i = 0; i < DK_PARTY_SIZE; i++) {
+        const dk_char_record_t *r = &party[i];
+        if (r->hp_cur > 0 && r->hp_max > 0 && r->hp_cur < r->hp_max) {
+            int pct = (int)r->hp_cur * 100 / (int)r->hp_max;
+            if (pct < weakest_pct) { weakest_pct = pct; weakest = i; }
+        }
+    }
+    if (weakest < 0 || weakest_pct >= QOL_AUTOHEAL_THRESHOLD_PCT)
+        return -1;
+    for (i = 0; i < DK_PARTY_SIZE; i++) {
+        const dk_char_record_t *r = &party[i];
+        int cost = info->mp_cost;
+        if ((r->effect_flags & 0x00080000u) != 0) cost >>= 1;
+        if (r->hp_cur == 0 || !auto_active(r) || auto_busy(r))
+            continue;
+        if (cooldown && cooldown[i] > 0) continue;
+        if (((unsigned)r->class_mask & info->class_mask) == 0)
+            continue; /* HEALMIN: Magician/Priest only */
+        if ((int)r->level < info->min_level) continue;
+        if ((int)r->mp_cur < cost) continue;
+        if (target_out) *target_out = weakest;
+        return i;
+    }
+    return -1;
+}
+uint32_t qol_auto_combat_party_fingerprint(
+    const dk_char_record_t party[DK_PARTY_SIZE])
+{
+    uint32_t h = 2166136261u;
+    int i, j;
+    if (!party) return 0;
+    for (i = 0; i < DK_PARTY_SIZE; i++) {
+        const dk_char_record_t *r = &party[i];
+        for (j = 0; j < 7; j++)
+            h = (h ^ (uint8_t)r->name[j]) * 16777619u;
+        h = (h ^ r->class_mask) * 16777619u;
+        h = (h ^ r->class_mask_monster) * 16777619u;
+        h = (h ^ r->hp_max) * 16777619u;
+        h = (h ^ r->mp_max) * 16777619u;
+        h = (h ^ r->level) * 16777619u;
+    }
+    return h ? h : 1u;
 }
