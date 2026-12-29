@@ -2488,8 +2488,8 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100;
     g_st.pointer_state.ptr_y = 60;
     dk_eng_overlay_pre_present(&g_st);
-    CHECK(pix(100, 60) == (0x11 ^ 0xFF),
-          "overlay pre: pointer arrow drawn (inverted)");
+    CHECK(pix(100, 60) == 0 && pix(101, 61) == 15,
+          "overlay pre: white pointer, black outline (no XOR)");
     memset(FB(), 0x22, 64000);
     dk_eng_FUN_2ac6_040d(&g_st);
     CHECK(pix(100, 60) == 0x11 && pix(115, 75) == 0x11 &&
@@ -2512,8 +2512,9 @@ static void test_stage2n_branches(const char *game_dir)
     memset(drak_framebuffer(), 0x33, 64000);
     g_st.pointer_state.ptr_x = 100; g_st.pointer_state.ptr_y = 60;
     dk_eng_FUN_2b66_00e6();
-    CHECK(drak_framebuffer()[60*320+100] == (0x11 ^ 0xFF),
-          "00e6: pointer presented");
+    CHECK(drak_framebuffer()[60*320+100] == 0 &&
+              drak_framebuffer()[61*320+101] == 15,
+          "00e6: white/black pointer presented");
     CHECK(pix(100,60) == 0x11 && VIS()[60*320+100] == 0x11,
           "00e6: draw+visible clean, no stale pointer");
     /* Edge-clipped capture. */

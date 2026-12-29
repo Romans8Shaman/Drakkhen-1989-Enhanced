@@ -2677,7 +2677,8 @@ void dk_eng_FUN_2ac6_040d(dk_engine_state_t *st)
  * overlay segment's blob, which was not recovered; the dance
  * below preserves the save/restore mechanics (capture the
  * background under the pointer, erase by restoring it).  It now
- * also draws a plain inverted arrow there: without it the
+ * also draws a plain white arrow with a black outline
+ * there: without it the
  * keyboard/joystick-driven pointer was invisible (only the OS
  * mouse cursor showed, and it does not follow keyboard/stick
  * pointer movement).  The pointer is the 16x16 region at
@@ -2731,24 +2732,27 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     g_overlay_restore_pending = true;
     /* Draw the pointer arrow into the captured region; the
      * post-present restore erases it, so the draw buffer the
-     * game logic reads is never permanently altered.  Pixels
-     * are inverted (XOR 0xFF) so the arrow contrasts with any
-     * palette/background without inventing a palette entry. */
+     * game logic reads is never permanently altered.  Fill
+     * is white (palette 15) with a black (palette 0)
+     * outline baked into the bitmap: the old XOR-inverted
+     * arrow came out purple over most backgrounds. */
     if (g_overlay_save_dst) {
     static const char *const arrow[] = {
-        "X.........", "XX........", "XXX.......",
-        "XXXX......", "XXXXX.....", "XXXXXX....",
-        "XXXXXXX...", "XXXXXXXX..", "XXXXX.....",
-        "XX.XX.....", "X...XX....", ".....XX...",
-        "......XX..", ".......XX."
+        "OOO........", "OXOO.......", "OXXOO......",
+        "OXXXOO.....", "OXXXXOO....", "OXXXXXOO...",
+        "OXXXXXXOO..", "OXXXXXXXOO.", "OXXXXXXXXO.",
+        "OXXXXXOOOO.", "OXXOXXOO...", "OXOOOXXOO..",
+        "OOO.OOXXOO.", ".....OOXXOO", "......OOXXO",
+        ".......OOOO"
     };
         int ax, ay;
-        for (ay = 0; ay < 14 && ay < g_overlay_save_h; ay++)
-            for (ax = 0; ax < 10 && ax < g_overlay_save_w; ax++) {
+        for (ay = 0; ay < 16 && ay < g_overlay_save_h; ay++)
+            for (ax = 0; ax < 11 && ax < g_overlay_save_w; ax++) {
                 size_t off = (size_t)ay * DRAK_VIDEO_W + (size_t)ax;
-                if (arrow[ay][ax] == 'X' &&
+                if (arrow[ay][ax] != '.' &&
                     off < g_overlay_save_dst_len)
-                    g_overlay_save_dst[off] ^= 0xFFu;
+                    g_overlay_save_dst[off] =
+                        (uint8_t)(arrow[ay][ax] == 'X' ? 15 : 0);
             }
     }
 }

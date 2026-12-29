@@ -911,7 +911,33 @@ void dk_eng_FUN_29f7_0104(dk_engine_state_t *st)
             (uint8_t)(st->save_globals.heading + (uint8_t)turn);
         refresh_cos_sin(st);
     }
-    dk_eng_movement_handler(st);
+    /* Enhanced arrow travel: three movement steps per
+     * tick (forward/back/strafe; turning unchanged), so
+     * holding an arrow crosses the world at a modern pace.
+     * The steps are taken one at a time with the scene
+     * projection (present=0, no retrace wait) between
+     * them, NOT as one triple step: the centred-point
+     * blocker flag (0448, during the scene draw) is only
+     * set within a narrow position window, and a single
+     * 24-unit step jumps clean over it -- the party walked
+     * through the blocked road east of the start.  If the
+     * flag sets mid-tick, stop stepping; the top loop's
+     * dispatch then runs the 09bc push-back as usual.
+     * Scripted walks (09bc) call the handler directly and
+     * stay 1x. */
+    if (move == 0 && qol_movement_state_current().strafe == 0) {
+        dk_eng_movement_handler(st);
+    } else {
+        int sub;
+        for (sub = 0; sub < 3; sub++) {
+            dk_eng_movement_handler(st);
+            if (sub == 2 || (flags_word(st) & 0x0001u) != 0)
+                break;
+            (void)dk_eng_scene_draw_and_present(st, 0);
+            if ((flags_word(st) & 0x0001u) != 0)
+                break;
+        }
+    }
 }
 
 /* 29f7:01f0 -- rotate `count` points from src to dst.

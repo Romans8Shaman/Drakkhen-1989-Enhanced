@@ -1418,18 +1418,21 @@ static void check_pointer_timing(void)
           "timing: long pause resyncs to now + period");
     check(dk_creator_present_deadline_us(1000000, 1000) == 15268,
           "timing: far-future deadline (tick wrap) resyncs");
-    /* Visible pointer: present draws the inverted arrow into
-     * the presented framebuffer copy only. */
+    /* Visible pointer: present draws the white (15) arrow
+     * with black (0) outline into the presented framebuffer
+     * copy only -- never XOR-inverted (that read purple). */
     {
         dk_creator_state_t pst;
         memset(&pst, 0, sizeof(pst));
-        pst.fb_draw = (uint8_t *)calloc(1, 64000);
+        pst.fb_draw = (uint8_t *)malloc(64000);
+        memset(pst.fb_draw, 0x5A, 64000);
         pst.ptr_x = 10;
         pst.ptr_y = 10;
         dk_creator_present(&pst);
-        check(drak_framebuffer()[10 * 320 + 10] == 0xFF &&
-                  pst.fb_draw[10 * 320 + 10] == 0,
-              "present: pointer arrow drawn, draw buffer clean");
+        check(drak_framebuffer()[10 * 320 + 10] == 0 &&
+                  drak_framebuffer()[11 * 320 + 11] == 15 &&
+                  pst.fb_draw[11 * 320 + 11] == 0x5A,
+              "present: white/black pointer drawn, draw buffer clean");
         free(pst.fb_draw);
     }
 

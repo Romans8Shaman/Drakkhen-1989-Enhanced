@@ -666,6 +666,7 @@ static void pump_pointer_key(dk_engine_state_t *st, uint8_t sc,
  * Passive pumps apply real elapsed time only (the intro/fade
  * polls the original's asynchronous callback also ran during);
  * scripted passive pumps do not step. */
+static int s_ptr_step_suppressed; /* arrows = travel here */
 static int s_ptr_accel_shift;
 static int s_ptr_accel_count;
 static uint64_t s_ptr_step_accum;
@@ -752,6 +753,25 @@ static void engine_pointer_timer_update(dk_engine_state_t *st,
                                         int passive)
 {
     uint32_t now;
+
+    if (s_ptr_step_suppressed) {
+        /* Arrow keys mean travel in this context (top-level
+         * loop, individual-mode arrow exit), not pointer
+         * aiming: do not step the pointer, and discard the
+         * owed time/acceleration so aiming does not lurch
+         * when a modal context resumes stepping.  Mouse-move
+         * events still place the pointer directly. */
+        s_ptr_accel_shift = 0;
+        s_ptr_accel_count = 0;
+        s_ptr_step_accum = 0;
+        if (drak_script_input_active()) {
+            s_ptr_clock_valid = 0;
+        } else {
+            s_ptr_clock_ms = drak_ticks_ms();
+            s_ptr_clock_valid = 1;
+        }
+        return;
+    }
 
     if (drak_script_input_active()) {
         s_ptr_clock_valid = 0;
@@ -1140,6 +1160,18 @@ void dk_input_pump(dk_engine_state_t *st)
 void dk_input_pump_passive(dk_engine_state_t *st)
 {
     dk_input_pump_internal(st, 1);
+}
+
+/* Pump in a context where arrow keys travel instead of
+ * aiming the pointer (see engine_pointer_timer_update).
+ * Only the direct pump is suppressed: nested modal loops
+ * entered from it pump normally and keep arrow aiming. */
+static void dk_input_pump_travel(dk_engine_state_t *st)
+{
+    int prev = s_ptr_step_suppressed;
+    s_ptr_step_suppressed = 1;
+    dk_input_pump(st);
+    s_ptr_step_suppressed = prev;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2784,7 +2816,7 @@ static int qol_frame_begin(dk_engine_state_t *st)
         dk_qol_pause_resume(dk_qol_pause_global());
     }
     g_qol_top_level_pump = 1;
-    dk_input_pump(st);
+    dk_input_pump_travel(st); /* arrows travel at top level */
     g_qol_top_level_pump = 0;
     qol_auto_tick(st);
     return !dk_engine_quit_requested() &&
@@ -4960,13 +4992,19 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
     if (param != -1 && param != 0xFFFF)
         (void)dk_eng_spawn_monster(st, param, 0, 0, 0x82, 0x6E, uVar3);
     while (st->pointer_state.last_scancode == 0x1C) {
-        dk_input_pump(st);
+        if (param == -1 || param == 0xFFFF)
+            dk_input_pump_travel(st);
+        else
+            dk_input_pump(st);
         if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
             goto epilogue;
         drak_input_wait_sleep_ms(1); /* 2r: no core spin */
     }
     while (dg_u16(st, 0x0328) == 0) {
-        dk_input_pump(st);
+        if (param == -1 || param == 0xFFFF)
+            dk_input_pump_travel(st);
+        else
+            dk_input_pump(st);
         if (dk_engine_quit_requested() || dk_engine_frame_cap_reached())
             goto epilogue;
         dk_eng_FUN_1055_0395(st);
@@ -5042,7 +5080,10 @@ epilogue:
             st->pointer_state.buttons_b != 0) &&
            !dk_engine_quit_requested() &&
            !dk_engine_frame_cap_reached(); latch_n++) {
-        dk_input_pump(st);
+        if (param == -1 || param == 0xFFFF)
+            dk_input_pump_travel(st);
+        else
+            dk_input_pump(st);
         drak_input_wait_sleep_ms(1);
     }
 }

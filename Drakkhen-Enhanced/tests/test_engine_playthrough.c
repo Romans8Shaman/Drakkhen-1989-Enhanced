@@ -316,7 +316,9 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
     CHECK((dg16(st, 0x030A) & 0x10u) == 0);
     { int nz = fb_nonzero(); CHECK(nz >= 16384); }
 
-    /* 2. Walk forward 30 frames (UP held): 8/frame, +x at
+    /* 2. Walk forward 30 frames (UP held): Enhanced travel
+     * is 3 substeps of 8/frame with the blocker projection
+     * between substeps, +x at
      * heading 194 (forward is -cos in x; sin ~0.049/frame rounds
      * to 0 in y).  The road east from the start is BLOCKED, so
      * the party does NOT walk +240: the party's own tile
@@ -327,10 +329,12 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
      * back 32.  Frame trace (WALK follow-up, verified
      * against the disassembly and against DOSBox captures that
      * match the port's renders exactly at x=5803/5843/5835/
-     * 5819): frames 0-4 walk +8 to 5843; frame 5 steps to 5851,
-     * triggers, and lands at 5819 (net -24); then the 4-frame
-     * cycle +8,+8,+8,-24 repeats with net 0.  After 30 frames
-     * the party is at 5819: dx = +16, dy = 0.  The +240
+     * 5819): frame 0 substeps to 5827; frame 1 substeps
+     * 5835, 5843, 5851, triggers, and lands at 5819; then
+     * the 2-frame cycle 5843, 5819 repeats.  After 30 frames
+     * the party is at 5819: dx = +16, dy = 0.  (A single
+     * triple step instead of substeps jumped the blocker
+     * window and ended at dx = +560, through the road.)
      * expectation predates the correct 0ee5 perspective table,
      * with which 0448 never fired. */
     x0 = (int)st->save_globals.x;

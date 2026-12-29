@@ -123,25 +123,28 @@ void dk_creator_present(dk_creator_state_t *st)
         memcpy(fb, st->fb_draw, DRAK_VIDEO_SIZE);
         /* Visible pointer: the creator drew no pointer sprite,
          * so keyboard/joystick pointer movement was invisible
-         * (only the OS mouse cursor showed).  Draw a plain
-         * inverted arrow into the presented copy only; the
-         * creator's own draw buffer is untouched. */
+         * (only the OS mouse cursor showed).  Draw a white
+         * (palette 15) arrow with a black (palette 0) outline
+         * into the presented copy only; the creator's own
+         * draw buffer is untouched.  (The old XOR-inverted
+         * arrow came out purple over most backgrounds.) */
     static const char *const arrow[] = {
-        "X.........", "XX........", "XXX.......",
-        "XXXX......", "XXXXX.....", "XXXXXX....",
-        "XXXXXXX...", "XXXXXXXX..", "XXXXX.....",
-        "XX.XX.....", "X...XX....", ".....XX...",
-        "......XX..", ".......XX."
+        "OOO........", "OXOO.......", "OXXOO......",
+        "OXXXOO.....", "OXXXXOO....", "OXXXXXOO...",
+        "OXXXXXXOO..", "OXXXXXXXOO.", "OXXXXXXXXO.",
+        "OXXXXXOOOO.", "OXXOXXOO...", "OXOOOXXOO..",
+        "OOO.OOXXOO.", ".....OOXXOO", "......OOXXO",
+        ".......OOOO"
     };
         int ax, ay;
-        for (ay = 0; ay < 14; ay++)
-            for (ax = 0; ax < 10; ax++) {
+        for (ay = 0; ay < 16; ay++)
+            for (ax = 0; ax < 11; ax++) {
                 int px = st->ptr_x + ax, py = st->ptr_y + ay;
-                if (arrow[ay][ax] == 'X' && px >= 0 &&
+                if (arrow[ay][ax] != '.' && px >= 0 &&
                     px < DRAK_VIDEO_W && py >= 0 &&
                     py < DRAK_VIDEO_H)
-                    fb[(size_t)py * DRAK_VIDEO_W + (size_t)px] ^=
-                        0xFFu;
+                    fb[(size_t)py * DRAK_VIDEO_W + (size_t)px] =
+                        (uint8_t)(arrow[ay][ax] == 'X' ? 15 : 0);
             }
     }
     /* Present first, then pace to the next retrace-grid

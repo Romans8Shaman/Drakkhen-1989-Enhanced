@@ -2599,8 +2599,8 @@ static void test_29f7_view_code(void)
     st.save_globals.y = 0x1000;
     st.pointer_state.dir_bits = 0x01; /* up */
     dk_eng_FUN_29f7_0104(&st);
-    check(st.save_globals.unk_00 == 1 && st.save_globals.x == 0xFF8,
-          "0104: up moves forward");
+    check(st.save_globals.unk_00 == 1 && st.save_globals.x == 0xFE8,
+          "0104: up moves forward 3 steps (x -24)");
     st.pointer_state.dir_bits = 0x02; /* down */
     dg_w16(&st, 0x030A, 0x0800); /* flags bit 0x800 blocks back */
     dk_eng_FUN_29f7_0104(&st);
