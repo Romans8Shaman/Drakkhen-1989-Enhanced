@@ -1861,10 +1861,10 @@ int main(int argc, char **argv) {
     reset_state(&st, dgroup);
     st.pointer_state.ptr_x = 100;
     st.pointer_state.ptr_y = 50;
-    st.pointer_state.buttons_b = 1;
+    st.pointer_state.buttons_b = 2; /* physical left click */
     dk_eng_click_dispatcher(&st);
     check(st.party_records[0].effects[0].spell_idx == 1,
-          "dispatcher zone 1 button 1 casts through 1ed1");
+          "dispatcher zone 1 left click casts through 1ed1");
     st.save_globals.unk_30a = 0x80; /* save word 0x030A bit 0x80 */
     reset_state(&st, dgroup);
     st.pointer_state.ptr_x = 100;
@@ -1896,12 +1896,12 @@ int main(int argc, char **argv) {
     reset_state(&st, dgroup);
     st.pointer_state.ptr_x = 20;
     st.pointer_state.ptr_y = 145;
-    st.pointer_state.buttons_b = 2;
+    st.pointer_state.buttons_b = 1; /* physical right click */
     st.party_records[0].unk_54[1] = 2; /* selected spell: CURE */
     dk_eng_click_dispatcher(&st);
     check(st.party_records[0].unk_54[1] == 1 && st.unk_1d0c == 1 &&
               st.unk_6982 == 1,
-          "dispatcher zone 6 button 2 steps to the previous spell");
+          "dispatcher zone 6 right click steps to the previous spell");
     reset_state(&st, dgroup);
     st.pointer_state.ptr_x = 100;
     st.pointer_state.ptr_y = 150;
@@ -2337,8 +2337,8 @@ int main(int argc, char **argv) {
     st.pointer_state.buttons_b = 1;
     snprintf(dlg_line(&st, 4), 0x28, "SENTINEL");
     dk_eng_click_dispatcher(&st);
-    check(strcmp(dlg_line(&st, 4), "SENTINEL") == 0,
-          "dispatcher zone 7 button 1 is a no-op (17ca retf)");
+    check(strcmp(dlg_line(&st, 4), "SENTINEL") != 0,
+          "dispatcher zone 7 either button clears message");
 
     /* Castability branches: MP too low, level too low, half cost. */
     reset_state(&st, dgroup);

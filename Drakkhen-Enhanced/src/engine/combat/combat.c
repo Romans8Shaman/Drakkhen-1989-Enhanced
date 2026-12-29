@@ -1495,12 +1495,21 @@ void dk_eng_attack(dk_engine_state_t *st, dk_char_record_t *attacker,
             target >= &st->party_records[0] &&
             target < &st->party_records[DK_PARTY_SIZE];
         if (!qol_counterattacking && attacker_is_monster &&
-            target_is_party && target->hp_cur != 0 &&
+            target_is_party &&
             attacker->hp_cur != 0 &&
-            dk_combat_rec_state_22(target) == 0 &&
             dk_combat_rec_state_22(attacker) == 0) {
+            /* Whole living party fights back at once, not
+             * only the victim: three idle members while the
+             * fourth died was the reported failure. */
+            int i;
             qol_counterattacking = 1;
-            dk_eng_attack(st, target, attacker);
+            for (i = 0; i < DK_PARTY_SIZE; i++) {
+                dk_char_record_t *member = &st->party_records[i];
+                if (member->hp_cur != 0 &&
+                    dk_combat_rec_state_22(member) == 0 &&
+                    attacker->hp_cur != 0)
+                    dk_eng_attack(st, member, attacker);
+            }
             qol_counterattacking = 0;
         }
     }

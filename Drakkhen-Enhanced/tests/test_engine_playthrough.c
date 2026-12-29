@@ -365,8 +365,8 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
     CHECK(st->party_records[2].effect_flags == 0x08000016u);
     CHECK(st->current_char_index == 0);
     ev_mouse_move(40, 173, 0);
-    ev_mouse_btn(3, 1, 40, 173, 1);
-    ev_mouse_btn(3, 0, 40, 173, 3);
+    ev_mouse_btn(1, 1, 40, 173, 1);
+    ev_mouse_btn(1, 0, 40, 173, 3);
     ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 7);
     ev_key(DRAK_EVENT_KEY_UP, DRAK_KEY_RETURN, 10);
     (void)dk_engine_run_frames(st, 4);
@@ -380,8 +380,8 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
      * (next spell).  113d steps 1 -> 3, skipping uncastable
      * spell 2. */
     ev_mouse_move(40, 173, 0);
-    ev_mouse_btn(1, 1, 40, 173, 1);
-    ev_mouse_btn(1, 0, 40, 173, 3);
+    ev_mouse_btn(3, 1, 40, 173, 1);
+    ev_mouse_btn(3, 0, 40, 173, 3);
     ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 7);
     ev_key(DRAK_EVENT_KEY_UP, DRAK_KEY_RETURN, 10);
     (void)dk_engine_run_frames(st, 4);
@@ -393,8 +393,8 @@ static dk_engine_state_t *run_playthrough(const char *engine_bin,
      * costs 3 MP. */
     CHECK(st->party_records[2].mp_cur == 16);
     ev_mouse_move(160, 60, 0);
-    ev_mouse_btn(3, 1, 160, 60, 1);
-    ev_mouse_btn(3, 0, 160, 60, 6);
+    ev_mouse_btn(1, 1, 160, 60, 1);
+    ev_mouse_btn(1, 0, 160, 60, 6);
     ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 9);
     ev_key(DRAK_EVENT_KEY_UP, DRAK_KEY_RETURN, 12);
     (void)dk_engine_run_frames(st, 4);
@@ -1143,8 +1143,8 @@ int main(int argc, char **argv)
             CHECK(((const unsigned char *)st)[0x0310] == 0);
             drak_script_clear();
             ev_mouse_move(click_x, 65, 30);
-            ev_mouse_btn(1, 1, click_x, 65, 31);
-            ev_mouse_btn(1, 0, click_x, 65, 34);
+            ev_mouse_btn(3, 1, click_x, 65, 31);
+            ev_mouse_btn(3, 0, click_x, 65, 34);
             ev_mouse_move(282, 183, 120);
             ev_mouse_btn(1, 1, 282, 183, 121);
             ev_mouse_btn(1, 0, 282, 183, 124);
@@ -1238,21 +1238,21 @@ int main(int argc, char **argv)
                  * right-click cast at (200,65), left-click
                  * deploy at the same point. */
                 ev_mouse_move(40, 173, 30);
-                ev_mouse_btn(3, 1, 40, 173, 31);
-                ev_mouse_btn(3, 0, 40, 173, 34);
-                ev_mouse_btn(1, 1, 40, 173, 61);
-                ev_mouse_btn(1, 0, 40, 173, 64);
-                ev_mouse_btn(1, 1, 40, 173, 91);
-                ev_mouse_btn(1, 0, 40, 173, 94);
+                ev_mouse_btn(1, 1, 40, 173, 31);
+                ev_mouse_btn(1, 0, 40, 173, 34);
+                ev_mouse_btn(3, 1, 40, 173, 61);
+                ev_mouse_btn(3, 0, 40, 173, 64);
+                ev_mouse_btn(3, 1, 40, 173, 91);
+                ev_mouse_btn(3, 0, 40, 173, 94);
                 ev_mouse_move(200, 65, 130);
-                ev_mouse_btn(3, 1, 200, 65, 131);
-                ev_mouse_btn(3, 0, 200, 65, 134);
-                ev_mouse_btn(1, 1, 200, 65, 221);
-                ev_mouse_btn(1, 0, 200, 65, 224);
+                ev_mouse_btn(1, 1, 200, 65, 131);
+                ev_mouse_btn(1, 0, 200, 65, 134);
+                ev_mouse_btn(3, 1, 200, 65, 221);
+                ev_mouse_btn(3, 0, 200, 65, 224);
             } else {
                 ev_mouse_move(200, 65, 30);
-                ev_mouse_btn(1, 1, 200, 65, 31);
-                ev_mouse_btn(1, 0, 200, 65, 34);
+                ev_mouse_btn(3, 1, 200, 65, 31);
+                ev_mouse_btn(3, 0, 200, 65, 34);
             }
             if (c == 0) {
                 /* Zone loop has no cell-7 exit (697a clear);
@@ -1525,7 +1525,7 @@ int main(int argc, char **argv)
             st->pointer_state.ptr_x = 40;
             st->pointer_state.ptr_y = 173;
             CHECK(drak_script_set_joystick_delayed(1, 1, 0, 0,
-                                                   1));
+                                                   2));
             CHECK(drak_script_set_joystick_delayed(3, 1, 0, 0,
                                                    0));
             ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 7);
@@ -1542,7 +1542,7 @@ int main(int argc, char **argv)
             st->pointer_state.ptr_x = 40;
             st->pointer_state.ptr_y = 173;
             CHECK(drak_script_set_joystick_delayed(1, 1, 0, 0,
-                                                   2));
+                                                   1));
             CHECK(drak_script_set_joystick_delayed(3, 1, 0, 0,
                                                    0));
             ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 7);
@@ -1557,7 +1557,7 @@ int main(int argc, char **argv)
             st->pointer_state.ptr_x = 160;
             st->pointer_state.ptr_y = 60;
             CHECK(drak_script_set_joystick_delayed(1, 1, 0, 0,
-                                                   1));
+                                                   2));
             CHECK(drak_script_set_joystick_delayed(6, 1, 0, 0,
                                                    0));
             ev_key(DRAK_EVENT_KEY_DOWN, DRAK_KEY_RETURN, 9);

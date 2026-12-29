@@ -248,7 +248,7 @@ int dk_eng_FUN_2b27_01ef(void) {
      * input (the message is erased by 13ad:0118 afterwards). */
     if (g_snap_armed) {
         memcpy(g_snap_buf,
-               dk_eng_renderer_draw_buffer() +
+               dk_eng_renderer_visible_buffer() +
                    (size_t)DK_SNAP_ROW * 320,
                sizeof(g_snap_buf));
         g_snap_armed = 0;

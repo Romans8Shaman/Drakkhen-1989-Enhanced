@@ -448,6 +448,7 @@ add_library(drakkhen_core STATIC
   src/qol_panels.c
   src/qol_help.c
   src/qol_wiring.c
+  src/qol_interface.c
   ${PLATFORM_SOURCES}
 )
 target_include_directories(drakkhen_core
@@ -544,7 +545,7 @@ if(DRAKKHEN_BUILD_TESTS)
   # QoL 0-16 (qol branch only): settings/controls, map/status,
   # spell/item info + log, pause/save slots, inventory/panels,
   # graphics/sound options, movement/difficulty/accessibility.
-  foreach(_qol settings map info saves inventory panels av rules help wiring)
+  foreach(_qol settings map info saves inventory panels av rules help wiring interface)
     add_executable(test_qol_${_qol} tests/test_qol_${_qol}.c)
     target_link_libraries(test_qol_${_qol} PRIVATE drakkhen_core)
     add_test(NAME qol_${_qol} COMMAND test_qol_${_qol})
@@ -555,7 +556,7 @@ if(DRAKKHEN_BUILD_TESTS)
   set_tests_properties(bpe_decode asset_loaders structs engine_state
     platform_input qol_settings qol_map qol_info qol_saves
     qol_inventory qol_panels qol_av qol_rules qol_help
-    qol_wiring
+    qol_wiring qol_interface
     PROPERTIES TIMEOUT 300)
 endif()
 

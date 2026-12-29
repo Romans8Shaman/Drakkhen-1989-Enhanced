@@ -2032,6 +2032,7 @@ void dk_eng_FUN_11dc_1c88(dk_engine_state_t *st)
 void dk_eng_FUN_13ad_0190(dk_engine_state_t *st, const char *msg)
 {
     dk_farptr_t saved = st->frame_buffer_ptr;
+    uint8_t *saved_target = dk_eng_renderer_target();
     uint8_t overlay = st->unk_3640[0x30]; /* DAT_2fd4_3670 */
     int w;
     const char *line;
@@ -2040,6 +2041,10 @@ void dk_eng_FUN_13ad_0190(dk_engine_state_t *st, const char *msg)
         dk_set_overlay_mode(0x40);
     }
     st->frame_buffer_ptr = st->visible_page_ptr;
+    /* Draw on the visible buffer only: presenting the draw
+     * buffer here showed the interface under the wrong
+     * palette (magenta load screen, blank portraits). */
+    dk_eng_renderer_set_target(dk_eng_renderer_visible_buffer());
     dk_eng_FUN_13ad_0118(st, 100, 0x3F, 0xDE, 0x6E);
     dk_eng_FUN_11dc_073f(st, 9);
     if (msg == NULL) {
@@ -2069,6 +2074,7 @@ void dk_eng_FUN_13ad_0190(dk_engine_state_t *st, const char *msg)
     w = dk_eng_FUN_2e33_0137(line);
     dk_scr_text_fb(st, 0xA1 - (w >> 1), 0x52, line);
     dk_eng_FUN_2b66_00e6(); /* show the loading line (above) */
+    dk_eng_renderer_set_target(saved_target);
     st->frame_buffer_ptr = saved;
     if (overlay == 1) {
         dk_set_overlay_mode(0);
@@ -2126,7 +2132,11 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
             return -1; /* window close: ESC-abort, no dialogue */
         }
         st->frame_buffer_ptr = st->visible_page_ptr;
-        dk_eng_FUN_11dc_073f(st, 9);
+        {
+            uint8_t *saved_target = dk_eng_renderer_target();
+            dk_eng_renderer_set_target(
+                dk_eng_renderer_visible_buffer());
+            dk_eng_FUN_11dc_073f(st, 9);
         dk_eng_FUN_13ad_0118(st, 100, 0x3F, 0xDE, 0x6E);
         if (mode != 0) {
             y = 0x55;
@@ -2150,6 +2160,8 @@ int dk_eng_FUN_13ad_04f8(dk_engine_state_t *st, int msg_idx, int mode)
          * the title frame stayed on screen and mouse /
          * Enter / Space correctly did nothing. */
         dk_eng_FUN_2b66_00e6();
+            dk_eng_renderer_set_target(saved_target);
+        }
         while (choice == -2) {
             dk_input_pump(st);
             drak_input_wait_sleep_ms(1); /* 2r: no core spin */

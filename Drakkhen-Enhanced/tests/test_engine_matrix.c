@@ -473,7 +473,7 @@ static void test_solo_pairs(const char *engine_bin, const char *perso,
         exit_interior(st);
         /* Select MALIKA / leave weapon mode (right-click her
          * spell-bar row), step the spell, cast it. */
-        click(st, 3, 40, 173);
+        click(st, 1, 40, 173);
         printf("matrix B solo MALIKA select cur %d eff %08x "
                "spell %d mp %d 1d0c %u 032a %04x 030a %04x\n",
                st->current_char_index,
@@ -485,7 +485,7 @@ static void test_solo_pairs(const char *engine_bin, const char *perso,
         fflush(stdout);
         CHECK(st->current_char_index == 2);
         CHECK((st->party_records[2].effect_flags & 0x10u) == 0);
-        click(st, 1, 40, 173);
+        click(st, 3, 40, 173);
         printf("matrix B solo MALIKA stepped spell %d mp %d\n",
                (int)st->party_records[2].unk_54[1],
                (int)st->party_records[2].mp_cur);
@@ -496,7 +496,7 @@ static void test_solo_pairs(const char *engine_bin, const char *perso,
          * the cast itself must still cost exactly 3. */
         mp0 = (int)st->party_records[2].mp_cur;
         CHECK(mp0 >= 13);
-        click(st, 3, 160, 60);
+        click(st, 1, 160, 60);
         printf("matrix B solo MALIKA cast mp %d -> %d level %d "
                "xp %u pos %d,%d zone %d sub %d\n", mp0,
                (int)st->party_records[2].mp_cur,
@@ -582,13 +582,13 @@ static void test_party_systems(const char *engine_bin,
     }
 
     /* MALIKA spell select/step/cast (playthrough choreography). */
-    click(st, 3, 40, 173);
-    CHECK(st->current_char_index == 2);
     click(st, 1, 40, 173);
+    CHECK(st->current_char_index == 2);
+    click(st, 3, 40, 173);
     CHECK(st->party_records[2].unk_54[1] == 3);
     {
         int mp0 = (int)st->party_records[2].mp_cur;
-        click(st, 3, 160, 60);
+        click(st, 1, 160, 60);
         CHECK((int)st->party_records[2].mp_cur == mp0 - 3);
     }
 

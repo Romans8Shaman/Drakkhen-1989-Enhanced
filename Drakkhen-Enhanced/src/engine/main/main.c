@@ -41,6 +41,7 @@
 #include "drakkhen/qol_help.h"
 #include "drakkhen/qol_saves.h" /* Save slots */
 #include "drakkhen/qol_wiring.h" /* Wiring */
+#include "drakkhen/qol_interface.h"
 
 static int qol_handle_key(dk_engine_state_t *st, int key);
 static int qol_panel_open(void);
@@ -2594,6 +2595,34 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                        g_qol_save_panel.message, palette.text, 1);
     }
 
+    /* Interface hover label: name what the buttons under
+     * the pointer do, in plain words, every frame. */
+    if (g_qol_overlay == 0) {
+        int px = (int)st->pointer_state.ptr_x;
+        int py = (int)st->pointer_state.ptr_y;
+        const char *label = "";
+        int zi;
+        for (zi = 0; zi < 9; zi++) {
+            const dk_zone_rect_t *zr = &st->main_zone_table[zi];
+            if (px >= zr->x0 && px <= zr->x1 &&
+                py >= zr->y0 && py <= zr->y1) {
+                label = qol_zone_label(zi + 1);
+                if (zi == 7) {
+                    int cell = ((py - zr->y0) / 0x11) * 3 +
+                               ((px - zr->x0) / 0x13);
+                    const char *cl = qol_grid_cell_label(cell);
+                    if (cl[0]) label = cl;
+                }
+                break;
+            }
+        }
+        if (label[0]) {
+            dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                           64, 188, 256, 10, palette.background);
+            dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                           66, 190, label, palette.text, 1);
+        }
+    }
     /* Enemy hover: name + HP over the alive monster
      * under the pointer (display only, no state touched). */
     if (g_qol_overlay == 0 && !dk_qol_map_visible(&g_qol_map)) {
@@ -2658,6 +2687,87 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
  * panel key was suppressed as "nested modal", no overlay
  * ever drew, and F10/F12 were consumed forever by the
  * pre-game guard (g_qol_game_started was never set). */
+
+/* Enhanced auto-combat defence: an attacked party fights
+ * back as a party. Orders go through the real act-at-point path
+ * (1537) so movement/collision/cadence stay original;
+ * auto-equip fixes fresh parties holding nothing while
+ * starting weapons sit in the pack. */
+static int g_auto_frame;
+static int g_auto_cooldown[4];
+static int g_auto_defend_until, g_auto_last_party_hp = -1;
+static void qol_auto_equip(dk_engine_state_t *st)
+{
+    int i, j;
+    for (i = 0; i < DK_PARTY_SIZE; i++) {
+        dk_char_record_t *r = &st->party_records[i];
+        int best = -1, best_score = -1;
+        if (r->hp_cur == 0) continue;
+        if (r->held_weapon_slot < DK_ITEM_SLOTS &&
+            r->items[r->held_weapon_slot].id != 0)
+            continue;
+        for (j = 0; j < DK_ITEM_SLOTS; j++) {
+            dk_item_t *it = &r->items[j];
+            int score;
+            if (it->id < 0x36 || it->id > 0x41) continue;
+            if ((it->flags & r->class_mask) == 0) continue;
+            score = (int)it->power + (int)it->qty * 4;
+            if (score > best_score) { best_score = score; best = j; }
+        }
+        if (best >= 0) r->held_weapon_slot = (uint8_t)best;
+    }
+}
+static void qol_auto_tick(dk_engine_state_t *st)
+{
+    int i, monsters = 0, total_hp = 0;
+    int weakest_member = -1, weakest_pct = 101, healer = -1;
+    int weakest_monster = -1, weakest_monster_hp = 1 << 30;
+    for (i = 0; i < 4; i++) {
+        dk_char_record_t *r = &st->party_records[i];
+        if (g_auto_cooldown[i] > 0) g_auto_cooldown[i]--;
+        total_hp += r->hp_cur;
+        if (r->hp_cur > 0 && r->hp_max > 0) {
+            int pct = r->hp_cur * 100 / r->hp_max;
+            if (pct < weakest_pct) { weakest_pct = pct; weakest_member = i; }
+            if (r->mp_cur >= 4 && healer < 0) healer = i;
+        }
+        if (st->monster_records[i].hp_cur > 0) {
+            monsters++;
+            if (st->monster_records[i].hp_cur < weakest_monster_hp) {
+                weakest_monster_hp = st->monster_records[i].hp_cur;
+                weakest_monster = i;
+            }
+        }
+    }
+    g_auto_frame++;
+    if (g_auto_last_party_hp >= 0 && total_hp < g_auto_last_party_hp)
+        g_auto_defend_until = g_auto_frame + 900;
+    g_auto_last_party_hp = total_hp;
+    if (monsters == 0 || g_auto_frame >= g_auto_defend_until)
+        return;
+    qol_auto_equip(st);
+    if (weakest_member >= 0 && weakest_pct < 35 && healer >= 0 &&
+        g_auto_cooldown[healer] == 0) {
+        dk_char_record_t *h = &st->party_records[healer];
+        h->mp_cur = (uint8_t)(h->mp_cur - 4);
+        dk_eng_effect_slot_build_2(st, &st->party_records[weakest_member], 1);
+        g_auto_cooldown[healer] = 60;
+        dk_qol_log_capture("Auto-combat: HEALMIN cast");
+    }
+    if (weakest_monster >= 0) {
+        dk_char_record_t *m = &st->monster_records[weakest_monster];
+        for (i = 0; i < DK_PARTY_SIZE; i++) {
+            dk_char_record_t *r = &st->party_records[i];
+            if (r->hp_cur == 0 || g_auto_cooldown[i] > 0) continue;
+            if ((r->effect_flags & 0x00800000u) != 0) continue;
+            r->effect_flags |= 0x10u;
+            dk_eng_FUN_1c82_1537(st, i, r, (int)m->sprite_x + 0x40,
+                                 (int)m->sprite_y + 5);
+            g_auto_cooldown[i] = ((r->class_mask & 0xF) * 2 + 5) - (r->level / 4);
+            if (g_auto_cooldown[i] < 5) g_auto_cooldown[i] = 5;
+        }
+    }
+}
 static int qol_frame_begin(dk_engine_state_t *st)
 {
     g_frame_st = st;
@@ -2676,6 +2786,7 @@ static int qol_frame_begin(dk_engine_state_t *st)
     g_qol_top_level_pump = 1;
     dk_input_pump(st);
     g_qol_top_level_pump = 0;
+    qol_auto_tick(st);
     return !dk_engine_quit_requested() &&
            !dk_engine_frame_cap_reached();
 }

@@ -4527,10 +4527,10 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
                           0xDE, 0x59) > 0,
               "0190: dialogue presented to the window before "
               "the wait");
-        null_top = count_color(g_pump_snapshot, 9, 100, 0x46,
+        null_top = count_color(g_pump_platform_snapshot, 9, 100, 0x46,
                                0xDE, 0x4D);
         check(null_top == 0 &&
-              count_color(g_pump_snapshot, 9, 100, 0x52, 0xDE,
+              count_color(g_pump_platform_snapshot, 9, 100, 0x52, 0xDE,
                           0x59) > 0,
               "2n 0190 NULL: single centred line only");
         check(st->frame_buffer_ptr.segment == 0xA000,
@@ -4541,12 +4541,12 @@ static void test_stage2n(dk_engine_state_t *st, const char *game_dir)
         pump_seq(seq, 1);
         g_pump_snapshot_armed = 1;
         dk_eng_FUN_13ad_0190(st, "HELLO");
-        msg_top = count_color(g_pump_snapshot, 9, 100, 0x46,
+        msg_top = count_color(g_pump_platform_snapshot, 9, 100, 0x46,
                               0xDE, 0x4D);
-        msg_bottom = count_color(g_pump_snapshot, 9, 100, 0x60,
+        msg_bottom = count_color(g_pump_platform_snapshot, 9, 100, 0x60,
                                  0xDE, 0x67);
         check(msg_top > 0 && msg_bottom > 0 &&
-              count_color(g_pump_snapshot, 9, 100, 0x52, 0xDE,
+              count_color(g_pump_platform_snapshot, 9, 100, 0x52, 0xDE,
                           0x59) > 0,
               "2n 0190 msg: header + msg + footer lines");
     }

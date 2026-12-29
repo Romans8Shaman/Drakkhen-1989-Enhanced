@@ -32,6 +32,7 @@
 #include <string.h>  /* memcpy, memset, strcpy, strcat */
 
 #include "drakkhen/rng.h"
+#include "drakkhen/qol_interface.h"
 
 /* ------------------------------------------------------------------ */
 /* Effect-flag masks (dk_char_record_t.effect_flags, a u32).          */
@@ -1721,6 +1722,10 @@ void dk_eng_click_dispatcher(dk_engine_state_t *st) {
     if (zone > DK_SCREEN_ZONES) {
         return;
     }
+    /* Enhanced modern mouse: left click acts in the play
+     * area / spell bar (original DOS mapping had attack on
+     * the right button, which reads as broken today). */
+    button = qol_modern_button(zone, button);
 
     switch (zone) {
     case 1:
@@ -1748,18 +1753,19 @@ void dk_eng_click_dispatcher(dk_engine_state_t *st) {
         }
         break;
     }
-    case 6:
-        /* The original also sets a dead stack local to 1 here; it
-         * is never read, so the port omits it. */
+    case 6: {
+        /* 11eb reads buttons_b directly; present the
+         * modern-translated button for this call only. */
+        uint16_t saved = st->pointer_state.buttons_b;
+        st->pointer_state.buttons_b = (uint16_t)button;
         dk_eng_FUN_1c82_11eb(st, x, y);
+        st->pointer_state.buttons_b = saved;
         break;
+    }
     case 7:
-        if (button == 2) {
+        /* Either button clears the message in Enhanced. */
+        if (button != 0) {
             show_msg(st, 0, 1);
-        }
-        /* The original re-reads the button word here; the port
-         * does the same. */
-        if ((int)st->pointer_state.buttons_b == 1) {
             fun_1e21_17ca_noop(st);
         }
         break;
