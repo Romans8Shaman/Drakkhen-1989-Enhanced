@@ -2,7 +2,7 @@
 
 > **IMPORTANT: GUI problems are being fixed.**
 >
-> **NOTE: Drakkhen Enhanced is an ongoing project. It may take time to reach an adequate state.**
+> **NOTE: The enhanced port is not ready yet and is taking longer than anticipated.**
 
 Portable-C port of Drakkhen (1989, PC/DOS), from a completed
 decompilation. Honest solo MALIKA playthrough verified to credits
