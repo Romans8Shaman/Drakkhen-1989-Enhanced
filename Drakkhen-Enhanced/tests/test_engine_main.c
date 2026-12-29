@@ -1026,7 +1026,7 @@ static void test_headless_auto_input(dk_engine_state_t *st,
          * packaged play no overlay ever drew and panel
          * keys were suppressed as "nested modal".  The
          * persistent compass (top-right, background 0
-         * with text colour 15) is drawn by the shared
+         * with text colour 16) is drawn by the shared
          * frame-end step after the scene. */
         const uint8_t *fb = drak_framebuffer();
         int x, y, compass_px = 0;
@@ -1034,7 +1034,7 @@ static void test_headless_auto_input(dk_engine_state_t *st,
         if (fb) {
             for (y = 0; y < 9; y++)
                 for (x = 292; x < 320; x++)
-                    if (fb[y * DRAK_VIDEO_W + x] == 15)
+                    if (fb[y * DRAK_VIDEO_W + x] == 16)
                         compass_px++;
             CHECK(compass_px > 0);
             CHECK(fb[0 * DRAK_VIDEO_W + 292] == 0);

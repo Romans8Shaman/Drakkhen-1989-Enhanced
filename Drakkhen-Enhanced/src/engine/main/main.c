@@ -2402,6 +2402,41 @@ static void qol_sync_configured_volumes(dk_engine_state_t *st)
     }
 }
 
+/* Interface hover label strip: name what the buttons
+ * under the pointer do, in plain words.  Drawn at top
+ * level and in 0d1e individual/interior mode -- clicks
+ * dispatch in 0d1e, so a top-level-only label was absent
+ * exactly where the player aims. */
+static void qol_draw_hover_label(dk_engine_state_t *st, uint8_t *fb)
+{
+    qol_panel_palette_t palette = qol_panel_palette(
+        qol_settings_current()->accessibility.high_contrast_overlays);
+    int px = (int)st->pointer_state.ptr_x;
+    int py = (int)st->pointer_state.ptr_y;
+    const char *label = "";
+    int zi;
+    for (zi = 0; zi < 9; zi++) {
+        const dk_zone_rect_t *zr = &st->main_zone_table[zi];
+        if (px >= zr->x0 && px <= zr->x1 &&
+            py >= zr->y0 && py <= zr->y1) {
+            label = qol_zone_label(zi + 1);
+            if (zi == 7) {
+                int cell = ((py - zr->y0) / 0x11) * 3 +
+                           ((px - zr->x0) / 0x13);
+                const char *cl = qol_grid_cell_label(cell);
+                if (cl[0]) label = cl;
+            }
+            break;
+        }
+    }
+    if (label[0]) {
+        dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                       64, 188, 256, 10, palette.background);
+        dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
+                       66, 190, label, palette.text, 1);
+    }
+}
+
 static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
 {
     uint8_t *fb = drak_framebuffer();
@@ -2627,34 +2662,8 @@ static void qol_draw_overlays(dk_engine_state_t *st, int scene_fresh)
                        g_qol_save_panel.message, palette.text, 1);
     }
 
-    /* Interface hover label: name what the buttons under
-     * the pointer do, in plain words, every frame. */
-    if (g_qol_overlay == 0) {
-        int px = (int)st->pointer_state.ptr_x;
-        int py = (int)st->pointer_state.ptr_y;
-        const char *label = "";
-        int zi;
-        for (zi = 0; zi < 9; zi++) {
-            const dk_zone_rect_t *zr = &st->main_zone_table[zi];
-            if (px >= zr->x0 && px <= zr->x1 &&
-                py >= zr->y0 && py <= zr->y1) {
-                label = qol_zone_label(zi + 1);
-                if (zi == 7) {
-                    int cell = ((py - zr->y0) / 0x11) * 3 +
-                               ((px - zr->x0) / 0x13);
-                    const char *cl = qol_grid_cell_label(cell);
-                    if (cl[0]) label = cl;
-                }
-                break;
-            }
-        }
-        if (label[0]) {
-            dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                           64, 188, 256, 10, palette.background);
-            dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                           66, 190, label, palette.text, 1);
-        }
-    }
+    if (g_qol_overlay == 0)
+        qol_draw_hover_label(st, fb);
     /* Enemy hover: name + HP over the alive monster
      * under the pointer (display only, no state touched). */
     if (g_qol_overlay == 0 && !dk_qol_map_visible(&g_qol_map)) {
@@ -2884,7 +2893,9 @@ static int qol_frame_gate(dk_engine_state_t *st)
  * frame path has always done. */
 static void qol_frame_end(dk_engine_state_t *st)
 {
-    dk_eng_FUN_2b66_00e6(); /* fresh target+pointer into fb */
+    /* No retrace wait: the scene present just paced this
+     * frame; waiting again halved the loop to ~35 Hz. */
+    dk_eng_present_no_retrace();
     qol_draw_overlays(st, 1);
     drak_present();
 }
@@ -5030,18 +5041,26 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
                 dk_eng_FUN_11dc_0236(st);
             dk_eng_FUN_1e21_0002(st);
             dk_eng_FUN_22db_14e9(st);
-            /* QoL clarity: individual mode looks like stuck
-             * travel (arrows move only the pointer).  Say so
-             * on screen, with the way back. */
+            /* QoL clarity: individual mode (param -1) --
+             * arrows exit to travel, mouse aims.  Say so,
+             * with the hover label for what clicks do here.
+             * Interior/monster calls (param != -1) keep
+             * arrow aiming, so no travel banner there (it
+             * used to show, wrongly, and in palette 15 --
+             * dark blue, not white; white is 16). */
             {
                 uint8_t *fb = drak_framebuffer();
                 if (fb) {
-                    dk_qol_fb_rect(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                                   58, 0, 204, 9, 0);
-                    dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
-                                   60, 2,
-                                   "ARROW KEYS = TRAVEL",
-                                   15, 1);
+                    if (param == -1 || param == 0xFFFF) {
+                        dk_qol_fb_rect(fb, DRAK_VIDEO_W,
+                                       DRAK_VIDEO_H,
+                                       58, 0, 84, 9, 0);
+                        dk_qol_fb_text(fb, DRAK_VIDEO_W,
+                                       DRAK_VIDEO_H, 60, 2,
+                                       "ARROW KEYS = TRAVEL",
+                                       16, 1);
+                    }
+                    qol_draw_hover_label(st, fb);
                     drak_present();
                 }
             }

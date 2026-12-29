@@ -240,12 +240,15 @@ dk_qol_status_palette_t dk_qol_status_default_palette(void)
 {
     dk_qol_status_palette_t p;
 
+    /* GAME.7AL indices (see qol_panels.c): the old
+     * VGA-standard values were dark green/blue/near-black
+     * in this palette, so the HP bar was invisible. */
     p.background = 0;  /* black */
-    p.border = 7;      /* light grey */
-    p.text = 15;       /* white */
-    p.hp_bar = 10;     /* light green */
-    p.mp_bar = 11;     /* light cyan */
-    p.dead_text = 12;  /* light red */
+    p.border = 20;     /* light grey */
+    p.text = 16;       /* white */
+    p.hp_bar = 68;     /* green */
+    p.mp_bar = 120;    /* cyan */
+    p.dead_text = 36;  /* light red */
     return p;
 }
 

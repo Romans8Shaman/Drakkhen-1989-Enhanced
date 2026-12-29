@@ -863,16 +863,31 @@ void dk_ifgm_play_song(dk_ifgm_t *d, int song_id) {
         return;
     uint16_t mask = rd16(d->sfx_base + song_base);
     /* One SFX id byte per set channel bit, low channel first; each
-     * channel gets its own AH=0C call with DX = 0x04D2.  Note the
-     * 0x0400 bit in 0x04D2 also sets the SFX tick interval to the
-     * SFX id, so each SFX's timing scales with its id. */
+     * channel gets its own AH=0C call.  The original used
+     * DX = 0x04D2, whose 0x0400 bit sets the SFX tick interval
+     * to CL -- the SFX id itself -- so every event-countdown
+     * unit lasted (id+1) driver ticks.  A combat hit (song 11,
+     * SFX 33-35, interval 50) held its three music channels
+     * for ~1,800 ticks (~33 s) instead of ~51 ticks (~0.9 s),
+     * and cumulative combat SFX stole nearly every music
+     * channel for minutes, leaving only a sustained pad/SFX
+     * drone: the reported buzzing with the music gone.
+     * Original-game bug fix: drop the 0x0400 bit (DX = 0x00D2)
+     * so the tick interval stays 0 and SFX sequences run at
+     * their authored event intervals.  The faithful Port
+     * keeps 0x04D2. */
     size_t p = song_base + 2u;
     for (int ch = 0; ch < DK_IFGM_CHANNELS; ch++) {
         if (mask & (uint16_t)(1u << ch)) {
             if (p >= d->sfx_data_len)
                 return;
             uint8_t id = d->sfx_base[p++];
-            dk_ifgm_sfx_cmd(d, (uint16_t)(1u << ch), id, 0x04D2);
+            dk_ifgm_sfx_cmd(d, (uint16_t)(1u << ch), id, 0x00D2);
+            /* Belt and braces: a tick interval left over from
+             * any earlier direct AH=0C call must not stretch
+             * this SFX either. */
+            d->sfx[ch].tick_interval = 0;
+            d->sfx[ch].tick_countdown = 0;
         }
     }
 }

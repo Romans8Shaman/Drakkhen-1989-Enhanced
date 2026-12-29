@@ -405,13 +405,14 @@ dk_qol_map_palette_t dk_qol_map_default_palette(void)
 {
     dk_qol_map_palette_t p;
 
+    /* GAME.7AL indices (see qol_panels.c). */
     p.background = 0;  /* black */
-    p.border = 7;      /* light grey */
-    p.unvisited = 8;   /* dark grey (fog) */
-    p.visited = 10;    /* light green */
-    p.party = 14;      /* yellow */
-    p.text = 15;       /* white */
-    p.needle = 12;     /* light red */
+    p.border = 20;     /* light grey */
+    p.unvisited = 26;  /* dark grey (fog) */
+    p.visited = 68;    /* green */
+    p.party = 100;     /* yellow */
+    p.text = 16;       /* white */
+    p.needle = 38;     /* red */
     return p;
 }
 

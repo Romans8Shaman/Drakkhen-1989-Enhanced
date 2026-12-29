@@ -465,6 +465,7 @@ void dk_eng_renderer_clear_visible_page(void);
  * draw target into the visible page (64000 bytes).  Takes no
  * arguments: the disassembly reads no [bp+6]. */
 void dk_eng_FUN_2b66_00e6(void);
+void dk_eng_present_no_retrace(void);
 
 /* 2ac6:0257 -- overlay mode: 0 turns the overlay off, 0x40 turns
  * it on. Declared by sound_game.h; defined here. */

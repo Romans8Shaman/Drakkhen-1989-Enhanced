@@ -2504,12 +2504,13 @@ void dk_eng_renderer_clear_visible_page(void)
  * 00e6, so without this the party sprites were drawn every
  * frame and then erased by the next scene redraw before any
  * 2998:000e present could show them. */
-void dk_eng_FUN_2b66_00e6(void)
+static void present_target(int wait)
 {
     uint8_t *fb;
     size_t n = g_target_len < DRAK_VIDEO_SIZE ? g_target_len
                                               : DRAK_VIDEO_SIZE;
-    dk_wait_retrace();
+    if (wait)
+        dk_wait_retrace();
     /* Pointer present: this path used to copy the target
      * straight to the screen, bypassing the overlay dance, so
      * the keyboard/joystick pointer vanished (flickered) on
@@ -2520,16 +2521,38 @@ void dk_eng_FUN_2b66_00e6(void)
      * copy_visible_page would resurrect as a stale pointer. */
     {
         dk_engine_state_t *st = dk_eng_overlay_attached_state();
-        if (dk_eng_overlay_dance_active(st))
+        /* Pointer on EVERY present: overlay mode 0 (the
+         * state load ends in, and 0d1e individual/interior
+         * runs in) used to suppress the dance, and with the
+         * OS cursor hidden there was no pointer at all
+         * where clicking matters.  The original overlay
+         * flag still governs the 040d restore semantics. */
+        if (st)
             dk_eng_overlay_pre_present(st);
         fb = drak_framebuffer();
         if (fb)
             memcpy(fb, g_target, n);
         drak_present();
-        if (dk_eng_overlay_dance_active(st))
+        if (st)
             dk_eng_overlay_post_present(st);
     }
     memcpy(g_buf_visible, g_target, n);
+}
+
+void dk_eng_FUN_2b66_00e6(void)
+{
+    present_target(1);
+}
+
+/* Same present without a second retrace wait: the QoL
+ * frame end re-presents the frame the scene present just
+ * paced, with overlays on top.  Waiting again halved the
+ * top-level loop to ~35 Hz (turning, combat, travel all
+ * half rate) and left the overlay-less frame on screen
+ * for a full retrace period each frame (label flicker). */
+void dk_eng_present_no_retrace(void)
+{
+    present_target(0);
 }
 
 /* 2ac6:0257 -- overlay mode. Mode 0: if the overlay flag is not
@@ -2693,7 +2716,7 @@ bool dk_eng_overlay_dance_active(const dk_engine_state_t *st)
 void dk_eng_overlay_pre_present(dk_engine_state_t *st)
 {
     int x, y, row;
-    if (!st || !dk_eng_overlay_dance_active(st))
+    if (!st)
         return;
     x = st->pointer_state.ptr_x;
     y = st->pointer_state.ptr_y;
@@ -2733,7 +2756,8 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     /* Draw the pointer arrow into the captured region; the
      * post-present restore erases it, so the draw buffer the
      * game logic reads is never permanently altered.  Fill
-     * is white (palette 15) with a black (palette 0)
+     * is white (palette 16; 15 is dark blue/sky in
+     * GAME.7AL, not white) with a black (palette 0)
      * outline baked into the bitmap: the old XOR-inverted
      * arrow came out purple over most backgrounds. */
     if (g_overlay_save_dst) {
@@ -2752,7 +2776,7 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
                 if (arrow[ay][ax] != '.' &&
                     off < g_overlay_save_dst_len)
                     g_overlay_save_dst[off] =
-                        (uint8_t)(arrow[ay][ax] == 'X' ? 15 : 0);
+                        (uint8_t)(arrow[ay][ax] == 'X' ? 16 : 0);
             }
     }
 }
@@ -2760,7 +2784,7 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
 void dk_eng_overlay_post_present(dk_engine_state_t *st)
 {
     int x, y, row;
-    if (!st || !dk_eng_overlay_dance_active(st))
+    if (!st)
         return;
     /* Erase the pointer sprite by restoring the saved
      * background into the draw buffer. */
@@ -2840,14 +2864,14 @@ void dk_copy_visible_page(void)
 char *dk_eng_FUN_2998_000e(dk_engine_state_t *st)
 {
     uint8_t *fb;
-    if (dk_eng_overlay_dance_active(st))
-        dk_eng_overlay_pre_present(st);
+    if (st)
+        dk_eng_overlay_pre_present(st); /* see 00e6: always */
     dk_wait_retrace();
     fb = drak_framebuffer();
     if (fb)
         memcpy(fb, g_buf_draw, DRAK_VIDEO_SIZE);
     drak_present();
-    if (dk_eng_overlay_dance_active(st))
+    if (st)
         dk_eng_overlay_post_present(st);
     /* Keep the saved visible page in sync with the clean
      * (pointer-restored) draw buffer: it is the overlay

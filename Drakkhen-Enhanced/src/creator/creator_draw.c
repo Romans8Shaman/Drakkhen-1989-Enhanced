@@ -124,7 +124,7 @@ void dk_creator_present(dk_creator_state_t *st)
         /* Visible pointer: the creator drew no pointer sprite,
          * so keyboard/joystick pointer movement was invisible
          * (only the OS mouse cursor showed).  Draw a white
-         * (palette 15) arrow with a black (palette 0) outline
+         * (palette 16) arrow with a black (palette 0) outline
          * into the presented copy only; the creator's own
          * draw buffer is untouched.  (The old XOR-inverted
          * arrow came out purple over most backgrounds.) */
@@ -144,7 +144,7 @@ void dk_creator_present(dk_creator_state_t *st)
                     px < DRAK_VIDEO_W && py >= 0 &&
                     py < DRAK_VIDEO_H)
                     fb[(size_t)py * DRAK_VIDEO_W + (size_t)px] =
-                        (uint8_t)(arrow[ay][ax] == 'X' ? 15 : 0);
+                        (uint8_t)(arrow[ay][ax] == 'X' ? 16 : 0);
             }
     }
     /* Present first, then pace to the next retrace-grid

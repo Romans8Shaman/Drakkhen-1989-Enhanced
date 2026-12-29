@@ -214,8 +214,11 @@ uint16_t dk_ifgm_sfx_cmd(dk_ifgm_t *d, uint16_t mask, uint16_t value,
 
 /* Play a song (the engine's 2aac:004f logic): look the song up in the
  * SFX data's song table and start one SFX per set channel bit, via
- * the AH=0C path with DX = 0x04D2.  No-op if no SFX data is loaded or
- * the id is out of range. */
+ * the AH=0C path.  Original-game bug fix: DX = 0x00D2, not the
+ * original 0x04D2 whose 0x0400 bit set the SFX tick interval to
+ * the SFX id and stretched SFX to tens of seconds, stealing the
+ * music channels (the buzzing drone).  No-op if no SFX data is
+ * loaded or the id is out of range. */
 void dk_ifgm_play_song(dk_ifgm_t *d, int song_id);
 
 #ifdef __cplusplus

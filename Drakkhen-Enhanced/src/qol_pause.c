@@ -28,7 +28,23 @@ dk_qol_pause_t *dk_qol_pause_global(void)
 
 bool dk_qol_pause_is_paused(const dk_qol_pause_t *p)
 {
-    return p && (p->paused || p->auto_paused);
+    return p && (p->paused || p->auto_paused || p->focus_paused);
+}
+
+void dk_qol_pause_focus_lost(dk_qol_pause_t *p)
+{
+    if (!p)
+        return;
+    p->focus_paused = true;
+    p->phase = 0;
+}
+
+void dk_qol_pause_focus_gained(dk_qol_pause_t *p)
+{
+    if (!p)
+        return;
+    p->focus_paused = false;
+    p->phase = 0;
 }
 
 void dk_qol_pause_set_paused(dk_qol_pause_t *p, bool paused)
@@ -55,6 +71,7 @@ void dk_qol_pause_resume(dk_qol_pause_t *p)
         return;
     p->paused = false;
     p->auto_paused = false;
+    p->focus_paused = false;
     p->phase = 0;
 }
 

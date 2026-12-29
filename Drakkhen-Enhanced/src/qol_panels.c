@@ -23,22 +23,18 @@ static int clamp_member(int member)
 
 qol_panel_palette_t qol_panel_palette(bool high_contrast)
 {
+    /* GAME.7AL indices, NOT VGA-standard: 15 is dark
+     * blue (and tracks the sky), 14 dark teal, 10 near
+     * black -- the old values made panel text blue and
+     * selected rows invisible.  16 white, 100 yellow,
+     * 22 mid grey, 68 green, 11 orange. */
     qol_panel_palette_t p;
-    if (high_contrast) {
-        p.background = 0;
-        p.border = 15;
-        p.text = 15;
-        p.heading = 14;
-        p.disabled = 8;
-        p.selected = 10;
-    } else {
-        p.background = 0;
-        p.border = 15;
-        p.text = 15;
-        p.heading = 14;
-        p.disabled = 8;
-        p.selected = 11;
-    }
+    p.background = 0;
+    p.border = 16;
+    p.text = 16;
+    p.heading = 100;
+    p.disabled = 22;
+    p.selected = high_contrast ? 68 : 11;
     return p;
 }
 

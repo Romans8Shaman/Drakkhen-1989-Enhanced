@@ -55,6 +55,7 @@ typedef enum {
 typedef struct {
     bool paused;        /* manual pause toggle */
     bool auto_paused;   /* set by dk_qol_pause_observe_party */
+    bool focus_paused;  /* set on focus loss, cleared on regain */
     bool autopause_enabled;
     int speed_percent;  /* 100 / 50 / 25 */
     uint64_t tick;      /* presented frames decided so far */
@@ -79,6 +80,10 @@ void dk_qol_pause_init(dk_qol_pause_t *p);
 dk_qol_pause_t *dk_qol_pause_global(void);
 
 bool dk_qol_pause_is_paused(const dk_qol_pause_t *p);
+/* Focus loss/gain: gain resumes only a focus pause,
+ * never a manual or auto pause. */
+void dk_qol_pause_focus_lost(dk_qol_pause_t *p);
+void dk_qol_pause_focus_gained(dk_qol_pause_t *p);
 void dk_qol_pause_set_paused(dk_qol_pause_t *p, bool paused);
 void dk_qol_pause_toggle(dk_qol_pause_t *p);
 /* Clear manual AND auto pause (the "resume" action). */

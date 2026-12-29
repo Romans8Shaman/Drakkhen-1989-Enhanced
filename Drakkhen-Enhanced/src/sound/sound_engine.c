@@ -285,8 +285,16 @@ void dk_sound_engine_tick(dk_sound_engine_t *e) {
 
 void dk_sound_engine_render(dk_sound_engine_t *e, int16_t *out_stereo,
                             int frames) {
-    if (!e || !out_stereo || frames <= 0)
+    if (!out_stereo || frames <= 0)
         return;
+    if (!e) {
+        /* No engine (shutdown / failed init): write silence.
+         * Leaving the caller's buffer untouched would replay
+         * whatever stale samples it held -- a repeating buzz
+         * from the audio callback's staging buffer. */
+        memset(out_stereo, 0, (size_t)frames * 2u * sizeof(int16_t));
+        return;
+    }
     /* No lock: this runs on the audio thread, and the audio device
      * lock (held by the game thread during its own calls) pauses the
      * callback, so the two can never interleave. */

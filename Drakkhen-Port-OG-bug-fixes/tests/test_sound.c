@@ -387,6 +387,42 @@ static void test_ifgm(const uint8_t *music8, size_t music8_len,
               (d.music[0].flags & 0x04) == 0,
           "SFX 0 ends within 100 ticks and unlinks");
 
+    /* Original-game bug fix (buzzing drone): play_song must
+     * not set the SFX tick interval to the SFX id.  Song 11
+     * (combat hit, SFX 33-35, event interval 50) held
+     * channels 0-2 for ~1,800 ticks (~33 s) with the
+     * original DX = 0x04D2; cumulative combat SFX stole
+     * nearly every music channel, leaving a sustained drone.
+     * It must now unlink in ~51 ticks, and a burst of combat
+     * songs must release every channel promptly. */
+    dk_ifgm_play_song(&d, 11);
+    check(d.sfx[0].tick_interval == 0 &&
+              d.sfx[1].tick_interval == 0 &&
+              d.sfx[2].tick_interval == 0,
+          "play_song leaves SFX tick interval at 0 (no id stretch)");
+    for (i = 0; i < 200; i++)
+        dk_ifgm_tick(&d);
+    check((d.music[0].flags & 0x04) == 0 &&
+              (d.music[1].flags & 0x04) == 0 &&
+              (d.music[2].flags & 0x04) == 0,
+          "song 11 releases its music channels within 200 ticks");
+    dk_ifgm_play_song(&d, 11);
+    dk_ifgm_play_song(&d, 17);
+    dk_ifgm_play_song(&d, 23);
+    dk_ifgm_play_song(&d, 29);
+    for (i = 0; i < 600; i++)
+        dk_ifgm_tick(&d);
+    {
+        bool any_linked = false;
+        int ch;
+        for (ch = 0; ch < DK_IFGM_CHANNELS; ch++)
+            if (d.music[ch].flags & 0x04)
+                any_linked = true;
+        check(!any_linked,
+              "combat SFX burst releases every music channel "
+              "within 600 ticks");
+    }
+
     /* Melodic mode: INTRO chunk 2. */
     memset(&sink2, 0, sizeof(sink2));
     dk_ifgm_init(&d2, sink_write, &sink2);
@@ -590,6 +626,12 @@ static void test_engine(const uint8_t *music8, size_t music8_len,
     dk_sound_engine_render(e, buf, 4410);
     check(max_abs32(buf, 4410 * 2) == 0,
           "engine renders silence with no music");
+    /* A NULL engine must still write silence: leaving the
+     * buffer untouched replays stale samples as a buzz. */
+    memset(buf, 0x5A, sizeof(buf));
+    dk_sound_engine_render(NULL, buf, 4410);
+    check(max_abs32(buf, 4410 * 2) == 0,
+          "NULL engine renders silence (no stale-buffer buzz)");
     check(dk_sound_engine_load_music_bank(e, music8, music8_len),
           "engine loads MUSIC chunk 8");
     check(!dk_sound_engine_load_music_bank(e, garbage, sizeof(garbage)),

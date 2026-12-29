@@ -1007,7 +1007,9 @@ static void test_video_and_present(void)
     dk_eng_FUN_2998_000e(&g_st);
     CHECK(drak_framebuffer()[(size_t)15 * 320 + 15] == 9,
           "present: draw buffer reaches the framebuffer");
-    CHECK(drak_framebuffer()[(size_t)5 * 320 + 5] == 0,
+    /* (5,5) is under the always-drawn pointer arrow at
+     * the reset position (0,0); check clear of it. */
+    CHECK(drak_framebuffer()[(size_t)5 * 320 + 30] == 0,
           "present: untouched pixels stay clear");
 
     /* Overlay mode switches (no sprite blob is installed, so this
@@ -2488,7 +2490,7 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100;
     g_st.pointer_state.ptr_y = 60;
     dk_eng_overlay_pre_present(&g_st);
-    CHECK(pix(100, 60) == 0 && pix(101, 61) == 15,
+    CHECK(pix(100, 60) == 0 && pix(101, 61) == 16,
           "overlay pre: white pointer, black outline (no XOR)");
     memset(FB(), 0x22, 64000);
     dk_eng_FUN_2ac6_040d(&g_st);
@@ -2513,7 +2515,7 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100; g_st.pointer_state.ptr_y = 60;
     dk_eng_FUN_2b66_00e6();
     CHECK(drak_framebuffer()[60*320+100] == 0 &&
-              drak_framebuffer()[61*320+101] == 15,
+              drak_framebuffer()[61*320+101] == 16,
           "00e6: white/black pointer presented");
     CHECK(pix(100,60) == 0x11 && VIS()[60*320+100] == 0x11,
           "00e6: draw+visible clean, no stale pointer");
@@ -2539,6 +2541,17 @@ static void test_stage2n_branches(const char *game_dir)
     CHECK(g_st.unk_3640[0x30] == 1 &&
               !dk_eng_overlay_dance_active(&g_st),
           "overlay mode 0: flag off, 3670 byte set");
+    /* But the pointer still presents in mode 0 (load ends
+     * there, 0d1e runs there, OS cursor is hidden). */
+    memset(FB(), 0x11, 64000);
+    g_st.pointer_state.ptr_x = 100;
+    g_st.pointer_state.ptr_y = 60;
+    dk_eng_overlay_pre_present(&g_st);
+    CHECK(pix(100, 60) == 0 && pix(101, 61) == 16,
+          "overlay mode 0: pointer still drawn (white 16)");
+    dk_eng_overlay_post_present(&g_st);
+    CHECK(pix(100, 60) == 0x11,
+          "overlay mode 0: pointer restored after present");
     memset(FB(), 0x88, 64000);
     dk_set_overlay_mode(0x40);
     /* Mode 0 cleared the save state, so the 040d call on the

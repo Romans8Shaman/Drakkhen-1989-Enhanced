@@ -787,6 +787,17 @@ bool drak_poll_event(drak_event *ev) {
             ev->type = DRAK_EVENT_QUIT;
             return true;
         case SDL_WINDOWEVENT:
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                e.window.event == SDL_WINDOWEVENT_RESTORED) {
+                /* Resume only the focus-loss pause; a manual
+                 * F10 / auto pause survives alt-tab.  Before
+                 * this, clicking away and back froze the game
+                 * until F10, with only a tiny PAUSED label. */
+                if (!g_headless)
+                    dk_qol_pause_focus_gained(
+                        dk_qol_pause_global());
+                continue;
+            }
             if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST ||
                 e.window.event == SDL_WINDOWEVENT_MINIMIZED) {
                 /* QoL: losing focus pauses the game (F10
@@ -795,8 +806,8 @@ bool drak_poll_event(drak_event *ev) {
                  * the top-level frame gate pauses, as with
                  * manual F10 pause. */
                 if (!g_headless)
-                    dk_qol_pause_set_paused(
-                        dk_qol_pause_global(), true);
+                    dk_qol_pause_focus_lost(
+                        dk_qol_pause_global());
                 release_all_input();
                 if (g_synth_count > 0) {
                     *ev = g_synth_queue[g_synth_head];
@@ -1148,6 +1159,13 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
     int16_t tmp[512]; /* 256 stereo frames per chunk */
     int frames = len / 4;
     (void)userdata;
+    if (!g_sound || len <= 0) {
+        /* Callback with no engine (shutdown race / failed
+         * init): silence, never stale stream contents. */
+        if (stream && len > 0)
+            memset(stream, 0, (size_t)len);
+        return;
+    }
     while (frames > 0) {
         int n = frames > 256 ? 256 : frames;
         dk_sound_engine_render(g_sound, tmp, n);

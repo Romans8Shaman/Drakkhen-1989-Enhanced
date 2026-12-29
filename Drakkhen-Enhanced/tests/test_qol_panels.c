@@ -4,6 +4,9 @@
 
 #include "drakkhen/platform.h"
 #include "drakkhen/qol_panels.h"
+#include "drakkhen/qol_pause.h"
+#include "drakkhen/qol_map.h"
+#include "drakkhen/qol_status.h"
 
 static int checks, failures;
 static void check(int ok, const char *msg)
@@ -27,6 +30,31 @@ int main(int argc, char **argv)
     char buf[4096];
     uint8_t fb[DRAK_VIDEO_SIZE];
     qol_panel_palette_t palette = qol_panel_palette(true);
+    /* GAME.7AL indices: white is 16, not 15 (dark blue/sky). */
+    check(palette.text == 16 && palette.border == 16 &&
+              palette.background == 0,
+          "panel palette: white text/border (16)");
+    check(dk_qol_status_default_palette().text == 16 &&
+              dk_qol_status_default_palette().hp_bar == 68,
+          "status palette: white text, green HP bar");
+    check(dk_qol_map_default_palette().text == 16 &&
+              dk_qol_map_default_palette().visited == 68,
+          "map palette: white text, green visited");
+    {
+        dk_qol_pause_t pause;
+        dk_qol_pause_init(&pause);
+        dk_qol_pause_focus_lost(&pause);
+        check(dk_qol_pause_is_paused(&pause),
+              "focus loss pauses");
+        dk_qol_pause_focus_gained(&pause);
+        check(!dk_qol_pause_is_paused(&pause),
+              "focus regain resumes focus pause");
+        dk_qol_pause_set_paused(&pause, true);
+        dk_qol_pause_focus_lost(&pause);
+        dk_qol_pause_focus_gained(&pause);
+        check(dk_qol_pause_is_paused(&pause),
+              "focus regain keeps manual pause");
+    }
     int i;
 
     memset(&caster, 0, sizeof(caster));

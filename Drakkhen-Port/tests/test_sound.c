@@ -590,6 +590,12 @@ static void test_engine(const uint8_t *music8, size_t music8_len,
     dk_sound_engine_render(e, buf, 4410);
     check(max_abs32(buf, 4410 * 2) == 0,
           "engine renders silence with no music");
+    /* A NULL engine must still write silence: leaving the
+     * buffer untouched replays stale samples as a buzz. */
+    memset(buf, 0x5A, sizeof(buf));
+    dk_sound_engine_render(NULL, buf, 4410);
+    check(max_abs32(buf, 4410 * 2) == 0,
+          "NULL engine renders silence (no stale-buffer buzz)");
     check(dk_sound_engine_load_music_bank(e, music8, music8_len),
           "engine loads MUSIC chunk 8");
     check(!dk_sound_engine_load_music_bank(e, garbage, sizeof(garbage)),

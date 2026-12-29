@@ -14,10 +14,10 @@ const char *qol_zone_label(int zone)
     case 1: return "LEFT: ATTACK/CAST  RIGHT: MOVE/SELECT";
     case 2: case 3: case 4: case 5:
         return "LEFT: SELECT  RIGHT: CHARACTER SHEET";
-    case 6: return "LEFT: WEAPON/SPELL  RIGHT: NEXT SPELL";
+    case 6: return "LEFT: WEAPON/SPELL  RIGHT: PREV/NEXT SPELL";
     case 7: return "CLICK: CLEAR MESSAGE";
     case 8: return "ACTION BUTTONS: HOVER FOR NAME";
-    case 9: return "SPELL ROW";
+    case 9: return "CLICK: CHOOSE CASTER ROW";
     default: return "";
     }
 }

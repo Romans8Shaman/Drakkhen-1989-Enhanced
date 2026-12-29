@@ -2960,9 +2960,16 @@ static void test_29f7_shape_view(void)
      * draw leaves the FB non-blank.  The movement check above
      * proves the loop ran 4 times, and the redraw is in the
      * same loop body. */
-    check(memcmp(drak_framebuffer(), FB(), 320 * 200) == 0 &&
-              count_color(FB(), 0, 0, 0, 319, 199) < 320 * 200,
-          "09bc: redraws after each of the 4 steps");
+    /* Presented copy differs from FB only by the pointer
+     * arrow (drawn into the copy, restored in FB). */
+    {
+        int diff = 0, i;
+        for (i = 0; i < 320 * 200; i++)
+            if (drak_framebuffer()[i] != FB()[i]) diff++;
+        check(diff > 0 && diff < 200 &&
+                  count_color(FB(), 0, 0, 0, 319, 199) < 320 * 200,
+              "09bc: redraws after each of the 4 steps");
+    }
     check(g_n_1055_0d1e == 1 && dg_r16(&st, 0x030A) == 0,
           "09bc: flags 0x40 calls 0d1e(0xB), then clears 0x40|0x01");
 }

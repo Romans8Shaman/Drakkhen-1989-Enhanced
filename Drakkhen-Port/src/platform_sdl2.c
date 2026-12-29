@@ -879,6 +879,13 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
     int16_t tmp[512]; /* 256 stereo frames per chunk */
     int frames = len / 4;
     (void)userdata;
+    if (!g_sound || len <= 0) {
+        /* Callback with no engine (shutdown race / failed
+         * init): silence, never stale stream contents. */
+        if (stream && len > 0)
+            memset(stream, 0, (size_t)len);
+        return;
+    }
     while (frames > 0) {
         int n = frames > 256 ? 256 : frames;
         dk_sound_engine_render(g_sound, tmp, n);
