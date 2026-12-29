@@ -1,0 +1,49 @@
+name: wavem-update
+on:
+  push:
+    paths: [".github/workflows/wavem-update.yml"]
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Extract public Wave M transport
+        run: |
+          set -euo pipefail
+          git config user.name Romans8Shaman
+          git config user.email Romans8Shaman@users.noreply.github.com
+          cp .wavem-staging/public-changed.zip /tmp/public-changed.zip
+          sha256sum /tmp/public-changed.zip
+          unzip -Z1 /tmp/public-changed.zip | grep -v '/$' > /tmp/names.txt || true
+          cat /tmp/names.txt
+          count=$(wc -l < /tmp/names.txt)
+          echo "zip files=$count"
+          test "$count" -eq 61
+          if grep -qi '\.zip$' /tmp/names.txt; then echo nested zip; exit 1; fi
+          unzip -o -q /tmp/public-changed.zip
+          echo "WORKFLOW_DIFF_BEGIN"
+          git diff -- .github/workflows ':(exclude).github/workflows/wavem-update.yml' || true
+          git status --porcelain -- .github/workflows || true
+          echo "WORKFLOW_DIFF_END"
+          git checkout -- .github/workflows 2>/dev/null || true
+          git clean -fd .github/workflows || true
+          if ! grep -q 'GUI and launcher are not ready' README.md; then
+            python3 -c "import pathlib; p=pathlib.Path('README.md'); s=p.read_text(); lines=s.splitlines(True); note='\n> IMPORTANT: This is a work in progress. The new GUI and launcher are not ready yet, but the current Enhanced version is already available here.\n>\n> NOTE: The build instructions below are for the current Enhanced version only. The upcoming GUI and launcher are not ready yet.\n'; p.write_text(lines[0]+note+''.join(lines[1:]))"
+          fi
+          grep -n 'not ready' README.md
+          rm -rf .wavem-staging .github/workflows/wavem-update.yml
+          git add -A
+          git diff --cached --name-status > /tmp/changed.txt
+          cat /tmp/changed.txt
+          total=$(wc -l < /tmp/changed.txt)
+          cleanup=$(grep -cE 'wavem-staging|wavem-update' /tmp/changed.txt || true)
+          real=$((total-cleanup))
+          echo "changed total=$total cleanup=$cleanup real=$real expect=61"
+          test "$real" -le 62
+          test "$real" -ge 60
+          git commit -m "Update project files"
+          git push origin HEAD:main
