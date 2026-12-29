@@ -5002,12 +5002,14 @@ void dk_eng_FUN_1055_0d1e(dk_engine_state_t *st, int param)
                                    58, 0, 204, 9, 0);
                     dk_qol_fb_text(fb, DRAK_VIDEO_W, DRAK_VIDEO_H,
                                    60, 2,
-                                   "INDIVIDUAL: ENTER=REGROUP/TRAVEL",
+                                   "ARROW KEYS = TRAVEL",
                                    15, 1);
                     drak_present();
                 }
             }
             dk_eng_FUN_13ad_1180(st);
+            if ((param==-1||param==0xFFFF) && (st->pointer_state.dir_bits & 0x0Fu) != 0)
+                dg_set_u16(st, 0x0328, 1);
         }
     }
     /* The original's epilogue always runs; the old early
@@ -5035,10 +5037,11 @@ epilogue:
     /* QoL exit latch: held Enter/button used to bounce
      * straight back into individual mode next frame, so
      * regroup looked broken.  Wait for release (bounded). */
-    while ((st->pointer_state.last_scancode == 0x1C ||
+    for (int latch_n = 0; latch_n < 180 &&
+           (st->pointer_state.last_scancode == 0x1C ||
             st->pointer_state.buttons_b != 0) &&
            !dk_engine_quit_requested() &&
-           !dk_engine_frame_cap_reached()) {
+           !dk_engine_frame_cap_reached(); latch_n++) {
         dk_input_pump(st);
         drak_input_wait_sleep_ms(1);
     }
