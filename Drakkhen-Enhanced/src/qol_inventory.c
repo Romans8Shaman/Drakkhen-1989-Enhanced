@@ -1,7 +1,10 @@
 /* qol_inventory.c -- see qol_inventory.h. */
 #include "drakkhen/qol_inventory.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include "drakkhen/qol_info.h" /* original item names */
 
 static bool item_present(const dk_item_t *it)
 {
@@ -269,4 +272,139 @@ int qol_inventory_place_overflow(dk_char_record_t party[DK_PARTY_SIZE],
         return member;
     }
     return -1;
+}
+
+int qol_inventory_item_count(const dk_char_record_t *rec)
+{
+    int i, n = 0;
+    if (!rec) return -1;
+    for (i = 0; i < DK_ITEM_SLOTS; i++) {
+        if (item_present(&rec->items[i])) n++;
+        if (item_present(&rec->magic_items[i])) n++;
+    }
+    return n;
+}
+
+/* One display entry: an item plus how many identical
+ * copies of it the character carries. */
+typedef struct {
+    dk_item_t item;
+    bool magic;
+    int count;
+} item_entry_t;
+
+static bool same_display_item(const item_entry_t *entry,
+                              const dk_item_t *item, bool magic)
+{
+    const dk_item_t *a = &entry->item;
+    return entry->magic == magic && a->id == item->id &&
+           (a->flags & DK_ITEM_WORN) == (item->flags & DK_ITEM_WORN) &&
+           a->variant == item->variant && a->power == item->power &&
+           a->qty == item->qty;
+}
+
+/* "sword +1 (worn)", "phial:HEALMIN 3ch x2", "ring (effect
+ * 5)", "unknown item (id 99) x3".  The bonus "+N" and the
+ * magic decoding follow qol_info's conventions. */
+static void format_item_entry(char *buf, size_t cap,
+                              const item_entry_t *entry)
+{
+    dk_qol_item_info_t info;
+    char detail[40];
+    detail[0] = '\0';
+    if (dk_qol_item_info(&entry->item, &info) != 0) {
+        /* Not reachable for a present item (id != 0); keep
+         * the entry readable rather than dropping it. */
+        (void)snprintf(buf, cap, "unknown item (id %d)",
+                       entry->item.id);
+        return;
+    }
+    if (info.name_ordinal < 0)
+        (void)snprintf(detail, sizeof(detail), " (id %d)", info.id);
+    else if (info.category == DK_QOL_ITEM_MAGIC &&
+             info.magic_type == (int)DK_MAGIC_TYPE_PHIAL) {
+        const dk_qol_spell_info_t *spell =
+            dk_qol_spell_info(info.magic_spell_index);
+        (void)snprintf(detail, sizeof(detail), ":%s %dch",
+                       spell ? spell->name : "empty", info.variant);
+    } else if (info.category == DK_QOL_ITEM_MAGIC &&
+               (info.magic_type == (int)DK_MAGIC_TYPE_SCEPTRE ||
+                info.magic_type == (int)DK_MAGIC_TYPE_RING)) {
+        (void)snprintf(detail, sizeof(detail), " (effect %d)",
+                       info.magic_arg);
+    } else if (info.bonus > 0 &&
+               (info.category == DK_QOL_ITEM_WEAPON ||
+                info.category == DK_QOL_ITEM_ARMOUR)) {
+        (void)snprintf(detail, sizeof(detail), " +%d", info.bonus);
+    }
+    (void)snprintf(buf, cap, "%s%s%s%s", info.name, detail,
+                   info.worn ? " (worn)" : "",
+                   entry->count > 1 ? " x" : "");
+    if (entry->count > 1) {
+        size_t len = strlen(buf);
+        if (len < cap)
+            (void)snprintf(buf + len, cap - len, "%d", entry->count);
+    }
+}
+
+int qol_inventory_format_items(const dk_char_record_t *rec,
+                               char lines[][QOL_INVENTORY_LINE_MAX],
+                               int max_lines, int width)
+{
+    item_entry_t entries[2 * DK_ITEM_SLOTS];
+    int entry_count = 0;
+    int array, i, line_count = 0;
+    size_t used = 0; /* chars on the current line */
+    if (!rec || !lines || max_lines <= 0)
+        return -1;
+    if (width < 20)
+        width = 20;
+    if (width >= QOL_INVENTORY_LINE_MAX)
+        width = QOL_INVENTORY_LINE_MAX - 1;
+    for (array = 0; array < 2; array++) {
+        const dk_item_t *items =
+            array ? rec->magic_items : rec->items;
+        for (i = 0; i < DK_ITEM_SLOTS; i++) {
+            int e;
+            if (!item_present(&items[i]))
+                continue;
+            for (e = 0; e < entry_count; e++)
+                if (same_display_item(&entries[e], &items[i],
+                                      array != 0))
+                    break;
+            if (e < entry_count) {
+                entries[e].count++;
+            } else {
+                entries[entry_count].item = items[i];
+                entries[entry_count].magic = array != 0;
+                entries[entry_count].count = 1;
+                entry_count++;
+            }
+        }
+    }
+    if (entry_count == 0) {
+        (void)snprintf(lines[0], QOL_INVENTORY_LINE_MAX, "(no items)");
+        return 1;
+    }
+    for (i = 0; i < entry_count; i++) {
+        char entry[64];
+        size_t entry_len, sep;
+        format_item_entry(entry, sizeof(entry), &entries[i]);
+        entry_len = strlen(entry);
+        sep = used ? 2 : 0; /* ", " between entries */
+        if (used && used + sep + entry_len > (size_t)width) {
+            line_count++;
+            used = 0;
+            sep = 0;
+        }
+        if (line_count < max_lines) {
+            char *line = lines[line_count];
+            if (!used)
+                line[0] = '\0';
+            (void)snprintf(line + used, QOL_INVENTORY_LINE_MAX - used,
+                           "%s%s", sep ? ", " : "", entry);
+        }
+        used += sep + entry_len;
+    }
+    return line_count + 1;
 }

@@ -335,7 +335,9 @@ bool dk_creator_load_palette(dk_creator_state_t *st, const char *name)
 
     if (!raw)
         return false;
-    if (len != 256u * 3u) {
+    /* At least the 256 RGB triples; trailing bytes from a
+     * variant release are ignored (see dk_load_palette_al). */
+    if (len < 256u * 3u) {
         free(raw);
         return false;
     }
@@ -478,7 +480,7 @@ int dk_creator_run_interactive(const char *game_dir,
         size_t pal_len = 0;
         uint8_t *pal =
             dk_creator_read_game_file(&st, filenames[26], &pal_len);
-        if (!pal || pal_len != 256u * 3u) {
+        if (!pal || pal_len < 256u * 3u) {
             fprintf(stderr, "creator: cannot read %s in '%s'\n",
                     filenames[26], st.game_dir);
             free(pal);

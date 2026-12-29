@@ -22,7 +22,11 @@ bool dk_load_palette_al(const char *path, drak_color out[256]) {
     uint8_t *raw = drak_read_file(path, &len);
     if (!raw)
         return false;
-    if (len != 256u * 3u) {
+    /* At least the 256 RGB triples; trailing bytes (a variant
+     * release padding the file) are ignored rather than
+     * rejecting the whole palette.  Shorter is truncated and
+     * still rejected. */
+    if (len < 256u * 3u) {
         free(raw);
         return false;
     }

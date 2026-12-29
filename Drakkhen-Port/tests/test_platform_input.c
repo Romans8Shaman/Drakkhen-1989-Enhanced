@@ -212,6 +212,46 @@ int main(int argc, char **argv)
 
     drak_platform_set_headless(1);
     CHECK(drak_platform_init("test_platform_input", 3) == 0);
+    /* Palette-stable overlay colours: a full palette
+     * install (night fade / palette swap) must not move the
+     * reserved overlay entries, while game entries take the
+     * installed values. */
+    {
+        drak_color all[256], got[256];
+        int i;
+        for (i = 0; i < 256; i++) {
+            all[i].r = 10; all[i].g = 20; all[i].b = 30;
+        }
+        drak_set_palette(all, 0, 256);
+        drak_get_palette(got, 0, 256);
+        CHECK(got[16].r == 10 && got[16].g == 20 &&
+              got[16].b == 30);
+        CHECK(got[DRAK_OVERLAY_BLACK].r == 0 &&
+              got[DRAK_OVERLAY_BLACK].g == 0 &&
+              got[DRAK_OVERLAY_BLACK].b == 0);
+        CHECK(got[DRAK_OVERLAY_WHITE].r == 255 &&
+              got[DRAK_OVERLAY_WHITE].g == 255 &&
+              got[DRAK_OVERLAY_WHITE].b == 255);
+        CHECK(got[DRAK_OVERLAY_YELLOW].r == 255 &&
+              got[DRAK_OVERLAY_YELLOW].g == 255 &&
+              got[DRAK_OVERLAY_YELLOW].b == 113);
+        CHECK(got[DRAK_OVERLAY_CYAN].r == 0 &&
+              got[DRAK_OVERLAY_CYAN].g == 231 &&
+              got[DRAK_OVERLAY_CYAN].b == 231);
+        /* Partial install over the reserved range too. */
+        drak_set_palette(all, DRAK_OVERLAY_INDEX_FIRST, 11);
+        drak_get_palette(got, 0, 256);
+        CHECK(got[DRAK_OVERLAY_WHITE].r == 255);
+        /* Remap table: known overlay colours move, others
+         * (custom palette colours) pass through. */
+        CHECK(drak_overlay_index_for(0) == DRAK_OVERLAY_BLACK);
+        CHECK(drak_overlay_index_for(16) == DRAK_OVERLAY_WHITE);
+        CHECK(drak_overlay_index_for(100) ==
+              DRAK_OVERLAY_YELLOW);
+        CHECK(drak_overlay_index_for(120) == DRAK_OVERLAY_CYAN);
+        CHECK(drak_overlay_index_for(15) == 15);
+        CHECK(drak_overlay_index_for(200) == 200);
+    }
 #ifdef DRAKKHEN_TEST_HAVE_SDL2
     /* The game draws its own pointer arrow, so the OS
      * cursor must be hidden in the window (no double

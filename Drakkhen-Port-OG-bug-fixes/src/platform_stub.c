@@ -69,6 +69,7 @@ int drak_platform_init(const char *title, int scale) {
         g_palette[i].r = g_palette[i].g = g_palette[i].b = (uint8_t)i;
     }
     g_palette[0].r = g_palette[0].g = g_palette[0].b = 0;
+    drak_overlay_pin_palette(g_palette);
 #ifdef _WIN32
     g_start_ms = GetTickCount64();
 #else
@@ -109,6 +110,10 @@ void drak_set_palette(const drak_color *colors, int first, int count) {
     if (count <= 0)
         return;
     memcpy(&g_palette[first], colors, (size_t)count * sizeof(drak_color));
+    /* Reserved overlay entries are platform-owned: a game
+     * palette install / night fade / sky cycle must not
+     * move panel, label or pointer colours. */
+    drak_overlay_pin_palette(g_palette);
 }
 
 void drak_get_palette(drak_color *colors, int first, int count) {

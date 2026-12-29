@@ -2527,8 +2527,12 @@ static void pointer_draw_into(uint8_t *dst, size_t dst_len,
         for (ax = 0; ax < 11 && ax < w; ax++) {
             size_t off = (size_t)ay * DRAK_VIDEO_W + (size_t)ax;
             if (k_pointer_arrow[ay][ax] != '.' && off < dst_len)
+                /* Reserved overlay indices, not GAME.7AL
+                 * 16/0: the pointer must stay white/black
+                 * through night fades and palette swaps. */
                 dst[off] = (uint8_t)(k_pointer_arrow[ay][ax] == 'X'
-                                         ? 16 : 0);
+                                         ? DRAK_OVERLAY_WHITE
+                                         : DRAK_OVERLAY_BLACK);
         }
 }
 
@@ -2918,10 +2922,11 @@ void dk_eng_overlay_pre_present(dk_engine_state_t *st)
     /* Draw the pointer arrow into the captured region; the
      * post-present restore erases it, so the draw buffer the
      * game logic reads is never permanently altered.  Fill
-     * is white (palette 16; 15 is dark blue/sky in
-     * GAME.7AL, not white) with a black (palette 0)
-     * outline baked into the bitmap: the old XOR-inverted
-     * arrow came out purple over most backgrounds. */
+     * is reserved-overlay white with a reserved-overlay
+     * black outline baked into the bitmap (GAME.7AL 16/0
+     * faded with the scene; 15 is dark blue/sky, not
+     * white): the old XOR-inverted arrow came out purple
+     * over most backgrounds. */
     if (g_overlay_save_dst)
         pointer_draw_into(g_overlay_save_dst,
                           g_overlay_save_dst_len,

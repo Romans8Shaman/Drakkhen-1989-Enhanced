@@ -4,6 +4,7 @@
 #include "drakkhen/platform.h" /*  UTF-8/atomic */
 
 #include <ctype.h>
+#include <stddef.h> /* offsetof, settings panel table */
 #if defined(_MSC_VER)
 #include <intrin.h>
 #else
@@ -784,104 +785,485 @@ void qol_settings_reset_current(void)
 
 /* ---- in-game settings panel ---- */
 
+/* One descriptor per config-file key, in page order
+ * (8 per page, see qol_settings.h).  The table is the
+ * single source for the panel: label, config key, field,
+ * and the range/step or value list Left/Right/Enter/click
+ * move through.  Ranges match the sanitisers, so a panel
+ * value is always a value the config file can hold. */
+typedef enum {
+    PANEL_BOOL,
+    PANEL_INT,
+    PANEL_KEY_BINDING
+} panel_kind_t;
+
+typedef enum {
+    PANEL_FMT_PLAIN = 0, /* "%d" + suffix */
+    PANEL_FMT_WINDOW,    /* 0 = AUTO (3X), else nX */
+    PANEL_FMT_GAME_VOL,  /* -1 = GAME SETTING, else n% */
+    PANEL_FMT_TURN,      /* 0 = ORIGINAL, else n */
+    PANEL_FMT_MESSAGE    /* 0 = OFF, else n SEC */
+} panel_format_t;
+
+typedef struct {
+    const char *label;
+    const char *config_key;
+    panel_kind_t kind;
+    size_t offset; /* field offset in qol_settings_t */
+    int min_value;
+    int max_value;
+    int step;
+    const int *values; /* explicit value list, or NULL */
+    int value_count;
+    const char *const *value_labels; /* indexed by value-min */
+    const char *suffix;
+    panel_format_t format;
+    int action; /* PANEL_KEY_BINDING: qol_action_t */
+} panel_setting_t;
+
+static const int k_message_values[] = { 0, 3, 5, 10, 15, 30, 60 };
+static const int k_flash_values[] = { 1, 8, 16, 32, 64, 128, 255 };
+static const int k_game_vol_values[] = {
+    -1, 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100
+};
+static const char *const k_aspect_labels[] = {
+    "INTEGER SQUARE", "INTEGER 4:3", "FIT SQUARE",
+    "FIT 4:3", "STRETCH"
+};
+static const char *const k_colour_labels[] = {
+    "OFF", "PROTAN", "DEUTAN", "TRITAN"
+};
+static const char *const k_text_labels[] = { "NORMAL", "LARGE" };
+
+#define PANEL_BOOL_ROW(label_, key_, field_)                        \
+    { label_, key_, PANEL_BOOL, offsetof(qol_settings_t, field_),   \
+      0, 1, 1, NULL, 0, NULL, "", PANEL_FMT_PLAIN, -1 }
+#define PANEL_INT_ROW(label_, key_, field_, min_, max_, step_,      \
+                      suffix_)                                      \
+    { label_, key_, PANEL_INT, offsetof(qol_settings_t, field_),    \
+      min_, max_, step_, NULL, 0, NULL, suffix_,                    \
+      PANEL_FMT_PLAIN, -1 }
+#define PANEL_FMT_ROW(label_, key_, field_, min_, max_, step_,      \
+                      fmt_)                                         \
+    { label_, key_, PANEL_INT, offsetof(qol_settings_t, field_),    \
+      min_, max_, step_, NULL, 0, NULL, "", fmt_, -1 }
+#define PANEL_LIST_ROW(label_, key_, field_, values_, fmt_)         \
+    { label_, key_, PANEL_INT, offsetof(qol_settings_t, field_),    \
+      0, 0, 1, values_,                                             \
+      (int)(sizeof(values_) / sizeof((values_)[0])), NULL, "",      \
+      fmt_, -1 }
+#define PANEL_ENUM_ROW(label_, key_, field_, min_, labels_)         \
+    { label_, key_, PANEL_INT, offsetof(qol_settings_t, field_),    \
+      min_,                                                         \
+      min_ + (int)(sizeof(labels_) / sizeof((labels_)[0])) - 1, 1,  \
+      NULL, 0, labels_, "", PANEL_FMT_PLAIN, -1 }
+#define PANEL_KEY_ROW(label_, key_, action_)                        \
+    { label_, key_, PANEL_KEY_BINDING,                              \
+      offsetof(qol_settings_t, controls.key_binding) +              \
+          (size_t)(action_) * sizeof(int),                          \
+      0, 0, 1, NULL, 0, NULL, "", PANEL_FMT_PLAIN, action_ }
+
+static const panel_setting_t k_panel_settings[] = {
+    /* Page 1: basics (the rows the 9-row panel had). */
+    PANEL_ENUM_ROW("TEXT SIZE", "overlay_text_scale",
+                   accessibility.overlay_text_scale, 1,
+                   k_text_labels),
+    PANEL_BOOL_ROW("HIGH CONTRAST PANELS", "high_contrast_overlays",
+                   accessibility.high_contrast_overlays),
+    PANEL_BOOL_ROW("AUTO-PAUSE LOW HP", "auto_pause",
+                   help.auto_pause),
+    PANEL_BOOL_ROW("AUTOSAVE", "autosave_enabled",
+                   help.autosave_enabled),
+    PANEL_BOOL_ROW("STICKY BUTTONS", "sticky_buttons",
+                   accessibility.sticky_buttons),
+    PANEL_LIST_ROW("MESSAGE STAYS", "message_persistence_seconds",
+                   accessibility.message_persistence_seconds,
+                   k_message_values, PANEL_FMT_MESSAGE),
+    PANEL_INT_ROW("MASTER VOLUME", "master_volume", master_volume,
+                  0, 100, 10, "%"),
+    PANEL_BOOL_ROW("MUTE", "mute", mute),
+    /* Page 2: gameplay help. */
+    PANEL_BOOL_ROW("FRIENDLY PROTECTION", "friendly_protection",
+                   help.friendly_protection),
+    PANEL_BOOL_ROW("AUTO COMBAT", "auto_combat", help.auto_combat),
+    PANEL_BOOL_ROW("DURABILITY WARNING", "durability_warning",
+                   help.durability_warning),
+    PANEL_INT_ROW("ARMOUR BREAKAGE", "breakage_percent",
+                  help.breakage_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("WAIT TICKS PER PRESS", "wait_ticks",
+                  help.wait_ticks, 1, 600, 10, ""),
+    PANEL_BOOL_ROW("RUN (SHIFT)", "run_enabled",
+                   movement.run_enabled),
+    PANEL_BOOL_ROW("STRAFE (ALT+ARROWS)", "strafe_enabled",
+                   movement.strafe_enabled),
+    PANEL_BOOL_ROW("REDUCED FLASHING", "reduced_flashing",
+                   accessibility.reduced_flashing),
+    /* Page 3: window and graphics. */
+    PANEL_FMT_ROW("WINDOW SCALE", "window_scale", window_scale,
+                  0, 8, 1, PANEL_FMT_WINDOW),
+    PANEL_BOOL_ROW("FULLSCREEN", "fullscreen", fullscreen),
+    PANEL_ENUM_ROW("ASPECT MODE", "aspect_mode",
+                   graphics.aspect_mode, 0, k_aspect_labels),
+    PANEL_BOOL_ROW("LINEAR FILTER", "linear_filter",
+                   graphics.linear_filter),
+    PANEL_INT_ROW("BRIGHTNESS", "brightness_percent",
+                  graphics.brightness_percent, 50, 150, 10, "%"),
+    PANEL_BOOL_ROW("FLASH CLAMP", "flash_clamp",
+                   graphics.flash_clamp),
+    PANEL_LIST_ROW("FLASH MAX CHANGE", "flash_max_delta",
+                   graphics.flash_max_delta, k_flash_values,
+                   PANEL_FMT_PLAIN),
+    PANEL_ENUM_ROW("COLOUR VISION MODE", "colour_vision_mode",
+                   graphics.colour_vision_mode, 0, k_colour_labels),
+    /* Page 4: sound. */
+    PANEL_BOOL_ROW("SCREENSHOT (PRINTSCREEN)", "screenshot_enabled",
+                   graphics.screenshot_enabled),
+    PANEL_LIST_ROW("MUSIC VOLUME", "music_volume_percent",
+                   sound.music_volume_percent, k_game_vol_values,
+                   PANEL_FMT_GAME_VOL),
+    PANEL_LIST_ROW("SFX VOLUME", "sfx_volume_percent",
+                   sound.sfx_volume_percent, k_game_vol_values,
+                   PANEL_FMT_GAME_VOL),
+    PANEL_BOOL_ROW("MONO SOUND", "mono", sound.mono),
+    PANEL_BOOL_ROW("VOLUME LIMITER", "limiter", sound.limiter),
+    PANEL_INT_ROW("LIMITER CEILING", "limiter_ceiling_percent",
+                  sound.limiter_ceiling_percent, 10, 100, 10, "%"),
+    PANEL_BOOL_ROW("CAPTIONS", "captions_enabled",
+                   sound.captions_enabled),
+    PANEL_BOOL_ROW("F9 RESTORES VOLUME",
+                   "f9_restore_configured_volume",
+                   sound.f9_restore_configured_volume),
+    /* Page 5: difficulty.  100% is the original game. */
+    PANEL_INT_ROW("DAMAGE DEALT", "damage_dealt_percent",
+                  difficulty.damage_dealt_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("DAMAGE TAKEN", "damage_taken_percent",
+                  difficulty.damage_taken_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("EXPERIENCE (XP)", "xp_percent",
+                  difficulty.xp_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("ENCOUNTER RATE", "encounter_percent",
+                  difficulty.encounter_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("TEMPLE PRICES", "temple_price_percent",
+                  difficulty.temple_price_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("REGEN RATE", "regen_percent",
+                  difficulty.regen_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("HAZARD DAMAGE", "hazard_percent",
+                  difficulty.hazard_percent, 0, 400, 10, "%"),
+    PANEL_INT_ROW("NIGHT ENCOUNTERS/DAY", "night_encounters_per_day",
+                  difficulty.night_encounters_per_day, 0, 8, 1, ""),
+    /* Page 6: controls and gamepad. */
+    PANEL_BOOL_ROW("SWAP MOUSE BUTTONS", "mouse_swap_buttons",
+                   controls.mouse_swap_buttons),
+    PANEL_INT_ROW("POINTER SPEED", "pointer_speed_percent",
+                  controls.pointer_speed_percent, 50, 200, 10, "%"),
+    PANEL_FMT_ROW("TURN SPEED", "turn_speed", movement.turn_speed,
+                  0, 4, 1, PANEL_FMT_TURN),
+    PANEL_BOOL_ROW("GAMEPAD ENABLED", "gamepad_enabled",
+                   controls.gamepad_enabled),
+    PANEL_BOOL_ROW("GAMEPAD CONTROLLER MODE",
+                   "gamepad_use_controller",
+                   controls.gamepad_use_controller),
+    PANEL_INT_ROW("GAMEPAD AXIS X", "gamepad_axis_x",
+                  controls.gamepad_axis_x, 0, 15, 1, ""),
+    PANEL_INT_ROW("GAMEPAD AXIS Y", "gamepad_axis_y",
+                  controls.gamepad_axis_y, 0, 15, 1, ""),
+    PANEL_INT_ROW("GAMEPAD BUTTON 1", "gamepad_button1",
+                  controls.gamepad_button1, 0, 63, 1, ""),
+    /* Page 7: gamepad rest, then key bindings.  A binding
+     * takes effect at once: the panel itself still closes
+     * with O or a click outside even if CONFIRM/CANCEL
+     * move (O cannot be rebound). */
+    PANEL_INT_ROW("GAMEPAD BUTTON 2", "gamepad_button2",
+                  controls.gamepad_button2, 0, 63, 1, ""),
+    PANEL_INT_ROW("GAMEPAD DEADZONE", "gamepad_deadzone",
+                  controls.gamepad_deadzone, 0, 32767, 1024, ""),
+    PANEL_KEY_ROW("KEY UP", "key_up", QOL_ACTION_UP),
+    PANEL_KEY_ROW("KEY DOWN", "key_down", QOL_ACTION_DOWN),
+    PANEL_KEY_ROW("KEY LEFT", "key_left", QOL_ACTION_LEFT),
+    PANEL_KEY_ROW("KEY RIGHT", "key_right", QOL_ACTION_RIGHT),
+    PANEL_KEY_ROW("KEY UP-LEFT", "key_up_left", QOL_ACTION_UP_LEFT),
+    PANEL_KEY_ROW("KEY UP-RIGHT", "key_up_right",
+                  QOL_ACTION_UP_RIGHT),
+    /* Page 8: remaining key bindings. */
+    PANEL_KEY_ROW("KEY DOWN-LEFT", "key_down_left",
+                  QOL_ACTION_DOWN_LEFT),
+    PANEL_KEY_ROW("KEY DOWN-RIGHT", "key_down_right",
+                  QOL_ACTION_DOWN_RIGHT),
+    PANEL_KEY_ROW("KEY CONFIRM", "key_confirm", QOL_ACTION_CONFIRM),
+    PANEL_KEY_ROW("KEY CANCEL", "key_cancel", QOL_ACTION_CANCEL),
+    PANEL_KEY_ROW("KEY BUTTON 1", "key_button1", QOL_ACTION_BUTTON1),
+    PANEL_KEY_ROW("KEY BUTTON 2", "key_button2", QOL_ACTION_BUTTON2),
+};
+_Static_assert(sizeof(k_panel_settings) /
+                       sizeof(k_panel_settings[0]) ==
+                   QOL_SETTINGS_PANEL_COUNT,
+               "settings panel must cover every config key");
+
+static const char *const k_panel_page_titles[] = {
+    "BASICS", "GAMEPLAY", "GRAPHICS", "SOUND",
+    "DIFFICULTY", "CONTROLS", "KEYS 1", "KEYS 2"
+};
+_Static_assert(sizeof(k_panel_page_titles) /
+                       sizeof(k_panel_page_titles[0]) ==
+                   QOL_SETTINGS_PANEL_PAGES,
+               "one title per settings page");
+
+static int g_panel_page;
+
+int qol_settings_panel_page(void)
+{
+    return g_panel_page;
+}
+
+void qol_settings_panel_set_page(int page)
+{
+    page %= QOL_SETTINGS_PANEL_PAGES;
+    if (page < 0)
+        page += QOL_SETTINGS_PANEL_PAGES;
+    g_panel_page = page;
+}
+
+const char *qol_settings_panel_config_key(int index)
+{
+    if (index < 0 || index >= QOL_SETTINGS_PANEL_COUNT)
+        return NULL;
+    return k_panel_settings[index].config_key;
+}
+
+static int panel_int_value(const qol_settings_t *settings,
+                           const panel_setting_t *row)
+{
+    int value;
+    memcpy(&value, (const char *)settings + row->offset,
+           sizeof(value));
+    return value;
+}
+
+static void panel_set_int(qol_settings_t *settings,
+                          const panel_setting_t *row, int value)
+{
+    memcpy((char *)settings + row->offset, &value, sizeof(value));
+}
+
+static bool panel_bool_value(const qol_settings_t *settings,
+                             const panel_setting_t *row)
+{
+    unsigned char byte;
+    memcpy(&byte, (const char *)settings + row->offset,
+           sizeof(byte));
+    return byte != 0;
+}
+
+int qol_settings_panel_format_setting(char *buf, size_t cap,
+                                      const qol_settings_t *settings,
+                                      int index)
+{
+    const panel_setting_t *row;
+    if (!buf || cap == 0 || !settings ||
+        index < 0 || index >= QOL_SETTINGS_PANEL_COUNT)
+        return -1;
+    row = &k_panel_settings[index];
+    if (row->kind == PANEL_BOOL)
+        return snprintf(buf, cap, "%s: %s", row->label,
+                        panel_bool_value(settings, row) ? "ON"
+                                                        : "OFF");
+    if (row->kind == PANEL_KEY_BINDING) {
+        char name[16];
+        int i;
+        if (!qol_controls_key_name(
+                panel_int_value(settings, row), name, sizeof(name)))
+            (void)snprintf(name, sizeof(name), "?");
+        for (i = 0; name[i]; i++)
+            name[i] = (char)toupper((unsigned char)name[i]);
+        return snprintf(buf, cap, "%s: %s", row->label, name);
+    }
+    {
+        int value = panel_int_value(settings, row);
+        if (row->value_labels) {
+            int idx = value - row->min_value;
+            if (idx < 0)
+                idx = 0;
+            if (idx > row->max_value - row->min_value)
+                idx = row->max_value - row->min_value;
+            return snprintf(buf, cap, "%s: %s", row->label,
+                            row->value_labels[idx]);
+        }
+        switch (row->format) {
+        case PANEL_FMT_WINDOW:
+            if (value <= 0)
+                return snprintf(buf, cap, "%s: AUTO (3X)",
+                                row->label);
+            return snprintf(buf, cap, "%s: %dX", row->label, value);
+        case PANEL_FMT_GAME_VOL:
+            if (value < 0)
+                return snprintf(buf, cap, "%s: GAME SETTING",
+                                row->label);
+            return snprintf(buf, cap, "%s: %d%%", row->label, value);
+        case PANEL_FMT_TURN:
+            if (value <= 0)
+                return snprintf(buf, cap, "%s: ORIGINAL",
+                                row->label);
+            return snprintf(buf, cap, "%s: %d", row->label, value);
+        case PANEL_FMT_MESSAGE:
+            if (value <= 0)
+                return snprintf(buf, cap, "%s: OFF", row->label);
+            return snprintf(buf, cap, "%s: %d SEC", row->label,
+                            value);
+        default:
+            return snprintf(buf, cap, "%s: %d%s", row->label, value,
+                            row->suffix);
+        }
+    }
+}
+
 int qol_settings_panel_format_row(char *buf, size_t cap,
                                   const qol_settings_t *settings,
                                   int row)
 {
-    if (!buf || cap == 0 || !settings ||
-        row < 0 || row >= QOL_SETTINGS_PANEL_ROWS)
+    int index;
+    if (!buf || cap == 0 || !settings || row < 0 ||
+        row >= QOL_SETTINGS_PANEL_ROWS)
         return -1;
-    switch (row) {
-    case 0:
-        return snprintf(buf, cap, "TEXT SIZE: %s",
-                        settings->accessibility.overlay_text_scale > 1
-                            ? "LARGE" : "NORMAL");
-    case 1:
-        return snprintf(buf, cap, "HIGH CONTRAST PANELS: %s",
-                        settings->accessibility.high_contrast_overlays
-                            ? "ON" : "OFF");
-    case 2:
-        return snprintf(buf, cap, "AUTO-PAUSE LOW HP: %s",
-                        settings->help.auto_pause ? "ON" : "OFF");
-    case 3:
-        return snprintf(buf, cap, "AUTOSAVE: %s",
-                        settings->help.autosave_enabled ? "ON" : "OFF");
-    case 4:
-        return snprintf(buf, cap, "STICKY BUTTONS: %s",
-                        settings->accessibility.sticky_buttons
-                            ? "ON" : "OFF");
-    case 5:
-        return snprintf(buf, cap, "MESSAGE STAYS: %d SEC",
-                        settings->accessibility
-                            .message_persistence_seconds);
-    case 6:
-        return snprintf(buf, cap, "MASTER VOLUME: %d%%",
-                        settings->master_volume);
-    case 7:
-        return snprintf(buf, cap, "MUTE: %s",
-                        settings->mute ? "ON" : "OFF");
-    default:
-        return snprintf(buf, cap, "FRIENDLY PROTECTION: %s",
-                        settings->help.friendly_protection
-                            ? "ON" : "OFF");
+    if (row == QOL_SETTINGS_PANEL_PAGE_ROWS)
+        return snprintf(buf, cap, "MORE > PAGE %d/%d %s",
+                        g_panel_page + 1, QOL_SETTINGS_PANEL_PAGES,
+                        k_panel_page_titles[g_panel_page]);
+    index = g_panel_page * QOL_SETTINGS_PANEL_PAGE_ROWS + row;
+    if (index >= QOL_SETTINGS_PANEL_COUNT)
+        return snprintf(buf, cap, "%s",
+                        index == QOL_SETTINGS_PANEL_COUNT
+                            ? "-- END --"
+                            : "");
+    return qol_settings_panel_format_setting(buf, cap, settings,
+                                             index);
+}
+
+/* Keys a binding may cycle to: the canonical keys, a few
+ * named keys, and the letters/digits the QoL panels do not
+ * reserve (qol_controls_key_reserved is the authority and
+ * is checked again below). */
+static const int k_panel_key_pool[] = {
+    DRAK_KEY_UP, DRAK_KEY_DOWN, DRAK_KEY_LEFT, DRAK_KEY_RIGHT,
+    DRAK_KEY_HOME, DRAK_KEY_PAGEUP, DRAK_KEY_END,
+    DRAK_KEY_PAGEDOWN, DRAK_KEY_RETURN, DRAK_KEY_ESCAPE,
+    DRAK_KEY_SPACE, DRAK_KEY_INSERT, DRAK_KEY_DELETE,
+    DRAK_KEY_BACKSPACE, DRAK_KEY_LSHIFT, DRAK_KEY_RSHIFT,
+    DRAK_KEY_LCTRL, DRAK_KEY_RCTRL, DRAK_KEY_LALT, DRAK_KEY_RALT,
+    'b', 'c', 'h', 'i', 'j', 'v', 'w', 'x', 'z',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'
+};
+
+static bool panel_adjust_key_binding(qol_settings_t *settings,
+                                     const panel_setting_t *row,
+                                     int dir)
+{
+    const int pool_count =
+        (int)(sizeof(k_panel_key_pool) / sizeof(k_panel_key_pool[0]));
+    int current = panel_int_value(settings, row);
+    int pos = -1;
+    int i, step;
+    for (i = 0; i < pool_count; i++)
+        if (k_panel_key_pool[i] == current)
+            pos = i;
+    step = dir < 0 ? -1 : 1; /* dir 0 cycles forward */
+    for (i = 0; i < pool_count; i++) {
+        int candidate, other;
+        bool used = false;
+        pos = (pos + step + pool_count) % pool_count;
+        candidate = k_panel_key_pool[pos];
+        if (candidate == current ||
+            qol_controls_key_reserved(candidate))
+            continue;
+        for (other = 0; other < QOL_ACTION_COUNT; other++) {
+            if (other != row->action &&
+                settings->controls.key_binding[other] == candidate)
+                used = true;
+        }
+        if (!used) {
+            panel_set_int(settings, row, candidate);
+            return true;
+        }
     }
+    return false; /* every pool key is taken (cannot happen) */
+}
+
+bool qol_settings_panel_adjust_setting(qol_settings_t *settings,
+                                       int index, int dir)
+{
+    const panel_setting_t *row;
+    if (!settings || index < 0 ||
+        index >= QOL_SETTINGS_PANEL_COUNT)
+        return false;
+    if (dir < -1) dir = -1;
+    if (dir > 1) dir = 1;
+    row = &k_panel_settings[index];
+    if (row->kind == PANEL_BOOL) {
+        unsigned char byte =
+            dir < 0 ? 0
+            : dir > 0 ? 1
+            : (unsigned char)!panel_bool_value(settings, row);
+        memcpy((char *)settings + row->offset, &byte, sizeof(byte));
+    } else if (row->kind == PANEL_KEY_BINDING) {
+        if (!panel_adjust_key_binding(settings, row, dir))
+            return false;
+    } else if (row->values) {
+        int current = panel_int_value(settings, row);
+        int idx = 0;
+        int i;
+        for (i = 0; i < row->value_count; i++)
+            if (row->values[i] <= current)
+                idx = i;
+        if (dir < 0) {
+            if (row->values[idx] == current && idx > 0)
+                idx--;
+        } else if (dir > 0) {
+            if (idx + 1 < row->value_count)
+                idx++;
+        } else {
+            idx = row->values[idx] == current
+                      ? (idx + 1) % row->value_count
+                      : idx + 1 < row->value_count ? idx + 1 : 0;
+        }
+        panel_set_int(settings, row, row->values[idx]);
+    } else {
+        int current = panel_int_value(settings, row);
+        int next = current;
+        if (dir < 0) {
+            int rem;
+            if (current > row->min_value) {
+                rem = (current - row->min_value) % row->step;
+                next = rem ? current - rem : current - row->step;
+                if (next < row->min_value)
+                    next = row->min_value;
+            }
+        } else if (current >= row->max_value) {
+            next = dir == 0 ? row->min_value : row->max_value;
+        } else {
+            int rem = (current - row->min_value) % row->step;
+            next = rem ? current + (row->step - rem)
+                       : current + row->step;
+            if (next > row->max_value)
+                next = row->max_value;
+        }
+        panel_set_int(settings, row, next);
+    }
+    qol_settings_sanitize(settings);
+    return true;
 }
 
 bool qol_settings_panel_adjust(qol_settings_t *settings,
                                int row, int dir)
 {
+    int index;
     if (!settings || row < 0 || row >= QOL_SETTINGS_PANEL_ROWS)
         return false;
-    if (dir < -1) dir = -1;
-    if (dir > 1) dir = 1;
-    switch (row) {
-    case 0:
-        settings->accessibility.overlay_text_scale =
-            dir < 0 ? 1
-            : dir > 0 ? 2
-            : settings->accessibility.overlay_text_scale > 1 ? 1 : 2;
-        break;
-    case 1:
-        settings->accessibility.high_contrast_overlays =
-            !settings->accessibility.high_contrast_overlays;
-        break;
-    case 2:
-        settings->help.auto_pause = !settings->help.auto_pause;
-        break;
-    case 3:
-        settings->help.autosave_enabled =
-            !settings->help.autosave_enabled;
-        break;
-    case 4:
-        settings->accessibility.sticky_buttons =
-            !settings->accessibility.sticky_buttons;
-        break;
-    case 5: {
-        static const int steps[] = { 0, 3, 5, 10 };
-        int cur = settings->accessibility
-                      .message_persistence_seconds;
-        int i, idx = 0;
-        for (i = 0; i < 4; i++)
-            if (steps[i] == cur)
-                idx = i;
-        idx = (idx + (dir < 0 ? 3 : 1)) % 4;
-        settings->accessibility.message_persistence_seconds =
-            steps[idx];
-        break;
+    if (row == QOL_SETTINGS_PANEL_PAGE_ROWS) {
+        qol_settings_panel_set_page(g_panel_page + (dir < 0 ? -1 : 1));
+        return true; /* page turned; settings unchanged */
     }
-    case 6:
-        settings->master_volume += (dir < 0 ? -10 : 10);
-        break;
-    case 7:
-        settings->mute = !settings->mute;
-        break;
-    default:
-        settings->help.friendly_protection =
-            !settings->help.friendly_protection;
-        break;
-    }
-    qol_settings_sanitize(settings);
-    return true;
+    index = g_panel_page * QOL_SETTINGS_PANEL_PAGE_ROWS + row;
+    if (index >= QOL_SETTINGS_PANEL_COUNT)
+        return false; /* empty row past the last setting */
+    return qol_settings_panel_adjust_setting(settings, index, dir);
 }
 
 int qol_settings_panel_row_at(int x, int y)

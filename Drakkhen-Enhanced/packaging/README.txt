@@ -78,7 +78,7 @@ log, K spell subtitles/grid (original spell names
 unchanged), F quest journal, P inventory panel, A save
 slots/quicksave (in the panel, S, L and Q each press
 twice to confirm, so a stray key cannot overwrite a save),
-. wait, F10 pause (also pauses when the
+O settings panel, . wait, F10 pause (also pauses when the
 window loses focus; F10 resumes), F12 speed 100/50/25%,
 PrintScreen screenshot (PPM).
 The extra panels work with the mouse as well as the keys:
@@ -95,7 +95,13 @@ they are open (arrows and clicks cannot act blind behind
 them); the party overview stays live. In the spell grid,
 F1-F4 switch the caster without closing it.
 Settings persist in drakkhen-qol.cfg next to the game;
-defaults match the plain port.
+defaults match the plain port. Press O in game to change
+any of them without editing the file: 8 pages of settings
+(Up/Down choose, Left/Right change, Enter or click cycles,
+the MORE row at the bottom turns the page). The P pack
+panel lists the selected character's items by name and
+count; Left/Right or a click picks whose items are shown
+and Up/Down scrolls a long list.
 
 BACK UP FIRST: saves are written into the game\ folder
 (PERSO.SAV, OBJET.SAV, ACTIV.SAV), replacing any party there.

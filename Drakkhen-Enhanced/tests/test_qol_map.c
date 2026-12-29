@@ -13,6 +13,7 @@
 #include <unistd.h>
 #endif
 
+#include "drakkhen/platform.h"
 #include "drakkhen/qol_map.h"
 #include "drakkhen/qol_status.h"
 
@@ -470,6 +471,29 @@ int main(int argc, char **argv)
                   "frame bottom edge beyond 100000 drawn");
             free(big);
         }
+    }
+    /* Palette-stable overlay colours: drawing on the
+     * real platform framebuffer remaps GAME.7AL overlay
+     * indices onto the reserved fixed-RGB indices; a
+     * caller's own buffer keeps the given index, and an
+     * unknown (custom) colour passes through either way. */
+    {
+        uint8_t *pfb = drak_framebuffer();
+        check(pfb != NULL, "overlay remap: platform fb exists");
+        if (pfb) {
+            dk_qol_fb_rect(pfb, FB_W, FB_H, 0, 0, 4, 4, 16);
+            dk_qol_fb_rect(pfb, FB_W, FB_H, 8, 0, 4, 4, 100);
+            dk_qol_fb_rect(pfb, FB_W, FB_H, 16, 0, 4, 4, 15);
+            check(pfb[0] == DRAK_OVERLAY_WHITE &&
+                      pfb[8] == DRAK_OVERLAY_YELLOW &&
+                      pfb[16] == 15,
+                  "overlay remap: platform fb uses reserved "
+                  "indices, custom colour unchanged");
+        }
+        memset(fb, 0, sizeof(fb));
+        dk_qol_fb_rect(fb, FB_W, FB_H, 0, 0, 4, 4, 16);
+        check(fb[0] == 16,
+              "overlay remap: own buffer keeps given index");
     }
     printf("test_qol_map: %d passed, %d failed\n",
            checks_passed, checks_failed);

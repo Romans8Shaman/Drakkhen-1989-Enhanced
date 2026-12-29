@@ -4,8 +4,10 @@
  *   1. opens a 320x200 window (scaled 3x) through the platform layer,
  *   2. loads DRAKM.CC1 (path from argv[1], else the game dir),
  *   3. decodes chunk 1 (engine, 159,904 bytes) and chunk 0 (creator,
- *      36,938 bytes) with the C BPE decoder and verifies both start
- *      with "MZ" and have exactly the expected sizes,
+ *      36,938 bytes in the known release) with the C BPE decoder
+ *      and verifies both start with "MZ"; a different decoded
+ *      size is reported as a possible variant release, not a
+ *      failure (the launcher accepts those with a warning),
  *   4. draws a test pattern into the framebuffer (a palette gradient
  *      plus two bars whose lengths encode the decoded chunk sizes,
  *      green if the checks passed, red if any failed),
@@ -162,11 +164,15 @@ int main(int argc, char **argv) {
         bool mz = engine_len >= 2 && engine[0] == 'M' && engine[1] == 'Z';
         bool size_ok = engine_len == EXPECTED_ENGINE_SIZE;
         printf("chunk 1 (engine): %llu bytes in %d blocks, MZ=%s, size %s "
-               "(expected %u)\n",
+               "(known release %u)\n",
                (unsigned long long)engine_len, engine_blocks,
-               mz ? "yes" : "NO", size_ok ? "OK" : "MISMATCH",
+               mz ? "yes" : "NO",
+               size_ok ? "OK" : "DIFFERENT (variant release?)",
                EXPECTED_ENGINE_SIZE);
-        if (!mz || !size_ok)
+        /* A different size alone is not a failure (the launcher
+         * accepts structurally sound variant images with a
+         * warning); no MZ magic is. */
+        if (!mz)
             ok = false;
     }
 
@@ -182,11 +188,12 @@ int main(int argc, char **argv) {
         bool mz = creator_len >= 2 && creator[0] == 'M' && creator[1] == 'Z';
         bool size_ok = creator_len == EXPECTED_CREATOR_SIZE;
         printf("chunk 0 (creator): %llu bytes in %d blocks, MZ=%s, size %s "
-               "(expected %u)\n",
+               "(known release %u)\n",
                (unsigned long long)creator_len, creator_blocks,
-               mz ? "yes" : "NO", size_ok ? "OK" : "MISMATCH",
+               mz ? "yes" : "NO",
+               size_ok ? "OK" : "DIFFERENT (variant release?)",
                EXPECTED_CREATOR_SIZE);
-        if (!mz || !size_ok)
+        if (!mz)
             ok = false;
     }
 

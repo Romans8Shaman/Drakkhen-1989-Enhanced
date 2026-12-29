@@ -196,6 +196,16 @@ void dk_qol_fb_rect(uint8_t *fb, int fb_w, int fb_h,
 
     if (fb == NULL || fb_w <= 0 || fb_h <= 0 || w <= 0 || h <= 0)
         return;
+    /* Palette-stable overlay colours: every Enhanced panel,
+     * label, map and status draw funnels through this rect.
+     * On the real platform framebuffer, remap the GAME.7AL
+     * colour index onto its reserved fixed-RGB index so
+     * night/interior fades and palette swaps cannot shift
+     * or hide the overlay.  Draws into a caller's own
+     * buffer (unit tests, off-screen composition) keep the
+     * index they were given. */
+    if (fb == drak_framebuffer())
+        colour = drak_overlay_index_for(colour);
     /* X+w / y+h in long long; hostile coordinates
      * near INT_MAX used to overflow before clipping. */
     x0 = x < 0 ? 0 : x;

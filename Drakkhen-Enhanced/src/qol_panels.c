@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "drakkhen/platform.h" /* DRAK_KEY_UP/DOWN, item scroll */
 #include "drakkhen/qol_info.h"
 #include "drakkhen/qol_map.h"
 #include "drakkhen/qol_help.h"
@@ -69,10 +70,13 @@ int qol_inventory_row_at(int x, int y, int text_scale)
     int step, row;
     if (!qol_panel_point_inside(x, y))
         return -1;
-    step = 12 * clamp_text_scale(text_scale);
-    if (y < 28)
+    /* Header rows at y=24 stepping 9/13 (see the draw
+     * layout); the item list below them is not clickable
+     * per member. */
+    step = clamp_text_scale(text_scale) > 1 ? 13 : 9;
+    if (y < 24)
         return -1;
-    row = (y - 28) / step;
+    row = (y - 24) / step;
     return row < DK_PARTY_SIZE ? row : -1;
 }
 
@@ -400,6 +404,8 @@ static void validate_inventory_panel(qol_inventory_panel_t *panel)
         panel->target == panel->member)
         panel->target = (panel->member + 1) % DK_PARTY_SIZE;
     panel->message[sizeof(panel->message) - 1] = '\0';
+    if (panel->item_scroll < 0)
+        panel->item_scroll = 0;
 }
 
 bool qol_inventory_panel_handle_key(qol_inventory_panel_t *panel,
@@ -416,12 +422,33 @@ bool qol_inventory_panel_handle_key(qol_inventory_panel_t *panel,
             (panel->member + DK_PARTY_SIZE - 1) % DK_PARTY_SIZE;
         if (panel->target == panel->member)
             panel->target = (panel->member + 1) % DK_PARTY_SIZE;
+        panel->item_scroll = 0; /* new member, list from top */
         return true;
     }
     if (key == key_right) {
         panel->member = (panel->member + 1) % DK_PARTY_SIZE;
         if (panel->target == panel->member)
             panel->target = (panel->member + 1) % DK_PARTY_SIZE;
+        panel->item_scroll = 0;
+        return true;
+    }
+    if (key == DRAK_KEY_UP || key == DRAK_KEY_DOWN) {
+        /* Scroll the selected member's item list.  The
+         * clamp matches the draw layout at the current
+         * overlay text scale (7 lines of 72 chars, or 4
+         * lines of 36 at large text). */
+        char lines[16][QOL_INVENTORY_LINE_MAX];
+        int scale =
+            qol_settings_current()->accessibility.overlay_text_scale;
+        int total = qol_inventory_format_items(
+            &party[panel->member], lines, 16, scale > 1 ? 36 : 72);
+        int visible = scale > 1 ? 4 : 7;
+        int max_scroll = total > visible ? total - visible : 0;
+        panel->item_scroll += key == DRAK_KEY_DOWN ? 1 : -1;
+        if (panel->item_scroll < 0)
+            panel->item_scroll = 0;
+        if (panel->item_scroll > max_scroll)
+            panel->item_scroll = max_scroll;
         return true;
     }
     if (key == key_tab) {
@@ -486,7 +513,8 @@ void qol_inventory_panel_draw(const qol_inventory_panel_t *panel,
     qol_panel_palette_t def = qol_panel_palette(false);
     char line[96];
     char message[64];
-    int i, y, member, target;
+    char item_lines[16][QOL_INVENTORY_LINE_MAX];
+    int i, y, member, target, total_lines, visible, scroll;
     if (!panel || !party || !fb) return;
     member = clamp_member(panel->member);
     target = panel->target;
@@ -498,70 +526,110 @@ void qol_inventory_panel_draw(const qol_inventory_panel_t *panel,
     text_scale = clamp_text_scale(text_scale);
     panel_frame(fb, fb_w, fb_h, palette,
                 "INVENTORY (P/ESC closes)", 1);
-    y = 28;
+    /* Member headers (clickable rows, see
+     * qol_inventory_row_at): name, HP, and the counts.
+     * The selected member's actual items are listed by
+     * name below; Left/Right or a click shows another
+     * member's items. */
+    y = 24;
     for (i = 0; i < DK_PARTY_SIZE; i++) {
         const dk_char_record_t *rec = &party[i];
         if (text_scale > 1) {
-            /* Full line is ~38 chars = 304px at
-             * scale 2 and clipped the free/target tail. */
             (void)snprintf(line, sizeof(line),
-                           "%s%.6s HP%d/%d UNEQ%d FREE%d%s",
+                           "%s%.6s HP%d/%d IT%d U%d%s",
+                           i == member ? ">" : " ", rec->name,
+                           rec->hp_cur, rec->hp_max,
+                           qol_inventory_item_count(rec),
+                           qol_inventory_unequipped_count(rec),
+                           i == target ? " [T]" : "");
+        } else {
+            (void)snprintf(line, sizeof(line),
+                           "%s%.6s HP %d/%d items %d unequipped %d "
+                           "free %d/%d%s",
                            i == member ? "> " : "  ", rec->name,
                            rec->hp_cur, rec->hp_max,
+                           qol_inventory_item_count(rec),
                            qol_inventory_unequipped_count(rec),
                            qol_inventory_free_slots(rec, false),
-                           i == target ? " [T]" : "");
-            dk_qol_fb_text(fb, fb_w, fb_h, 14, y, line,
-                           i == member ? palette->selected
-                                          : palette->text,
-                           text_scale);
-            y += 12 * text_scale;
-            continue;
+                           qol_inventory_free_slots(rec, true),
+                           i == target ? " [target]" : "");
         }
-        (void)snprintf(line, sizeof(line),
-                       "%s%.6s HP %d/%d unequipped %d free %d/%d%s",
-                       i == member ? "> " : "  ", rec->name,
-                       rec->hp_cur, rec->hp_max,
-                       qol_inventory_unequipped_count(rec),
-                       qol_inventory_free_slots(rec, false),
-                       qol_inventory_free_slots(rec, true),
-                       i == target ? " [target]" : "");
         dk_qol_fb_text(fb, fb_w, fb_h, 14, y, line,
                        i == member ? palette->selected
-                                          : palette->text,
+                                      : palette->text,
                        text_scale);
-        y += 12 * text_scale;
+        y += text_scale > 1 ? 13 : 9;
     }
-    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 8,
-                   "CLICK/LEFT/RIGHT MEMBER, TAB TARGET", palette->heading, 1);
-    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 18,
-                   "D DROP, U UNDO, T TRANSFER, R REPAIR" /* Hint */,
+    /* Selected member's items by name and count.  At
+     * large text the list wraps narrower and shows fewer
+     * lines; Up/Down scrolls either way, and the heading
+     * says which lines are shown when it overflows. */
+    total_lines = qol_inventory_format_items(
+        &party[member], item_lines, 16, text_scale > 1 ? 36 : 72);
+    if (total_lines < 1)
+        total_lines = 1;
+    visible = text_scale > 1 ? 4 : 7;
+    scroll = panel->item_scroll;
+    if (scroll < 0)
+        scroll = 0;
+    if (scroll > total_lines - visible)
+        scroll = total_lines > visible ? total_lines - visible : 0;
+    y += 2;
+    if (total_lines > visible)
+        (void)snprintf(line, sizeof(line),
+                       "ITEMS - %.6s (%d) LINES %d-%d/%d UP/DOWN",
+                       party[member].name,
+                       qol_inventory_item_count(&party[member]),
+                       scroll + 1,
+                       scroll + visible < total_lines
+                           ? scroll + visible
+                           : total_lines,
+                       total_lines);
+    else
+        (void)snprintf(line, sizeof(line), "ITEMS - %.6s (%d)",
+                       party[member].name,
+                       qol_inventory_item_count(&party[member]));
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, y, line, palette->heading,
+                   text_scale);
+    y += text_scale > 1 ? 12 : 8;
+    for (i = 0; i < visible && scroll + i < total_lines; i++) {
+        dk_qol_fb_text(fb, fb_w, fb_h, 14, y,
+                       item_lines[scroll + i], palette->text,
+                       text_scale);
+        y += text_scale > 1 ? 12 : 7;
+    }
+    /* Reserve the full list height so the hints/message
+     * below do not jump as the list length changes. */
+    y += (visible - i) * (text_scale > 1 ? 12 : 7);
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 2,
+                   "CLICK/LEFT/RIGHT MEMBER, TAB TARGET",
+                   palette->heading, 1);
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 11,
+                   "D DROP, U UNDO, T TRANSFER, R REPAIR",
                    palette->heading, 1);
     /* A long message at text scale 2 ran past the panel
      * edge and clipped; draw it at scale 1 when it does
      * not fit the panel width. */
-    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 34, message,
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 20, message,
                    palette->text,
                    dk_qol_fb_text_width(message, text_scale) > 292
                        ? 1
                        : text_scale);
-    /* Item compare vs worn, for the selected
-     * member's unequipped weapon/armour (display only). */
-    {
-        char lines[3][64];
-        int n = y + 82 < 176
-                    ? qol_compare_lines(&party[member], lines, 3)
-                    : 0; /* text scale 2: no room, skip */
+    /* Item compare vs worn, for the selected member's
+     * unequipped weapon/armour (display only), when the
+     * scale-1 layout leaves room above the footer. */
+    if (text_scale == 1) {
+        char lines[2][64];
+        int n = qol_compare_lines(&party[member], lines, 2);
         int row;
         if (n > 0)
-            dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 48,
+            dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 29,
                            "COMPARE VS WORN:", palette->heading, 1);
         for (row = 0; row < n; row++)
-            dk_qol_fb_text(fb, fb_w, fb_h, 14,
-                           y + 58 + row * 8, lines[row],
-                           palette->text, 1);
+            dk_qol_fb_text(fb, fb_w, fb_h, 14, y + 37 + row * 8,
+                           lines[row], palette->text, 1);
     }
-    dk_qol_fb_text(fb, fb_w, fb_h, 14, 176,
+    dk_qol_fb_text(fb, fb_w, fb_h, 14, 180,
                    "WORN ITEMS ARE NEVER DROPPED OR MOVED",
                    palette->disabled, 1);
 }

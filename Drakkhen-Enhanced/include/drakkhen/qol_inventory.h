@@ -11,6 +11,7 @@
 #define DRAKKHEN_QOL_INVENTORY_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "drakkhen/records.h"
@@ -41,6 +42,24 @@ typedef struct {
 
 int qol_inventory_unequipped_count(const dk_char_record_t *rec);
 int qol_inventory_free_slots(const dk_char_record_t *rec, bool magic);
+/* Total items carried (ordinary + magic, worn included),
+ * or -1 on NULL. */
+int qol_inventory_item_count(const dk_char_record_t *rec);
+
+/* Item list for display: the character's actual items by
+ * their original names, not just counts.  Identical items
+ * (same id, worn state, variant, power and bonus, in the
+ * same array) are grouped with an "xN" count, e.g.
+ * "sword +1 (worn), cuirass, phial:HEALMIN 3ch x2".
+ * Entries are packed comma-separated into lines of at most
+ * width characters (clamped to 20..79); an empty pack is
+ * one "(no items)" line.  Returns the number of lines the
+ * full list needs (writing at most max_lines of them), or
+ * -1 on bad arguments.  Display only; rec is not modified. */
+#define QOL_INVENTORY_LINE_MAX 80
+int qol_inventory_format_items(const dk_char_record_t *rec,
+                               char lines[][QOL_INVENTORY_LINE_MAX],
+                               int max_lines, int width);
 
 /* Drop every unequipped ordinary and magic item.  When
  * snapshot is non-NULL it first captures the exact pre-drop

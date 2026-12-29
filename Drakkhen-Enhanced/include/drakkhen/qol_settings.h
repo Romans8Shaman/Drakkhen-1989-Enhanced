@@ -14,9 +14,9 @@
  * The SDL2 platform loads the file at drak_platform_init() and
  * saves it at drak_platform_shutdown(), interactive runs only:
  * headless runs and the stub platform never touch the file, so
- * scripted/deterministic behaviour is unchanged.  A future
- * settings screen edits qol_settings_current() and the
- * shutdown save persists it.
+ * scripted/deterministic behaviour is unchanged.  The
+ * in-game settings panel (key O, below) edits
+ * qol_settings_current() and the shutdown save persists it.
  */
 
 #ifndef DRAKKHEN_QOL_SETTINGS_H
@@ -109,23 +109,62 @@ typedef struct {
 void qol_settings_audio_snapshot(qol_audio_settings_t *out);
 
 /* ---- in-game settings panel (key O) ----
- * The settings a player most needs mid-game, editable
- * without hand-editing the config file.  Every row takes
- * effect immediately through qol_settings_current() and
- * persists via the platform shutdown save.  Rows are
- * drawn by the caller at y=28+row*11 (see
- * qol_settings_panel_row_at). */
-#define QOL_SETTINGS_PANEL_ROWS 9
-/* "LABEL: VALUE" for a row; -1 on bad arguments. */
+ * Every setting the config file writes (62 keys: 50 plain
+ * keys plus the 12 key_<action> bindings), editable without
+ * hand-editing the file.  The modal panel the caller draws
+ * has room for 9 rows at y=28+row*11, so the settings are
+ * paged: 8 setting rows plus a final "MORE > PAGE n/8"
+ * navigation row.  Up/Down choose a row (the caller wraps
+ * the cursor over the 9 visible rows), Left/Right change
+ * the chosen setting, Enter or a click cycles it forward,
+ * and Left/Right/Enter/click on the navigation row turns
+ * the page (Left goes back, the rest go forward, wrapping
+ * at both ends).  The page is panel state kept here, so
+ * this paging works through the caller's existing 9-row
+ * cursor/click handling with no extra keys.  Every change
+ * takes effect immediately through
+ * qol_settings_current() and persists via the existing
+ * platform shutdown save (qol_settings_save). */
+#define QOL_SETTINGS_PANEL_ROWS 9 /* visible rows incl. nav */
+#define QOL_SETTINGS_PANEL_PAGE_ROWS 8 /* settings per page */
+#define QOL_SETTINGS_PANEL_COUNT 62 /* every cfg key */
+#define QOL_SETTINGS_PANEL_PAGES \
+    ((QOL_SETTINGS_PANEL_COUNT + QOL_SETTINGS_PANEL_PAGE_ROWS - 1) / \
+     QOL_SETTINGS_PANEL_PAGE_ROWS)
+/* Current page 0..QOL_SETTINGS_PANEL_PAGES-1.  Setting a
+ * page wraps modulo the page count. */
+int qol_settings_panel_page(void);
+void qol_settings_panel_set_page(int page);
+/* Config-file key for a setting index 0..COUNT-1
+ * ("window_scale", "key_up", ...), or NULL out of range.
+ * The panel covers exactly the keys qol_settings_save
+ * writes; the tests compare the two sets. */
+const char *qol_settings_panel_config_key(int index);
+/* "LABEL: VALUE" for a setting by global index, or for a
+ * visible row 0..8 on the current page (row 8 is the page
+ * navigation row; rows past the last setting on the final
+ * page read "-- END --"/"").  -1 on bad arguments. */
+int qol_settings_panel_format_setting(char *buf, size_t cap,
+                                      const qol_settings_t *settings,
+                                      int index);
 int qol_settings_panel_format_row(char *buf, size_t cap,
                                   const qol_settings_t *settings,
                                   int row);
-/* Adjust a row in place: dir -1/+1 (0 = toggle/cycle
- * forward).  Sanitises.  False on bad arguments. */
+/* Adjust in place: dir -1/+1 steps down/up (booleans go
+ * off/on, numbers clamp at their ends), dir 0 toggles a
+ * boolean or cycles a number/key binding forward, wrapping
+ * at the top.  Key bindings cycle through bindable,
+ * non-reserved keys, skipping keys other actions use, so
+ * the 12 bindings stay distinct.  Sanitises.  Adjusting
+ * the navigation row turns the page and leaves the
+ * settings unchanged.  False on bad arguments or an empty
+ * row past the last setting. */
+bool qol_settings_panel_adjust_setting(qol_settings_t *settings,
+                                       int index, int dir);
 bool qol_settings_panel_adjust(qol_settings_t *settings,
                                int row, int dir);
-/* Row containing screen point (x,y) in the modal panel
- * (8,8,304x184), else -1. */
+/* Visible row containing screen point (x,y) in the modal
+ * panel (8,8,304x184), else -1. */
 int qol_settings_panel_row_at(int x, int y);
 
 #ifdef __cplusplus

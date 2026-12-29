@@ -419,6 +419,161 @@ check_identities build-win/src/engine/main/drakkhen.exe \
     build-win/src/creator/creator.exe \
     build-win/harness.exe \
     build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll
+# DLL imports: a PE can be structurally perfect and still not
+# start on the user's machine because it imports a DLL the
+# package does not ship -- the classic MinGW failure is
+# libgcc_s_seh-1.dll / libwinpthread-1.dll appearing when a
+# build stops linking the runtime statically.  Walk each
+# image's import directory and require every imported DLL to
+# be either SDL2.dll (shipped) or a Windows system DLL.
+# The three executables must also import SDL2.dll: a stub
+# (no-SDL) build packaged by mistake has no SDL2 import and
+# cannot play.  Delay-load imports are not walked (nothing in
+# this build produces them); the normal import table is what
+# the loader resolves before main runs.
+pe_u16() {
+    set -- $(od -An -tu1 -j "$2" -N 2 "$1")
+    echo $(($1 + $2 * 256))
+}
+pe_u32() {
+    set -- $(od -An -tu1 -j "$2" -N 4 "$1")
+    echo $(($1 + $2 * 256 + $3 * 65536 + $4 * 16777216))
+}
+# Map an RVA to a file offset using the section table whose
+# location check_imports stashed in globals; echoes the
+# offset or nothing when the RVA is outside every section's
+# raw data.
+pe_rva_to_off() {
+    _rva=$1
+    _i=0
+    while [ "$_i" -lt "$_imp_nsec" ]; do
+        _sh=$((_imp_sec_off + _i * 40))
+        _vsize=$(pe_u32 "$_imp_file" $((_sh + 8)))
+        _va=$(pe_u32 "$_imp_file" $((_sh + 12)))
+        _raw_size=$(pe_u32 "$_imp_file" $((_sh + 16)))
+        _raw_ptr=$(pe_u32 "$_imp_file" $((_sh + 20)))
+        # The mapped span is the larger of virtual/raw size,
+        # but bytes past the raw data are zero-fill, not file
+        # content: an import name must come from raw data.
+        if [ "$_rva" -ge "$_va" ] && \
+           [ "$_rva" -lt $((_va + _raw_size)) ]; then
+            echo $((_raw_ptr + _rva - _va))
+            return 0
+        fi
+        _i=$((_i + 1))
+    done
+    return 1
+}
+check_imports() {
+    _imp_file=$1
+    _want_sdl2=$2
+    _size=$(wc -c < "$_imp_file" | tr -d ' ')
+    _off=$(pe_u32 "$_imp_file" 60)
+    _imp_nsec=$(pe_u16 "$_imp_file" $((_off + 6)))
+    _opt_size=$(pe_u16 "$_imp_file" $((_off + 20)))
+    _imp_sec_off=$((_off + 24 + _opt_size))
+    # PE32+ data directories start 112 bytes into the optional
+    # header; entry 1 (import table) is at +112+8.
+    if [ "$_opt_size" -lt 128 ]; then
+        echo "package-windows: $_imp_file has no import directory" >&2
+        exit 1
+    fi
+    _imp_rva=$(pe_u32 "$_imp_file" $((_off + 24 + 120)))
+    if [ "$_imp_rva" -eq 0 ]; then
+        echo "package-windows: $_imp_file imports nothing (stub build?)" >&2
+        exit 1
+    fi
+    _desc=$(pe_rva_to_off "$_imp_rva") || {
+        echo "package-windows: $_imp_file import table outside sections" >&2
+        exit 1
+    }
+    _seen_sdl2=0
+    _count=0
+    while [ "$_count" -lt 64 ]; do
+        # A descriptor is 20 bytes; the table ends with an
+        # all-zero descriptor.  The name RVA is at +12.
+        if [ $((_desc + 20)) -gt "$_size" ]; then
+            echo "package-windows: $_imp_file import table truncated" >&2
+            exit 1
+        fi
+        _name_rva=$(pe_u32 "$_imp_file" $((_desc + 12)))
+        _first_thunk=$(pe_u32 "$_imp_file" $((_desc + 16)))
+        if [ "$_name_rva" -eq 0 ] && [ "$_first_thunk" -eq 0 ]; then
+            break
+        fi
+        _name_off=$(pe_rva_to_off "$_name_rva") || {
+            echo "package-windows: $_imp_file import name outside sections" >&2
+            exit 1
+        }
+        # Read the NUL-terminated ASCII name (bounded).
+        _name=
+        for _b in $(od -An -tu1 -j "$_name_off" -N 128 "$_imp_file"); do
+            if [ "$_b" -eq 0 ]; then
+                break
+            fi
+            if [ "$_b" -lt 32 ] || [ "$_b" -gt 126 ]; then
+                echo "package-windows: $_imp_file has a non-ASCII import name" >&2
+                exit 1
+            fi
+            _name="$_name$(printf "\\$(printf %03o "$_b")")"
+        done
+        if [ -z "$_name" ] || [ "${#_name}" -ge 128 ]; then
+            echo "package-windows: $_imp_file has an unterminated import name" >&2
+            exit 1
+        fi
+        _lower=$(printf %s "$_name" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' \
+                                          'abcdefghijklmnopqrstuvwxyz')
+        case $_lower in
+            sdl2.dll)
+                _seen_sdl2=1
+                ;;
+            advapi32.dll|bcrypt.dll|cfgmgr32.dll|comdlg32.dll|\
+            crypt32.dll|d3d9.dll|dinput8.dll|dxgi.dll|gdi32.dll|\
+            hid.dll|imm32.dll|iphlpapi.dll|kernel32.dll|\
+            msvcrt.dll|ole32.dll|oleaut32.dll|opengl32.dll|\
+            powrprof.dll|rpcrt4.dll|secur32.dll|setupapi.dll|\
+            shell32.dll|shlwapi.dll|ucrtbase.dll|user32.dll|\
+            userenv.dll|version.dll|winmm.dll|wldap32.dll|\
+            ws2_32.dll|api-ms-win-*.dll|ext-ms-*.dll)
+                ;;
+            *)
+                echo "package-windows: $_imp_file imports $_name, which is not shipped and not a Windows system DLL" >&2
+                echo "package-windows: link it statically or ship it; refusing to package a build that will not start" >&2
+                exit 1
+                ;;
+        esac
+        _desc=$((_desc + 20))
+        _count=$((_count + 1))
+    done
+    if [ "$_count" -ge 64 ]; then
+        echo "package-windows: $_imp_file import table has no terminator" >&2
+        exit 1
+    fi
+    if [ "$_want_sdl2" -eq 1 ] && [ "$_seen_sdl2" -ne 1 ]; then
+        echo "package-windows: $_imp_file does not import SDL2.dll (stub build packaged by mistake?)" >&2
+        exit 1
+    fi
+}
+check_imports build-win/src/engine/main/drakkhen.exe 1
+check_imports build-win/src/creator/creator.exe 1
+check_imports build-win/harness.exe 1
+check_imports build-win/sdl2/SDL2-2.30.0/x86_64-w64-mingw32/bin/SDL2.dll 0
+# Windows resources: every executable must carry the icon,
+# version resource and DPI manifest the CMake build embeds
+# (packaging/windows/).  The manifest is plain XML in the
+# image, so its PerMonitorV2 declaration is greppable; the
+# version strings are UTF-16 and the icon is binary, so those
+# are checked by CI (strings -e l) rather than here.  An exe
+# without the manifest came from a stale build directory
+# configured before the resources existed.
+for f in build-win/src/engine/main/drakkhen.exe \
+         build-win/src/creator/creator.exe \
+         build-win/harness.exe; do
+    if ! grep -aqF 'PerMonitorV2' "$f"; then
+        echo "package-windows: $f has no DPI manifest (stale build? reconfigure and rebuild)" >&2
+        exit 1
+    fi
+done
 # Assemble in staging, verify, then swap.  Count with printf
 # (one x per file), not wc -l, so a filename containing a
 # newline cannot inflate the count.

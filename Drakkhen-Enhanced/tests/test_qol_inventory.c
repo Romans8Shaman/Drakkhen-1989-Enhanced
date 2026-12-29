@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "drakkhen/qol_info.h" /* expected item names */
 #include "drakkhen/qol_inventory.h"
 
 static int checks, failures;
@@ -226,6 +227,81 @@ int main(int argc, char **argv)
         check(qol_inventory_transfer_all_unequipped(&src, &dst) == 0 &&
                   dst.held_weapon_slot == 0,
               "no-move transfer does not mutate destination");
+    }
+    /* Item list by name and count (panel display). */
+    {
+        dk_char_record_t rec;
+        char lines[16][QOL_INVENTORY_LINE_MAX];
+        char joined[1024];
+        int total, li;
+        memset(&rec, 0, sizeof(rec));
+        rec.hp_cur = rec.hp_max = 10;
+        rec.held_weapon_slot = DK_HELD_EMPTY;
+        total = qol_inventory_format_items(&rec, lines, 16, 72);
+        check(total == 1 && strstr(lines[0], "no items") != NULL,
+              "item list empty pack");
+        check(qol_inventory_item_count(&rec) == 0 &&
+              qol_inventory_item_count(NULL) == -1,
+              "item count empty/NULL");
+        /* Two identical unequipped swords group as x2; a
+         * worn one is its own entry; a phial shows its
+         * spell/charges detail. */
+        rec.items[0] = item(0x38, 0x20 | 0x0F);
+        rec.items[0].qty = 1;
+        rec.items[1] = rec.items[0];
+        rec.items[2] = item(0x38, 0x80 | 0x20 | 0x0F);
+        rec.items[2].qty = 1;
+        rec.magic_items[0] = item(0x06, 0x0F);
+        rec.magic_items[0].power = (uint8_t)(2 << 5); /* phial */
+        rec.magic_items[0].variant = 3;               /* charges */
+        rec.magic_items[0].qty = 0;
+        check(qol_inventory_item_count(&rec) == 4, "item count 4");
+        total = qol_inventory_format_items(&rec, lines, 16, 72);
+        joined[0] = '\0';
+        for (li = 0; li < total && li < 16; li++) {
+            size_t used = strlen(joined);
+            check(strlen(lines[li]) <= 72, "item list line width");
+            if (used + 1 < sizeof(joined))
+                (void)snprintf(joined + used, sizeof(joined) - used,
+                               "%s\n", lines[li]);
+        }
+        check(strstr(joined, dk_qol_item_name(&rec.items[0])) != NULL,
+              "item list shows item name");
+        check(strstr(joined, "x2") != NULL,
+              "item list groups identical items x2");
+        check(strstr(joined, "(worn)") != NULL,
+              "item list marks worn");
+        check(strstr(joined, "phial") != NULL &&
+                  strstr(joined, "3ch") != NULL,
+              "item list phial name and charges");
+        /* Narrow width wraps to more, shorter lines; the
+         * return is the full line count even when the
+         * caller's array is smaller. */
+        {
+            char few[1][QOL_INVENTORY_LINE_MAX];
+            int narrow = qol_inventory_format_items(&rec, lines, 16, 36);
+            check(narrow >= total, "item list narrow wraps more");
+            for (li = 0; li < narrow && li < 16; li++)
+                check(strlen(lines[li]) <= 36,
+                      "item list narrow line width");
+            check(qol_inventory_format_items(&rec, few, 1, 36) ==
+                      narrow,
+                  "item list reports full line count");
+        }
+        check(qol_inventory_format_items(NULL, lines, 16, 72) == -1 &&
+                  qol_inventory_format_items(&rec, NULL, 16, 72) ==
+                      -1 &&
+                  qol_inventory_format_items(&rec, lines, 0, 72) == -1,
+              "item list bad arguments");
+        /* Unknown ids stay readable, grouped by id. */
+        memset(&rec, 0, sizeof(rec));
+        rec.items[0] = item(200, 0x80 | 0x0F);
+        rec.items[1] = rec.items[0];
+        total = qol_inventory_format_items(&rec, lines, 16, 72);
+        check(total >= 1 &&
+                  strstr(lines[0], "unknown item (id 200)") != NULL &&
+                  strstr(lines[0], "x2") != NULL,
+              "item list unknown id grouped");
     }
     printf("qol_inventory: %d checks, %d failures\n", checks,
            failures);

@@ -347,16 +347,94 @@ int main(int argc, char **argv)
               qol_spell_grid_cell_at(11, 28) == 0 &&
               qol_spell_grid_cell_at(-100, -100) == 0,
           "spell cell outside misses");
-    check(qol_inventory_row_at(20, 28, 1) == 0 &&
-              qol_inventory_row_at(20, 28 + 12, 1) == 1 &&
-              qol_inventory_row_at(20, 28 + 36, 1) == 3 &&
-              qol_inventory_row_at(20, 28 + 48, 1) == -1,
+    /* Header rows at y=24 stepping 9 (scale 1) / 13
+     * (scale 2); the item list below is not a member row. */
+    check(qol_inventory_row_at(20, 24, 1) == 0 &&
+              qol_inventory_row_at(20, 24 + 9, 1) == 1 &&
+              qol_inventory_row_at(20, 24 + 27, 1) == 3 &&
+              qol_inventory_row_at(20, 24 + 36, 1) == -1 &&
+              qol_inventory_row_at(20, 23, 1) == -1,
           "inventory rows scale 1");
-    check(qol_inventory_row_at(20, 28 + 24, 2) == 1 &&
-              qol_inventory_row_at(20, 28 + 72, 2) == 3 &&
-              qol_inventory_row_at(20, 28 + 96, 2) == -1 &&
-              qol_inventory_row_at(4, 28, 1) == -1,
+    check(qol_inventory_row_at(20, 24 + 13, 2) == 1 &&
+              qol_inventory_row_at(20, 24 + 39, 2) == 3 &&
+              qol_inventory_row_at(20, 24 + 52, 2) == -1 &&
+              qol_inventory_row_at(4, 24, 1) == -1,
           "inventory rows scale 2 and outside");
+    /* Selected member's items are drawn by name below the
+     * headers (list area y=70..118 at scale 1), and
+     * Up/Down scroll a list that overflows it. */
+    {
+        dk_char_record_t party[DK_PARTY_SIZE];
+        qol_inventory_panel_t panel;
+        int x, y, list_px = 0, empty_px = 0;
+        memset(party, 0, sizeof(party));
+        for (i = 0; i < DK_PARTY_SIZE; i++) {
+            party[i].hp_cur = party[i].hp_max = 10;
+            party[i].held_weapon_slot = DK_HELD_EMPTY;
+            (void)snprintf(party[i].name, sizeof(party[i].name),
+                           "P%d", i);
+        }
+        qol_inventory_panel_init(&panel, 0);
+        memset(fb, 0, sizeof(fb));
+        qol_inventory_panel_draw(&panel, party, fb, DRAK_VIDEO_W,
+                                 DRAK_VIDEO_H, &palette, 1);
+        for (y = 70; y < 119; y++)
+            for (x = 14; x < 300; x++)
+                if (fb[y * DRAK_VIDEO_W + x] == palette.text)
+                    empty_px++;
+        /* 16 distinct worn unknown items: 8 wrapped lines,
+         * one more than the 7 shown, so it must scroll. */
+        for (i = 0; i < DK_ITEM_SLOTS; i++) {
+            party[0].items[i].id = (uint8_t)(100 + i);
+            party[0].items[i].flags = 0x80 | 0x0F;
+            party[0].magic_items[i].id = (uint8_t)(120 + i);
+            party[0].magic_items[i].flags = 0x80 | 0x0F;
+        }
+        memset(fb, 0, sizeof(fb));
+        qol_inventory_panel_draw(&panel, party, fb, DRAK_VIDEO_W,
+                                 DRAK_VIDEO_H, &palette, 1);
+        for (y = 70; y < 119; y++)
+            for (x = 14; x < 300; x++)
+                if (fb[y * DRAK_VIDEO_W + x] == palette.text)
+                    list_px++;
+        check(list_px > empty_px + 200,
+              "inventory item names drawn in list area");
+        check(panel.item_scroll == 0, "item scroll starts at top");
+        check(qol_inventory_panel_handle_key(
+                  &panel, party, DRAK_KEY_DOWN, DRAK_KEY_LEFT,
+                  DRAK_KEY_RIGHT, DRAK_KEY_TAB) &&
+                  panel.item_scroll == 1,
+              "item list scrolls down");
+        check(qol_inventory_panel_handle_key(
+                  &panel, party, DRAK_KEY_DOWN, DRAK_KEY_LEFT,
+                  DRAK_KEY_RIGHT, DRAK_KEY_TAB) &&
+                  panel.item_scroll == 1,
+              "item list scroll clamps at end");
+        check(qol_inventory_panel_handle_key(
+                  &panel, party, DRAK_KEY_UP, DRAK_KEY_LEFT,
+                  DRAK_KEY_RIGHT, DRAK_KEY_TAB) &&
+                  panel.item_scroll == 0,
+              "item list scrolls up");
+        (void)qol_inventory_panel_handle_key(
+            &panel, party, DRAK_KEY_DOWN, DRAK_KEY_LEFT,
+            DRAK_KEY_RIGHT, DRAK_KEY_TAB);
+        check(qol_inventory_panel_handle_key(
+                  &panel, party, DRAK_KEY_RIGHT, DRAK_KEY_LEFT,
+                  DRAK_KEY_RIGHT, DRAK_KEY_TAB) &&
+                  panel.member == 1 && panel.item_scroll == 0,
+              "member change resets item scroll");
+        /* Large text still draws the list (narrower). */
+        memset(fb, 0, sizeof(fb));
+        panel.member = 0;
+        qol_inventory_panel_draw(&panel, party, fb, DRAK_VIDEO_W,
+                                 DRAK_VIDEO_H, &palette, 2);
+        list_px = 0;
+        for (y = 90; y < 138; y++)
+            for (x = 14; x < 300; x++)
+                if (fb[y * DRAK_VIDEO_W + x] == palette.text)
+                    list_px++;
+        check(list_px > 200, "inventory items drawn at scale 2");
+    }
     printf("qol_panels: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

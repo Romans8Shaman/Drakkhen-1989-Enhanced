@@ -72,16 +72,37 @@
 #include "launcher_calibration.h"
 #include "main.h"
 
-/* Expected decoded sizes (verified against the user's Steam copy):
+/* Known decoded sizes (verified against the Steam copy):
  * DRAKM.CC1 chunk 1 is the engine (159,904 bytes), chunk 0 is the
  * character creator (36,938 bytes); DRDRIVER.6C1 chunk 0 is the
  * VGA record's driver (3,942 bytes; the.1C1/.2C1 copies shipped
  * alongside are byte-identical, but.6C1 is the one CONFIG.TAT
  * pairs with DRAKM --).  The executables start with the
- * MZ magic; the driver is a raw.COM-style binary. */
-#define DK_EXPECT_ENGINE_LEN 159904u
-#define DK_EXPECT_CREATOR_LEN 36938u
-#define DK_EXPECT_DRIVER_LEN 3942u
+ * MZ magic; the driver is a raw.COM-style binary.
+ *
+ * These sizes are the KNOWN release, not a hard requirement.
+ * Evidence for relaxing the old exact-size gate: the creator
+ * and driver images are decoded, checked and freed -- never
+ * executed or read again (creator tables and the sound driver
+ * are compiled into the port) -- and from the engine image
+ * only the DGROUP slice is copied out, bounds-checked in
+ * dk_engine_load_dgroup_mem.  So a different release whose
+ * images are structurally sound (self-consistent MZ header,
+ * DGROUP slice present) is accepted with a warning instead of
+ * being refused outright; the warning matters because the
+ * DGROUP offset and the compiled-in tables come from the
+ * known release, so a genuinely different build may still
+ * misbehave.  Truncated or structurally impossible images are
+ * still rejected.  The original launcher EXECed whatever it
+ * decoded with no size check at all. */
+#define DK_KNOWN_ENGINE_LEN 159904u
+#define DK_KNOWN_CREATOR_LEN 36938u
+#define DK_KNOWN_DRIVER_LEN 3942u
+/* Engine DGROUP slice (see dk_engine_load_dgroup_mem): 0x4960
+ * bytes at image offset 0x1FD40, after the MZ header.  In the
+ * known release the slice ends exactly at end-of-file. */
+#define DK_ENGINE_DGROUP_IMG_OFF 0x1FD40u
+#define DK_ENGINE_DGROUP_LEN 0x4960u
 /* Upper bound for --frames: a scripted run must be finite and
  * the frame counter/cap arithmetic is int-based. */
 #define DK_MAX_FRAMES 1000000
@@ -247,12 +268,15 @@ static int read_config(const char *game_dir)
                 path);
         return -1;
     }
+    /* A different size is a variant release, not a failure:
+     * warn, but still check the names it carries (the search
+     * is bounds-checked) instead of skipping the check. */
     if (len != 1526)
         fprintf(stderr, "drakkhen: warning: CONFIG.TAT is %llu bytes "
-                        "(expected 1526)\n",
+                        "(known release: 1526); continuing\n",
                 (unsigned long long)len);
-    else if (find_bytes_ci(data, len, "drdriver.6c1") == NULL ||
-             find_bytes_ci(data, len, "drakm.cc1") == NULL)
+    if (find_bytes_ci(data, len, "drdriver.6c1") == NULL ||
+        find_bytes_ci(data, len, "drakm.cc1") == NULL)
         fprintf(stderr, "drakkhen: warning: CONFIG.TAT does not "
                         "name the VGA driver/engine "
                         "(drdriver.6c1 / DRAKM.cc1)\n");
@@ -317,20 +341,58 @@ static int check_drk_vga(const char *game_dir)
     return -1;
 }
 
-/* BPE-decompress one container chunk and verify its decoded size
- * (and, for the MZ executables, the MZ magic).  The driver is a
- * raw .COM-style binary (it starts with a near jump, 0xE9), not
- * an MZ executable, so it is size-checked only.  Returns the
- * decoded buffer (free with free()) or NULL on failure. */
+/* Structural checks for a decoded MZ image.  Returns 0 when
+ * the image is self-consistent: MZ magic, a header that fits
+ * inside the image, and a declared image size (e_cp 512-byte
+ * pages, e_cblp bytes in the last page) that the decoded
+ * length covers.  A decoded length LARGER than declared is
+ * accepted (overlay/padding from a variant release); smaller
+ * is a truncated image and rejected.  In the known release
+ * the declared size equals the decoded size exactly for both
+ * executables.  *header_out receives the header size in bytes
+ * (e_cparhdr paragraphs). */
+static int check_mz_image(const uint8_t *img, size_t len,
+                          size_t *header_out)
+{
+    size_t header, declared;
+    unsigned cblp, cp;
+    if (len < 28 || img[0] != 'M' || img[1] != 'Z')
+        return -1;
+    cblp = (unsigned)img[2] | ((unsigned)img[3] << 8);
+    cp = (unsigned)img[4] | ((unsigned)img[5] << 8);
+    header = ((size_t)img[8] | ((size_t)img[9] << 8)) * 16u;
+    if (cp == 0 || cblp > 512 || header < 28 || header > len)
+        return -1;
+    declared = (size_t)(cp - 1) * 512u + (cblp ? cblp : 512u);
+    if (declared < header || len < declared)
+        return -1;
+    if (header_out)
+        *header_out = header;
+    return 0;
+}
+
+/* BPE-decompress one container chunk and verify it is the
+ * expected kind of image.  known_len is the known release's
+ * decoded size: a different size warns (variant release) but
+ * does not refuse, provided the image is structurally sound
+ * (see the DK_KNOWN_* comment).  kind: 0 = raw driver (near
+ * jump at offset 0, target inside the image), 1 = MZ creator
+ * (structural check only; the image is not used further),
+ * 2 = MZ engine (structural check plus the DGROUP slice the
+ * port copies out must lie inside the image).  Returns the
+ * decoded buffer (free with free()) or NULL on failure;
+ * *len_out, when given, receives the decoded length. */
 static uint8_t *verify_chunk(const char *game_dir, const char *file,
-                             int chunk, size_t expect_len,
-                             const char *what, int check_mz)
+                             int chunk, size_t known_len,
+                             const char *what, int kind,
+                             size_t *len_out)
 {
     char path[DRAK_PATH_MAX];
     uint8_t *raw;
     size_t raw_len = 0;
     uint8_t *decoded;
     size_t len = 0;
+    size_t header = 0;
 
     raw = read_game_file_case(game_dir, file, &raw_len, path,
                               sizeof(path));
@@ -347,22 +409,61 @@ static uint8_t *verify_chunk(const char *game_dir, const char *file,
                 file, chunk, what);
         return NULL;
     }
-    if (len != expect_len) {
+    if (kind == 0) {
+        /* Raw .COM-style driver: a near jump (0xE9 rel16) whose
+         * target must land inside the image. */
+        long target;
+        if (len < 256 || decoded[0] != 0xE9) {
+            fprintf(stderr,
+                    "drakkhen: %s chunk %d is not a plausible "
+                    "driver image (%llu bytes)\n",
+                    file, chunk, (unsigned long long)len);
+            free(decoded);
+            return NULL;
+        }
+        target = 3L + (long)(int16_t)((unsigned)decoded[1] |
+                                     ((unsigned)decoded[2] << 8));
+        if (target < 0 || (size_t)target >= len) {
+            fprintf(stderr,
+                    "drakkhen: %s chunk %d driver entry jump "
+                    "lands outside the image\n",
+                    file, chunk);
+            free(decoded);
+            return NULL;
+        }
+    } else if (check_mz_image(decoded, len, &header) != 0) {
         fprintf(stderr,
-                "drakkhen: %s chunk %d decoded to %llu bytes "
-                "(expected %llu)\n",
+                "drakkhen: %s chunk %d is not a complete MZ "
+                "executable image (%llu bytes; truncated or "
+                "not the %s)\n",
+                file, chunk, (unsigned long long)len, what);
+        free(decoded);
+        return NULL;
+    } else if (kind == 2 &&
+               len < header + DK_ENGINE_DGROUP_IMG_OFF +
+                         DK_ENGINE_DGROUP_LEN) {
+        fprintf(stderr,
+                "drakkhen: %s chunk %d decoded to %llu bytes, "
+                "too small to contain the engine data segment "
+                "at its known location (needs at least %llu); "
+                "this release is not supported\n",
                 file, chunk, (unsigned long long)len,
-                (unsigned long long)expect_len);
+                (unsigned long long)(header +
+                                     DK_ENGINE_DGROUP_IMG_OFF +
+                                     DK_ENGINE_DGROUP_LEN));
         free(decoded);
         return NULL;
     }
-    if (check_mz && (len < 2 || decoded[0] != 'M' ||
-                     decoded[1] != 'Z')) {
-        fprintf(stderr, "drakkhen: %s chunk %d has no MZ magic\n",
-                file, chunk);
-        free(decoded);
-        return NULL;
-    }
+    if (len != known_len)
+        fprintf(stderr,
+                "drakkhen: warning: %s chunk %d (%s) decoded to "
+                "%llu bytes; the known release is %llu.  "
+                "Continuing -- this may be a different release "
+                "of the game, which is not fully tested.\n",
+                file, chunk, what, (unsigned long long)len,
+                (unsigned long long)known_len);
+    if (len_out)
+        *len_out = len;
     return decoded;
 }
 
@@ -554,8 +655,8 @@ static int run_creator(const char *game_dir, const char *out_dir)
         }
     }
     uint8_t *creator_img = verify_chunk(game_dir, "DRAKM.CC1", 0,
-                                        DK_EXPECT_CREATOR_LEN,
-                                        "creator", 1);
+                                        DK_KNOWN_CREATOR_LEN,
+                                        "creator", 1, NULL);
     int crc;
     if (!creator_img)
         return 3;
@@ -585,15 +686,17 @@ static int run_engine(const char *game_dir, int headless, int frames,
 {
     dk_engine_state_t *st = NULL;
     uint8_t *engine_img = NULL;
+    size_t engine_len = 0;
     uint8_t *driver;
     int rc = 0;
 
     if (check_drk_vga(game_dir) != 0)
         return 3;
     driver = verify_chunk(game_dir, "DRDRIVER.6C1", 0,
-                          DK_EXPECT_DRIVER_LEN, "driver", 0);
+                          DK_KNOWN_DRIVER_LEN, "driver", 0, NULL);
     engine_img = verify_chunk(game_dir, "DRAKM.CC1", 1,
-                              DK_EXPECT_ENGINE_LEN, "engine", 1);
+                              DK_KNOWN_ENGINE_LEN, "engine", 2,
+                              &engine_len);
     if (!driver || !engine_img) {
         free(driver);
         free(engine_img);
@@ -616,8 +719,10 @@ static int run_engine(const char *game_dir, int headless, int frames,
         drak_platform_shutdown();
         return 3;
     }
-    if (dk_engine_load_dgroup_mem(st, engine_img,
-                                  DK_EXPECT_ENGINE_LEN) != 0) {
+    /* The actual decoded length, not the known release's:
+     * load_dgroup_mem bounds-checks the DGROUP slice against
+     * it, and a padded variant image is longer. */
+    if (dk_engine_load_dgroup_mem(st, engine_img, engine_len) != 0) {
         fprintf(stderr, "drakkhen: cannot load the DGROUP image\n");
         free(engine_img);
         dk_eng_overlay_detach_state(st);

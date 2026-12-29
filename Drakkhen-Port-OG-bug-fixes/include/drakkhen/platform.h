@@ -61,6 +61,95 @@ static inline uint8_t drak_vga6_to_8(uint8_t v)
     return (uint8_t)((v << 2) | (v >> 4));
 }
 
+/* ---- palette-stable overlay colours ----
+ * Modern overlay drawing (Enhanced panels/labels, the pointer
+ * in every version) used hard-coded GAME.7AL indices (white
+ * 16, yellow 100, ...).  Those entries are not stable: the
+ * game fades entries 0..127 for night/interior light and for
+ * fade-in/out, and rewrites 128..191 as the sky gradient, so
+ * panels and the pointer faded/shifted with the scene and
+ * could vanish into it.
+ *
+ * Fix: indices 240..250 are platform-owned overlay colours.
+ * In every shipped .AL palette (GAME.2/6/7AL, GARDE.2/6AL,
+ * END.8AL) entries 224..254 are the magenta placeholder
+ * (63,0,63) -- unused by the game's art -- so reserving
+ * 240..250 takes nothing the game displays.  The platform
+ * pins those entries to the fixed daylight GAME.7AL RGB
+ * below after every palette install (drak_set_palette and
+ * init, SDL2 and stub alike), so no game palette, fade or
+ * sky cycle can move them; overlay drawing remaps its
+ * GAME.7AL index onto the reserved index at draw time
+ * (dk_qol_fb_rect for Enhanced panels/labels,
+ * pointer_draw_into for the pointer).  Screenshots read the
+ * same pinned palette back, so they match the screen.
+ * A game pixel that somehow used 240..250 would now show
+ * the overlay colour instead of magenta. */
+#define DRAK_OVERLAY_INDEX_FIRST 240
+#define DRAK_OVERLAY_INDEX_LAST 250
+enum {
+    DRAK_OVERLAY_BLACK = 240,      /* game 0 */
+    DRAK_OVERLAY_WHITE = 241,      /* game 16 */
+    DRAK_OVERLAY_LIGHT_GREY = 242, /* game 20 */
+    DRAK_OVERLAY_MID_GREY = 243,   /* game 22 */
+    DRAK_OVERLAY_DARK_GREY = 244,  /* game 26 */
+    DRAK_OVERLAY_ORANGE = 245,     /* game 11 */
+    DRAK_OVERLAY_YELLOW = 246,     /* game 100 */
+    DRAK_OVERLAY_GREEN = 247,      /* game 68 */
+    DRAK_OVERLAY_RED = 248,        /* game 38 */
+    DRAK_OVERLAY_LIGHT_RED = 249,  /* game 36 */
+    DRAK_OVERLAY_CYAN = 250        /* game 120 */
+};
+
+/* Map a GAME.7AL overlay colour index to its reserved,
+ * palette-stable index.  Unknown indices pass through
+ * unchanged (a caller passing a custom palette colour keeps
+ * exactly the old behaviour). */
+static inline uint8_t drak_overlay_index_for(uint8_t game_index)
+{
+    switch (game_index) {
+    case 0:   return DRAK_OVERLAY_BLACK;
+    case 16:  return DRAK_OVERLAY_WHITE;
+    case 20:  return DRAK_OVERLAY_LIGHT_GREY;
+    case 22:  return DRAK_OVERLAY_MID_GREY;
+    case 26:  return DRAK_OVERLAY_DARK_GREY;
+    case 11:  return DRAK_OVERLAY_ORANGE;
+    case 100: return DRAK_OVERLAY_YELLOW;
+    case 68:  return DRAK_OVERLAY_GREEN;
+    case 38:  return DRAK_OVERLAY_RED;
+    case 36:  return DRAK_OVERLAY_LIGHT_RED;
+    case 120: return DRAK_OVERLAY_CYAN;
+    default:  return game_index;
+    }
+}
+
+/* Pin the reserved overlay entries of a 256-entry palette to
+ * their fixed RGB (the daylight GAME.7AL colours, expanded
+ * with drak_vga6_to_8).  Called by both platform
+ * implementations after init and after every
+ * drak_set_palette, whatever the game installed. */
+static inline void drak_overlay_pin_palette(drak_color palette[256])
+{
+    static const drak_color fixed[11] = {
+        {0, 0, 0},       /* 240 black */
+        {255, 255, 255}, /* 241 white */
+        {162, 162, 162}, /* 242 light grey */
+        {117, 117, 117}, /* 243 mid grey */
+        {60, 60, 60},    /* 244 dark grey */
+        {227, 130, 32},  /* 245 orange */
+        {255, 255, 113}, /* 246 yellow */
+        {73, 190, 81},   /* 247 green */
+        {255, 32, 32},   /* 248 red */
+        {255, 93, 93},   /* 249 light red */
+        {0, 231, 231}    /* 250 cyan */
+    };
+    int i;
+    if (!palette)
+        return;
+    for (i = 0; i < 11; i++)
+        palette[DRAK_OVERLAY_INDEX_FIRST + i] = fixed[i];
+}
+
 /* ---- HiDPI mouse + keyboard-layout helpers ----
  * Pure arithmetic, in the header so the stub test suite can pin
  * them without SDL.  SDL mouse events are in window coordinates

@@ -2490,8 +2490,23 @@ static void check_palette(const char *game_dir)
               st.palette[1].b == 0,
           "palette: 0x3A+5=0x3F, 0x3B unchanged, 0x40 DAC-masked");
     drak_get_palette(installed, 0, 256);
-    check(memcmp(installed, st.palette, sizeof(installed)) == 0,
-          "palette: installed palette matches state palette");
+    /* Reserved overlay entries 240..250 are platform-owned
+     * (pinned fixed RGB), so they are the one place the
+     * installed palette differs from the creator's. */
+    {
+        int i, same = 1;
+        for (i = 0; i < 256; i++)
+            if (i < DRAK_OVERLAY_INDEX_FIRST ||
+                i > DRAK_OVERLAY_INDEX_LAST)
+                if (memcmp(&installed[i], &st.palette[i],
+                           sizeof(drak_color)) != 0)
+                    same = 0;
+        check(same && installed[DRAK_OVERLAY_WHITE].r == 255 &&
+                  installed[DRAK_OVERLAY_WHITE].g == 255 &&
+                  installed[DRAK_OVERLAY_WHITE].b == 255,
+              "palette: installed matches state except pinned "
+              "overlay entries");
+    }
     (void)remove(path);
     (void)dk_rmdir(dir);
 

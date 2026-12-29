@@ -617,15 +617,22 @@ int main(int argc, char **argv)
         qol_settings_reset_current();
     }
 
-    /* In-game settings panel rows. */
+    /* In-game settings panel: 8 setting rows plus a
+     * page-navigation row, covering every config key. */
     {
         qol_settings_t panel;
         char row[64];
-        int i5;
+        int i5, j5;
         qol_settings_defaults(&panel);
+        qol_settings_panel_set_page(0);
+        CHECK(qol_settings_panel_page() == 0);
+        CHECK(QOL_SETTINGS_PANEL_PAGES == 8);
         for (i5 = 0; i5 < QOL_SETTINGS_PANEL_ROWS; i5++)
             CHECK(qol_settings_panel_format_row(
                       row, sizeof(row), &panel, i5) > 0);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, 8) > 0 &&
+              strstr(row, "PAGE 1/8") != NULL);
         CHECK(qol_settings_panel_format_row(
                   row, sizeof(row), &panel, -1) == -1);
         CHECK(qol_settings_panel_format_row(
@@ -637,19 +644,216 @@ int main(int argc, char **argv)
               panel.accessibility.overlay_text_scale == 1);
         CHECK(qol_settings_panel_adjust(&panel, 3, 0) &&
               panel.help.autosave_enabled);
+        /* Left/Right on a boolean are off/on, not toggle. */
+        CHECK(qol_settings_panel_adjust(&panel, 3, 1) &&
+              panel.help.autosave_enabled);
+        CHECK(qol_settings_panel_adjust(&panel, 3, -1) &&
+              !panel.help.autosave_enabled);
         CHECK(qol_settings_panel_adjust(&panel, 5, 1) &&
-              panel.accessibility.message_persistence_seconds > 0);
+              panel.accessibility.message_persistence_seconds == 3);
         CHECK(qol_settings_panel_adjust(&panel, 6, -1) &&
               panel.master_volume == 90);
         panel.master_volume = 100;
         CHECK(qol_settings_panel_adjust(&panel, 6, 1) &&
               panel.master_volume == 100); /* clamped */
+        CHECK(qol_settings_panel_adjust(&panel, 6, 0) &&
+              panel.master_volume == 0); /* click cycles/wraps */
         CHECK(!qol_settings_panel_adjust(&panel, 99, 1));
         CHECK(qol_settings_panel_row_at(20, 28) == 0);
         CHECK(qol_settings_panel_row_at(20, 28 + 11 * 8) == 8);
         CHECK(qol_settings_panel_row_at(20, 27) == -1);
         CHECK(qol_settings_panel_row_at(4, 40) == -1);
         CHECK(qol_settings_panel_row_at(20, 28 + 11 * 9) == -1);
+
+        /* Paging through the navigation row: Right/Enter/
+         * click (dir +1/0) forward, Left back, wrapping.
+         * Turning a page changes no setting. */
+        qol_settings_defaults(&panel);
+        CHECK(qol_settings_panel_adjust(&panel, 8, 1) &&
+              qol_settings_panel_page() == 1 &&
+              panel.master_volume == 100);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, 0) > 0 &&
+              strstr(row, "FRIENDLY PROTECTION") != NULL);
+        CHECK(qol_settings_panel_adjust(&panel, 8, -1) &&
+              qol_settings_panel_page() == 0);
+        CHECK(qol_settings_panel_adjust(&panel, 8, -1) &&
+              qol_settings_panel_page() ==
+                  QOL_SETTINGS_PANEL_PAGES - 1);
+        /* Final page: 6 key rows, then empty rows. */
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, 5) > 0 &&
+              strstr(row, "KEY BUTTON 2") != NULL);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, 6) > 0 &&
+              strstr(row, "END") != NULL);
+        CHECK(qol_settings_panel_format_row(
+                  row, sizeof(row), &panel, 7) == 0);
+        CHECK(!qol_settings_panel_adjust(&panel, 6, 1));
+        CHECK(qol_settings_panel_adjust(&panel, 8, 0) &&
+              qol_settings_panel_page() == 0);
+        qol_settings_panel_set_page(-9);
+        CHECK(qol_settings_panel_page() ==
+              QOL_SETTINGS_PANEL_PAGES - 1);
+        qol_settings_panel_set_page(0);
+
+        /* Every setting formats, fits the caller's 64-char
+         * row, and has a unique config key. */
+        for (i5 = 0; i5 < QOL_SETTINGS_PANEL_COUNT; i5++) {
+            int len = qol_settings_panel_format_setting(
+                row, sizeof(row), &panel, i5);
+            CHECK(len > 0 && len < (int)sizeof(row));
+            CHECK(qol_settings_panel_config_key(i5) != NULL);
+            for (j5 = i5 + 1; j5 < QOL_SETTINGS_PANEL_COUNT; j5++)
+                CHECK(strcmp(qol_settings_panel_config_key(i5),
+                             qol_settings_panel_config_key(j5)) != 0);
+        }
+        CHECK(qol_settings_panel_config_key(-1) == NULL);
+        CHECK(qol_settings_panel_config_key(
+                  QOL_SETTINGS_PANEL_COUNT) == NULL);
+        CHECK(qol_settings_panel_format_setting(
+                  row, sizeof(row), &panel,
+                  QOL_SETTINGS_PANEL_COUNT) == -1);
+        CHECK(!qol_settings_panel_adjust_setting(
+            &panel, QOL_SETTINGS_PANEL_COUNT, 1));
+
+        /* Coverage is exact: the panel keys are precisely
+         * the keys qol_settings_save writes. */
+        {
+            char keys[80][64];
+            int key_count = 0;
+            FILE *f;
+            char line[256];
+            qol_settings_defaults(&panel);
+            remove(k_path); /* oversized-file test left one */
+            CHECK(qol_settings_save(k_path, &panel));
+            f = fopen(k_path, "r");
+            CHECK(f != NULL);
+            while (f && fgets(line, sizeof(line), f)) {
+                char *eq = strchr(line, '=');
+                if (!eq || line[0] == '#')
+                    continue;
+                *eq = '\0';
+                CHECK(key_count < 80);
+                if (key_count < 80)
+                    (void)snprintf(keys[key_count++], 64, "%.63s",
+                                   line);
+            }
+            if (f)
+                fclose(f);
+            CHECK(key_count == QOL_SETTINGS_PANEL_COUNT);
+            for (i5 = 0; i5 < QOL_SETTINGS_PANEL_COUNT; i5++) {
+                int found = 0;
+                for (j5 = 0; j5 < key_count; j5++)
+                    if (strcmp(keys[j5],
+                               qol_settings_panel_config_key(i5)) == 0)
+                        found++;
+                CHECK(found == 1);
+            }
+        }
+
+        /* Adjusting every setting in each direction from
+         * defaults succeeds and stays sanitised: bindings
+         * distinct and non-reserved, percents in range. */
+        for (i5 = 0; i5 < QOL_SETTINGS_PANEL_COUNT; i5++) {
+            int dir;
+            for (dir = -1; dir <= 1; dir++) {
+                qol_settings_defaults(&panel);
+                CHECK(qol_settings_panel_adjust_setting(
+                    &panel, i5, dir));
+                for (j5 = 0; j5 < QOL_ACTION_COUNT; j5++) {
+                    int k5;
+                    CHECK(!qol_controls_key_reserved(
+                        panel.controls.key_binding[j5]));
+                    for (k5 = j5 + 1; k5 < QOL_ACTION_COUNT; k5++)
+                        CHECK(panel.controls.key_binding[j5] !=
+                              panel.controls.key_binding[k5]);
+                }
+                CHECK(panel.difficulty.damage_dealt_percent >= 0 &&
+                      panel.difficulty.damage_dealt_percent <= 400);
+                CHECK(panel.controls.gamepad_axis_x !=
+                      panel.controls.gamepad_axis_y);
+                CHECK(panel.controls.gamepad_button1 !=
+                      panel.controls.gamepad_button2);
+            }
+        }
+
+        /* Spot-check the special values by config key. */
+        {
+            qol_settings_t loaded_panel;
+            int idx_window = -1, idx_music = -1, idx_damage = -1;
+            int idx_key_up = -1, idx_aspect = -1;
+            for (i5 = 0; i5 < QOL_SETTINGS_PANEL_COUNT; i5++) {
+                const char *key = qol_settings_panel_config_key(i5);
+                if (strcmp(key, "window_scale") == 0) idx_window = i5;
+                if (strcmp(key, "music_volume_percent") == 0)
+                    idx_music = i5;
+                if (strcmp(key, "damage_dealt_percent") == 0)
+                    idx_damage = i5;
+                if (strcmp(key, "key_up") == 0) idx_key_up = i5;
+                if (strcmp(key, "aspect_mode") == 0) idx_aspect = i5;
+            }
+            CHECK(idx_window >= 0 && idx_music >= 0 &&
+                  idx_damage >= 0 && idx_key_up >= 0 &&
+                  idx_aspect >= 0);
+            qol_settings_defaults(&panel);
+            CHECK(qol_settings_panel_format_setting(
+                      row, sizeof(row), &panel, idx_window) > 0 &&
+                  strstr(row, "AUTO") != NULL);
+            panel.window_scale = 8;
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_window, 0) &&
+                  panel.window_scale == 0);
+            CHECK(qol_settings_panel_format_setting(
+                      row, sizeof(row), &panel, idx_music) > 0 &&
+                  strstr(row, "GAME SETTING") != NULL);
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_music, 1) &&
+                  panel.sound.music_volume_percent == 0);
+            panel.sound.music_volume_percent = 100;
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_music, 0) &&
+                  panel.sound.music_volume_percent == -1);
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_damage, 1) &&
+                  panel.difficulty.damage_dealt_percent == 110);
+            panel.difficulty.damage_dealt_percent = 400;
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_damage, 1) &&
+                  panel.difficulty.damage_dealt_percent == 400);
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_aspect, 1) &&
+                  panel.graphics.aspect_mode == 1);
+            /* Key binding cycles past the keys the other
+             * actions use: UP -> DELETE -> back to UP. */
+            qol_settings_defaults(&panel);
+            CHECK(panel.controls.key_binding[QOL_ACTION_UP] ==
+                  DRAK_KEY_UP);
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_key_up, 1) &&
+                  panel.controls.key_binding[QOL_ACTION_UP] ==
+                      DRAK_KEY_DELETE);
+            CHECK(qol_settings_panel_format_setting(
+                      row, sizeof(row), &panel, idx_key_up) > 0 &&
+                  strstr(row, "DELETE") != NULL);
+            CHECK(qol_settings_panel_adjust_setting(
+                      &panel, idx_key_up, -1) &&
+                  panel.controls.key_binding[QOL_ACTION_UP] ==
+                      DRAK_KEY_UP);
+            /* Panel edits persist through the existing
+             * save/load: change, save, load, compare. */
+            CHECK(qol_settings_panel_adjust_setting(
+                &panel, idx_damage, 1));
+            CHECK(qol_settings_panel_adjust_setting(
+                &panel, idx_key_up, 1));
+            CHECK(qol_settings_save(k_path, &panel));
+            CHECK(qol_settings_load(k_path, &loaded_panel));
+            CHECK(loaded_panel.difficulty.damage_dealt_percent ==
+                  110);
+            CHECK(loaded_panel.controls
+                      .key_binding[QOL_ACTION_UP] == DRAK_KEY_DELETE);
+        }
+        qol_settings_panel_set_page(0);
     }
 
     remove(k_path);

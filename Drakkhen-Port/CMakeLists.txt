@@ -62,6 +62,34 @@ endif()
 
 project(drakkhen-port C)
 
+# Default to Release for single-config generators: an unset
+# CMAKE_BUILD_TYPE previously produced an unoptimised build with
+# no -O flag and no NDEBUG, which is not what a player or a
+# packager wants from a bare "cmake -S . -B build".  An explicit
+# -DCMAKE_BUILD_TYPE=... (Debug, sanitizer builds, CI) always
+# wins; multi-config generators (Visual Studio, Xcode) choose
+# per build and are left alone.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING
+      "Build type (default Release)" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+    Debug Release RelWithDebInfo MinSizeRel)
+endif()
+
+# Packaging identity, embedded in the Windows version resource
+# (see the Windows-resources block at the end of this file).
+# DRAKKHEN_PACKAGE_VERSION is the port's packaging version, not
+# the original game's; override it at configure time when
+# cutting a release, e.g. -DDRAKKHEN_PACKAGE_VERSION=1.2.3.
+set(DRAKKHEN_PRODUCT_NAME "Drakkhen Port")
+set(DRAKKHEN_PACKAGE_VERSION "0.1.0" CACHE STRING
+    "Packaging version embedded in Windows version resources")
+if(NOT DRAKKHEN_PACKAGE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  message(FATAL_ERROR
+    "DRAKKHEN_PACKAGE_VERSION '${DRAKKHEN_PACKAGE_VERSION}' is "
+    "not of the form MAJOR.MINOR.PATCH (e.g. 0.1.0).")
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -420,6 +448,76 @@ else()
       "headless build with no dependencies.")
   endif()
 
+  # Minimum SDL2 version.  The platform layer uses
+  # SDL_GetDisplayUsableBounds / SDL_SetWindowInputFocus (2.0.5)
+  # unguarded, SDL_SetTextureScaleMode behind a 2.0.12 guard and
+  # SDL_ResetHint behind a 2.24 guard, and the platform test
+  # uses virtual joysticks behind a 2.0.14 guard; 2.0.14 (2020)
+  # is the supported floor.  Older SDL2 previously failed deep
+  # in compilation with missing-symbol errors instead of one
+  # clear configure-time message.  The version is taken from
+  # the package variables when present and otherwise parsed
+  # from SDL_version.h; if neither yields a version the build
+  # continues with a warning rather than rejecting an exotic
+  # but possibly fine install.
+  set(DRAKKHEN_MIN_SDL2_VERSION "2.0.14")
+  set(_dk_sdl2_version "")
+  if(SDL2_VERSION)
+    set(_dk_sdl2_version "${SDL2_VERSION}")
+  elseif(SDL2_PC_VERSION)
+    set(_dk_sdl2_version "${SDL2_PC_VERSION}")
+  endif()
+  if(NOT _dk_sdl2_version)
+    set(_dk_sdl2_incs "")
+    if(TARGET SDL2::SDL2)
+      get_target_property(_dk_sdl2_incs SDL2::SDL2
+        INTERFACE_INCLUDE_DIRECTORIES)
+    endif()
+    list(APPEND _dk_sdl2_incs ${SDL2_INCLUDE_DIRS}
+         ${SDL2_PC_INCLUDE_DIRS} "${SDL2_VENDORED_INCLUDE_DIR}")
+    foreach(_dk_inc IN LISTS _dk_sdl2_incs)
+      foreach(_dk_hdr "${_dk_inc}/SDL_version.h"
+                      "${_dk_inc}/SDL2/SDL_version.h")
+        if(NOT _dk_sdl2_version AND EXISTS "${_dk_hdr}")
+          file(STRINGS "${_dk_hdr}" _dk_ver_lines
+            REGEX "^#define SDL_(MAJOR_VERSION|MINOR_VERSION|PATCHLEVEL)[ \t]+[0-9]+")
+          set(_dk_major "")
+          set(_dk_minor "")
+          set(_dk_patch "")
+          foreach(_dk_line IN LISTS _dk_ver_lines)
+            if(_dk_line MATCHES "SDL_MAJOR_VERSION[ \t]+([0-9]+)")
+              set(_dk_major "${CMAKE_MATCH_1}")
+            elseif(_dk_line MATCHES "SDL_MINOR_VERSION[ \t]+([0-9]+)")
+              set(_dk_minor "${CMAKE_MATCH_1}")
+            elseif(_dk_line MATCHES "SDL_PATCHLEVEL[ \t]+([0-9]+)")
+              set(_dk_patch "${CMAKE_MATCH_1}")
+            endif()
+          endforeach()
+          if(_dk_major AND _dk_minor AND _dk_patch)
+            set(_dk_sdl2_version
+                "${_dk_major}.${_dk_minor}.${_dk_patch}")
+          endif()
+        endif()
+      endforeach()
+    endforeach()
+  endif()
+  if(_dk_sdl2_version)
+    if(_dk_sdl2_version VERSION_LESS DRAKKHEN_MIN_SDL2_VERSION)
+      message(FATAL_ERROR
+        "SDL2 ${_dk_sdl2_version} is too old: this port needs "
+        "SDL2 ${DRAKKHEN_MIN_SDL2_VERSION} or newer. Upgrade "
+        "SDL2, or configure with -DDRAKKHEN_USE_STUB=ON for a "
+        "headless build with no dependencies.")
+    endif()
+    message(STATUS
+      "SDL2 version ${_dk_sdl2_version} "
+      "(minimum ${DRAKKHEN_MIN_SDL2_VERSION})")
+  else()
+    message(WARNING
+      "Could not determine the SDL2 version to check it against "
+      "the ${DRAKKHEN_MIN_SDL2_VERSION} minimum; continuing.")
+  endif()
+
   list(APPEND PLATFORM_SOURCES src/platform_sdl2.c)
 endif()
 
@@ -657,3 +755,132 @@ target_include_directories(drakkhen_engine_main_stubs PRIVATE
 )
 target_link_libraries(drakkhen_engine_main_stubs PUBLIC drakkhen_core)
 
+# ---- game-free test variants (CI) ----
+# test_creator and test_engine_renderer already skip their
+# game-file checks when given no game directory (Port
+# build: creator 215 checks, renderer 371 checks with game
+# checks reported as
+# SKIP), so register those forms explicitly: CI can then run
+# creator/renderer logic with no original game files present,
+# which the full creator/engine_renderer tests cannot.
+# Separate working directories: both tests write fixture
+# folders into their working directory, and the full and
+# game-free forms must not race under parallel CTest.
+# test_sound has no such mode (it refuses to start without
+# the music/intro chunks), so sound is compile-covered in CI
+# and run-covered only locally; see the CI workflow header.
+if(DRAKKHEN_BUILD_TESTS AND TARGET test_creator)
+  file(MAKE_DIRECTORY
+    "${CMAKE_CURRENT_BINARY_DIR}/creator_gamefree_work")
+  add_test(NAME creator_gamefree
+    COMMAND test_creator "${DRAKKHEN_REFERENCE_SAVE}"
+    WORKING_DIRECTORY
+      "${CMAKE_CURRENT_BINARY_DIR}/creator_gamefree_work")
+  set_tests_properties(creator_gamefree PROPERTIES TIMEOUT 300)
+endif()
+if(DRAKKHEN_BUILD_TESTS AND TARGET test_engine_renderer)
+  file(MAKE_DIRECTORY
+    "${CMAKE_CURRENT_BINARY_DIR}/engine_renderer_gamefree_work")
+  add_test(NAME engine_renderer_gamefree
+    COMMAND test_engine_renderer
+    WORKING_DIRECTORY
+      "${CMAKE_CURRENT_BINARY_DIR}/engine_renderer_gamefree_work")
+  set_tests_properties(engine_renderer_gamefree PROPERTIES
+    TIMEOUT 300
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+endif()
+
+# ---- Windows icon / version resource / DPI manifest ----
+# Every shipped executable gets the same generated icon
+# (packaging/windows/drakkhen.ico; regenerate it with
+# packaging/windows/make-icon.py -- drawn from code, no
+# external artwork and no original game assets), a version
+# resource naming this version of the port, and an application
+# manifest declaring PerMonitorV2 DPI awareness (without it
+# Windows bitmap-stretches the window on scaled displays),
+# supported Windows versions and long-path awareness.  The
+# .rc is generated per executable into the build tree.
+# MinGW/windres and MSVC/rc.exe both compile it; for MSVC the
+# linker's own default manifest is disabled (/MANIFEST:NO) so
+# the manifest in the .rc is the only one embedded (two
+# manifests are a link error, CVT1100).  The executables stay
+# console-subsystem: the launchers and error messages need
+# stdout/stderr.  Nothing here signs the binaries -- that
+# needs a code-signing certificate, which the project does
+# not have; Windows SmartScreen will say "unknown publisher".
+if(WIN32)
+  enable_language(RC)
+  set(_dk_winres_dir
+      "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows")
+  foreach(_dk_res_file drakkhen.ico drakkhen.manifest)
+    if(NOT EXISTS "${_dk_winres_dir}/${_dk_res_file}")
+      message(FATAL_ERROR
+        "Missing ${_dk_winres_dir}/${_dk_res_file}; it is part "
+        "of the source tree (see packaging/windows/).")
+    endif()
+  endforeach()
+  file(TO_CMAKE_PATH "${_dk_winres_dir}/drakkhen.ico" _dk_icon)
+  file(TO_CMAKE_PATH "${_dk_winres_dir}/drakkhen.manifest"
+       _dk_manifest)
+  string(REPLACE "." "," _dk_version_csv
+         "${DRAKKHEN_PACKAGE_VERSION}")
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_dk_file_flags "0x1L")  # VS_FF_DEBUG
+  else()
+    set(_dk_file_flags "0x0L")
+  endif()
+  foreach(_dk_target drakkhen creator harness)
+    if(TARGET ${_dk_target})
+      if(_dk_target STREQUAL "drakkhen")
+        set(_dk_description "${DRAKKHEN_PRODUCT_NAME}")
+      elseif(_dk_target STREQUAL "creator")
+        set(_dk_description
+            "${DRAKKHEN_PRODUCT_NAME} -- Character Creator")
+      else()
+        set(_dk_description
+            "${DRAKKHEN_PRODUCT_NAME} -- Harness (self-test)")
+      endif()
+      set(_dk_rc
+          "${CMAKE_CURRENT_BINARY_DIR}/windows/${_dk_target}.rc")
+      file(WRITE "${_dk_rc}"
+"/* Generated by CMake: Windows resources for ${_dk_target}.exe. */\n"
+"1 ICON \"${_dk_icon}\"\n"
+"1 24 \"${_dk_manifest}\"\n"
+"1 VERSIONINFO\n"
+"FILEVERSION ${_dk_version_csv},0\n"
+"PRODUCTVERSION ${_dk_version_csv},0\n"
+"FILEFLAGSMASK 0x3fL\n"
+"FILEFLAGS ${_dk_file_flags}\n"
+"FILEOS 0x40004L\n"
+"FILETYPE 0x1L\n"
+"FILESUBTYPE 0x0L\n"
+"BEGIN\n"
+"  BLOCK \"StringFileInfo\"\n"
+"  BEGIN\n"
+"    BLOCK \"040904b0\"\n"
+"    BEGIN\n"
+"      VALUE \"CompanyName\", \"Drakkhen port project\"\n"
+"      VALUE \"FileDescription\", \"${_dk_description}\"\n"
+"      VALUE \"FileVersion\", \"${DRAKKHEN_PACKAGE_VERSION}.0\"\n"
+"      VALUE \"InternalName\", \"${_dk_target}\"\n"
+"      VALUE \"OriginalFilename\", \"${_dk_target}.exe\"\n"
+"      VALUE \"ProductName\", \"${DRAKKHEN_PRODUCT_NAME}\"\n"
+"      VALUE \"ProductVersion\", \"${DRAKKHEN_PACKAGE_VERSION}.0\"\n"
+"    END\n"
+"  END\n"
+"  BLOCK \"VarFileInfo\"\n"
+"  BEGIN\n"
+"    VALUE \"Translation\", 0x0409, 0x04b0\n"
+"  END\n"
+"END\n")
+      set_source_files_properties("${_dk_rc}" PROPERTIES
+        GENERATED TRUE
+        OBJECT_DEPENDS
+          "${_dk_winres_dir}/drakkhen.ico;${_dk_winres_dir}/drakkhen.manifest")
+      target_sources(${_dk_target} PRIVATE "${_dk_rc}")
+      if(MSVC)
+        target_link_options(${_dk_target} PRIVATE /MANIFEST:NO)
+      endif()
+    endif()
+  endforeach()
+endif()

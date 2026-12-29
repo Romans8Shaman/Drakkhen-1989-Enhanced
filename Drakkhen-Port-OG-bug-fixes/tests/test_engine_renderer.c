@@ -2490,7 +2490,8 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100;
     g_st.pointer_state.ptr_y = 60;
     dk_eng_overlay_pre_present(&g_st);
-    CHECK(pix(100, 60) == 0 && pix(101, 61) == 16,
+    CHECK(pix(100, 60) == DRAK_OVERLAY_BLACK &&
+              pix(101, 61) == DRAK_OVERLAY_WHITE,
           "overlay pre: white pointer, black outline (no XOR)");
     memset(FB(), 0x22, 64000);
     dk_eng_FUN_2ac6_040d(&g_st);
@@ -2514,8 +2515,10 @@ static void test_stage2n_branches(const char *game_dir)
     memset(drak_framebuffer(), 0x33, 64000);
     g_st.pointer_state.ptr_x = 100; g_st.pointer_state.ptr_y = 60;
     dk_eng_FUN_2b66_00e6();
-    CHECK(drak_framebuffer()[60*320+100] == 0 &&
-              drak_framebuffer()[61*320+101] == 16,
+    CHECK(drak_framebuffer()[60*320+100] ==
+                  DRAK_OVERLAY_BLACK &&
+              drak_framebuffer()[61*320+101] ==
+                  DRAK_OVERLAY_WHITE,
           "00e6: white/black pointer presented");
     CHECK(pix(100,60) == 0x11 && VIS()[60*320+100] == 0x11,
           "00e6: draw+visible clean, no stale pointer");
@@ -2524,17 +2527,21 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 140; g_st.pointer_state.ptr_y = 80;
     dk_eng_pointer_fb_refresh(&g_st);
     CHECK(drak_framebuffer()[60*320+100] == 0x11 &&
-              drak_framebuffer()[80*320+140] == 0 &&
-              drak_framebuffer()[81*320+141] == 16,
+              drak_framebuffer()[80*320+140] ==
+                  DRAK_OVERLAY_BLACK &&
+              drak_framebuffer()[81*320+141] ==
+                  DRAK_OVERLAY_WHITE,
           "pointer fb refresh: old erased, new drawn");
     dk_eng_pointer_fb_refresh(&g_st); /* unmoved: no-op */
-    CHECK(drak_framebuffer()[81*320+141] == 16,
+    CHECK(drak_framebuffer()[81*320+141] ==
+                  DRAK_OVERLAY_WHITE,
           "pointer fb refresh: unmoved keeps pointer");
     /* Panel draw: pointer on top, erase restores panel. */
     memset(drak_framebuffer(), 0x2A, 64000);
     dk_eng_pointer_fb_invalidate();
     dk_eng_pointer_fb_draw(&g_st);
-    CHECK(drak_framebuffer()[81*320+141] == 16,
+    CHECK(drak_framebuffer()[81*320+141] ==
+                  DRAK_OVERLAY_WHITE,
           "pointer fb draw: on top of panel pixels");
     dk_eng_pointer_fb_erase();
     CHECK(drak_framebuffer()[80*320+140] == 0x2A &&
@@ -2572,8 +2579,9 @@ static void test_stage2n_branches(const char *game_dir)
     g_st.pointer_state.ptr_x = 100;
     g_st.pointer_state.ptr_y = 60;
     dk_eng_overlay_pre_present(&g_st);
-    CHECK(pix(100, 60) == 0 && pix(101, 61) == 16,
-          "overlay mode 0: pointer still drawn (white 16)");
+    CHECK(pix(100, 60) == DRAK_OVERLAY_BLACK &&
+              pix(101, 61) == DRAK_OVERLAY_WHITE,
+          "overlay mode 0: pointer still drawn (reserved white)");
     dk_eng_overlay_post_present(&g_st);
     CHECK(pix(100, 60) == 0x11,
           "overlay mode 0: pointer restored after present");

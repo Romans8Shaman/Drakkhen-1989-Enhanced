@@ -44,8 +44,11 @@ qol_panel_palette_t qol_panel_palette(bool high_contrast);
 bool qol_panel_point_inside(int x, int y);
 /* Spell index 1..23 whose drawn cell contains (x,y), else 0. */
 int qol_spell_grid_cell_at(int x, int y);
-/* Party member 0..3 whose inventory row contains (x,y) at
- * the given overlay text scale (1 or 2), else -1. */
+/* Party member 0..3 whose inventory header row contains
+ * (x,y) at the given overlay text scale (1 or 2), else -1.
+ * Header rows start at y=24, stepping 9 (scale 1) or 13
+ * (scale 2); the selected member's item list is drawn
+ * below them. */
 int qol_inventory_row_at(int x, int y, int text_scale);
 
 /* ---- spell grid (item 10) ---- */
@@ -120,6 +123,9 @@ typedef struct {
     int target;
     qol_inventory_snapshot_t snapshot;
     char message[64];
+    /* First line of the selected member's item list shown;
+     * Up/Down scroll it, changing member resets it. */
+    int item_scroll;
 } qol_inventory_panel_t;
 
 void qol_inventory_panel_init(qol_inventory_panel_t *panel, int member);
@@ -129,9 +135,10 @@ void qol_inventory_panel_init(qol_inventory_panel_t *panel, int member);
 void qol_inventory_panel_close(qol_inventory_panel_t *panel);
 /* Handle a panel key against the party records.  Keys:
  * Left/Right choose member, Tab chooses transfer target,
- * D drop-all-unequipped, U undo, T transfer-all to target.
- * Returns true when the key was consumed.  Close keys are
- * the caller's job. */
+ * Up/Down scroll the selected member's item list,
+ * D drop-all-unequipped, U undo, T transfer-all to target,
+ * R repair worn armour.  Returns true when the key was
+ * consumed.  Close keys are the caller's job. */
 bool qol_inventory_panel_handle_key(qol_inventory_panel_t *panel,
                                     dk_char_record_t party[DK_PARTY_SIZE],
                                     int key,
