@@ -1,0 +1,38 @@
+name: destage-public
+on:
+  push:
+    branches: [main]
+    paths: ['public-changed.zip']
+permissions:
+  contents: write
+jobs:
+  destage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Destage
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib
+          zpath='public-changed.zip'
+          z=zipfile.ZipFile(zpath)
+          names=[n for n in z.namelist() if not n.endswith('/')]
+          print(chr(10).join(names))
+          print('COUNT',len(names))
+          assert len(names)==29, len(names)
+          assert 'README.md' not in names
+          for n in names:
+              p=pathlib.PurePosixPath(n)
+              assert not p.is_absolute() and '..' not in p.parts, n
+              dest=pathlib.Path(n)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(z.read(n))
+          pathlib.Path(zpath).unlink()
+          pathlib.Path('.github/workflows/destage-public.yml').unlink()
+          PY
+          git config user.name Romans8Shaman
+          git config user.email Romans8Shaman@users.noreply.github.com
+          git add -A
+          git status --short
+          git commit -m "Update project files"
+          git push origin HEAD:main
