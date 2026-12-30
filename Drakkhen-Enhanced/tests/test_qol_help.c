@@ -18,6 +18,7 @@ int main(int argc, char **argv)
     CHECK(h.breakage_percent==400 && h.wait_ticks==1);
     CHECK(qol_manual_page_count()==6);
     CHECK(strstr(qol_manual_page_body(0),"E manual")!=NULL);
+    CHECK(strstr(qol_manual_page_body(0),"fine move/turn")!=NULL);
     CHECK(qol_manual_clamp_page(-5)==0 && qol_manual_clamp_page(99)==5);
     dk_char_record_t rec; memset(&rec,0,sizeof rec); rec.jades=100;
     rec.items[0].id=1; rec.items[0].flags=0x80|0x40; rec.items[0].power=15; rec.items[0].price=7; rec.items[0].variant=5;

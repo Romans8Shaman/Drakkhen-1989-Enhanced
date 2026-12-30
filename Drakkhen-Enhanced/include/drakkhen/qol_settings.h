@@ -109,7 +109,7 @@ typedef struct {
 void qol_settings_audio_snapshot(qol_audio_settings_t *out);
 
 /* ---- in-game settings panel (key O) ----
- * Every setting the config file writes (62 keys: 50 plain
+ * Every setting the config file writes (63 keys: 51 plain
  * keys plus the 12 key_<action> bindings), editable without
  * hand-editing the file.  The modal panel the caller draws
  * has room for 9 rows at y=28+row*11, so the settings are
@@ -127,7 +127,7 @@ void qol_settings_audio_snapshot(qol_audio_settings_t *out);
  * platform shutdown save (qol_settings_save). */
 #define QOL_SETTINGS_PANEL_ROWS 9 /* visible rows incl. nav */
 #define QOL_SETTINGS_PANEL_PAGE_ROWS 8 /* settings per page */
-#define QOL_SETTINGS_PANEL_COUNT 62 /* every cfg key */
+#define QOL_SETTINGS_PANEL_COUNT 63 /* every cfg key */
 #define QOL_SETTINGS_PANEL_PAGES \
     ((QOL_SETTINGS_PANEL_COUNT + QOL_SETTINGS_PANEL_PAGE_ROWS - 1) / \
      QOL_SETTINGS_PANEL_PAGE_ROWS)

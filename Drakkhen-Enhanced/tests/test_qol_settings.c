@@ -680,16 +680,17 @@ int main(int argc, char **argv)
         CHECK(qol_settings_panel_adjust(&panel, 8, -1) &&
               qol_settings_panel_page() ==
                   QOL_SETTINGS_PANEL_PAGES - 1);
-        /* Final page: 6 key rows, then empty rows. */
+        /* Final page: 6 key rows, precision, then empty. */
         CHECK(qol_settings_panel_format_row(
                   row, sizeof(row), &panel, 5) > 0 &&
               strstr(row, "KEY BUTTON 2") != NULL);
         CHECK(qol_settings_panel_format_row(
                   row, sizeof(row), &panel, 6) > 0 &&
-              strstr(row, "END") != NULL);
+              strstr(row, "PRECISION (SHIFT)") != NULL);
         CHECK(qol_settings_panel_format_row(
-                  row, sizeof(row), &panel, 7) == 0);
-        CHECK(!qol_settings_panel_adjust(&panel, 6, 1));
+                  row, sizeof(row), &panel, 7) > 0 &&
+              strstr(row, "END") != NULL);
+        CHECK(!qol_settings_panel_adjust(&panel, 7, 1));
         CHECK(qol_settings_panel_adjust(&panel, 8, 0) &&
               qol_settings_panel_page() == 0);
         qol_settings_panel_set_page(-9);

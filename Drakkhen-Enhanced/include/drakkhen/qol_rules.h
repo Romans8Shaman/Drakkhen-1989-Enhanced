@@ -26,6 +26,13 @@ typedef struct {
     int turn_speed;
     bool run_enabled;    /* Shift+forward/back = x1.5 step */
     bool strafe_enabled; /* Alt+Left/Right = sideways step */
+    /* Shift = precision movement (default on): travel takes
+     * one original step per tick instead of the Enhanced
+     * three, and turning takes half the turn step (min 1),
+     * for fine positioning/aiming.  When run is also enabled
+     * precision wins for travel (Shift stays safe on
+     * bridges/moats); disable precision to use run. */
+    bool precision_enabled;
 } qol_movement_settings_t;
 
 typedef struct {
@@ -90,7 +97,21 @@ int qol_night_count_on_load(int clock_a, int saved_count,
 typedef struct {
     bool run_active;
     int strafe; /* -1 left, 0 none, +1 right */
+    bool precision_active; /* Shift held + precision enabled */
 } qol_movement_state_t;
+
+/* Travel substeps per movement tick: the Enhanced three,
+ * or one original step while precision is active (unless
+ * run is active, which keeps the three faster steps). */
+int qol_movement_travel_substeps(const qol_movement_state_t *state);
+
+/* Turn step for a tick: half the configured/original step
+ * (minimum 1 heading unit) while precision is active, the
+ * step itself otherwise.  Heading is a byte (256 = 360
+ * degrees), so the original step 2 at the 70 Hz tick is
+ * ~2.8 degrees per frame; precision makes it ~1.4. */
+int qol_movement_turn_step(const qol_movement_state_t *state,
+                           int step);
 
 void qol_movement_state_reset(void);
 void qol_movement_state_set(const qol_movement_settings_t *settings,

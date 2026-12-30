@@ -224,6 +224,8 @@ static bool apply_pair(qol_settings_t *s, const char *key,
         (void)parse_bool(value, &s->movement.run_enabled);
     else if (strcmp(key, "strafe_enabled") == 0)
         (void)parse_bool(value, &s->movement.strafe_enabled);
+    else if (strcmp(key, "precision_enabled") == 0)
+        (void)parse_bool(value, &s->movement.precision_enabled);
     else if (strcmp(key, "damage_dealt_percent") == 0)
         (void)parse_int(value, &s->difficulty.damage_dealt_percent);
     else if (strcmp(key, "damage_taken_percent") == 0)
@@ -579,6 +581,7 @@ bool qol_settings_save(const char *path,
             "turn_speed=%d\n" /* 0 = current, 1..4 override */
             "run_enabled=%d\n" /* Shift, default off */
             "strafe_enabled=%d\n" /* Alt+Left/Right, default off */
+            "precision_enabled=%d\n" /* Shift fine move, default on */
             "damage_dealt_percent=%d\n"
             "damage_taken_percent=%d\n"
             "xp_percent=%d\n"
@@ -616,6 +619,7 @@ bool qol_settings_save(const char *path,
             s.movement.turn_speed,
             s.movement.run_enabled ? 1 : 0,
             s.movement.strafe_enabled ? 1 : 0,
+            s.movement.precision_enabled ? 1 : 0,
             s.difficulty.damage_dealt_percent,
             s.difficulty.damage_taken_percent,
             s.difficulty.xp_percent,
@@ -674,7 +678,7 @@ static qol_settings_t g_current = {
       false, 100, true, false, 0, 1, 0, 1, 0 },
     { 0, false, 100, false, 32, 0, true },
     { -1, -1, false, false, 90, false, false },
-    { 0, false, false },
+    { 0, false, false, true }, /* precision on */
     { 100, 100, 100, 100, 100, 100, 100, 2 },
     { false, false, 1, 0, false },
     { true, 100, true, 60, true, false, true } /* autosave off */
@@ -992,6 +996,10 @@ static const panel_setting_t k_panel_settings[] = {
     PANEL_KEY_ROW("KEY CANCEL", "key_cancel", QOL_ACTION_CANCEL),
     PANEL_KEY_ROW("KEY BUTTON 1", "key_button1", QOL_ACTION_BUTTON1),
     PANEL_KEY_ROW("KEY BUTTON 2", "key_button2", QOL_ACTION_BUTTON2),
+    /* Appended last so every earlier page keeps its rows:
+     * Shift precision movement (1x travel, half-step turn). */
+    PANEL_BOOL_ROW("PRECISION (SHIFT)", "precision_enabled",
+                   movement.precision_enabled),
 };
 _Static_assert(sizeof(k_panel_settings) /
                        sizeof(k_panel_settings[0]) ==

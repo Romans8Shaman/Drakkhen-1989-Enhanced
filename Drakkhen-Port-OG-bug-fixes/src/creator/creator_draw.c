@@ -158,11 +158,13 @@ void dk_creator_present(dk_creator_state_t *st)
      * Headless/scripted sleep is a no-op and the grid
      * resyncs, so deterministic runs are unaffected. */
     drak_present();
-    now_us = (uint64_t)drak_ticks_ms() * 1000u;
+    /* Microsecond clock + precise sleep-until, as in the
+     * engine renderer: whole-millisecond reads and rounded-up
+     * whole-millisecond sleeps quantised the 14.268 ms grid to
+     * 1 ms steps (uneven frame spacing). */
+    now_us = drak_ticks_us();
     deadline_us = dk_creator_present_deadline_us(deadline_us, now_us);
-    if (deadline_us > now_us)
-        drak_sleep_ms(
-            (uint32_t)((deadline_us - now_us + 999u) / 1000u));
+    drak_sleep_until_us(deadline_us);
 }
 
 /* 15a4:0006 -- copy a whole 64,000-byte buffer. */

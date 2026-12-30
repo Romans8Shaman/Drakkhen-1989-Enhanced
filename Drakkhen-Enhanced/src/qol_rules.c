@@ -17,6 +17,7 @@ void qol_movement_defaults(qol_movement_settings_t *out)
     out->turn_speed = 0;
     out->run_enabled = false;
     out->strafe_enabled = false;
+    out->precision_enabled = true; /* fine control, not balance */
 }
 
 void qol_difficulty_defaults(qol_difficulty_settings_t *out)
@@ -56,6 +57,7 @@ void qol_movement_sanitize(qol_movement_settings_t *s)
     if (!s) return;
     normalize_bool(&s->run_enabled);
     normalize_bool(&s->strafe_enabled);
+    normalize_bool(&s->precision_enabled);
     s->turn_speed = clamp_int(s->turn_speed, 0, 4);
 }
 
@@ -167,6 +169,8 @@ void qol_movement_state_set(const qol_movement_settings_t *settings,
     if (!settings) return;
     g_movement_state.run_active =
         settings->run_enabled && shift_held;
+    g_movement_state.precision_active =
+        settings->precision_enabled && shift_held;
     if (settings->strafe_enabled && alt_held) {
         if (left_held && !right_held)
             g_movement_state.strafe = -1;
@@ -178,6 +182,23 @@ void qol_movement_state_set(const qol_movement_settings_t *settings,
 qol_movement_state_t qol_movement_state_current(void)
 {
     return g_movement_state;
+}
+
+int qol_movement_travel_substeps(const qol_movement_state_t *state)
+{
+    if (state && state->precision_active) /* precision wins over run: Shift must stay safe on bridges */
+        return 1;
+    return 3;
+}
+
+int qol_movement_turn_step(const qol_movement_state_t *state,
+                           int step)
+{
+    if (step < 1)
+        step = 1;
+    if (state && state->precision_active && step > 1)
+        return step / 2;
+    return step;
 }
 
 void qol_sticky_buttons_init(qol_sticky_buttons_t *s, bool enabled)

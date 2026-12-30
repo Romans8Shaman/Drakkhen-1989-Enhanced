@@ -77,6 +77,7 @@
 #include "drakkhen/assets.h"
 
 #include "drakkhen/platform.h"
+#include "drakkhen/qol_rules.h"
 #include "drakkhen/rng.h"
 
 #include <stdarg.h>
@@ -2620,6 +2621,34 @@ static void test_29f7_view_code(void)
     dk_eng_FUN_29f7_0104(&st);
     check(st.save_globals.heading == 0x3E,
           "0104: left turns by -turn_step");
+    /* Precision (Shift held, default on): one travel step
+     * instead of three, half the turn step. */
+    {
+        qol_movement_settings_t mv;
+        qol_movement_defaults(&mv);
+        qol_movement_state_set(&mv, true, false, false, false);
+        st.save_globals.cos_heading = 0x4000;
+        st.save_globals.neg_sin_heading = 0;
+        st.save_globals.x = 0x1000;
+        st.save_globals.y = 0x1000;
+        st.pointer_state.dir_bits = 0x01; /* up */
+        dk_eng_FUN_29f7_0104(&st);
+        check(st.save_globals.x == 0xFF8,
+              "0104 precision: up moves 1 step (x -8, not -24)");
+        st.pointer_state.dir_bits = 0x08; /* right */
+        st.save_globals.heading = 0x40;
+        dk_eng_FUN_29f7_0104(&st);
+        check(st.save_globals.heading == 0x41,
+              "0104 precision: right turns half-step (+1)");
+        qol_movement_state_reset();
+        st.pointer_state.dir_bits = 0x01;
+        st.save_globals.cos_heading = 0x4000;
+        st.save_globals.neg_sin_heading = 0;
+        st.save_globals.x = 0x1000;
+        dk_eng_FUN_29f7_0104(&st);
+        check(st.save_globals.x == 0xFE8,
+              "0104 precision released: back to 3 steps");
+    }
 }
 
 /* ---- 29f7: 01f0 / 02a4 / 032e / 03f5 / 0580 / 06fb ---- */

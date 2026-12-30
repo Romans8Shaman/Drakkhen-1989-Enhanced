@@ -229,6 +229,64 @@ uint32_t drak_ticks_ms(void) {
 #endif
 }
 
+uint64_t drak_ticks_us(void) {
+#ifdef _WIN32
+    /* QueryPerformanceCounter: GetTickCount64 is whole
+     * milliseconds, too coarse for the retrace grid.  The
+     * epoch is the counter's own (never reset by init), so
+     * deadlines stay comparable across a re-init. */
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER counter;
+    if (freq.QuadPart == 0 &&
+        !QueryPerformanceFrequency(&freq))
+        return (uint64_t)GetTickCount64() * 1000u;
+    if (!QueryPerformanceCounter(&counter))
+        return (uint64_t)GetTickCount64() * 1000u;
+    return (uint64_t)(counter.QuadPart / freq.QuadPart) *
+               1000000u +
+           (uint64_t)((counter.QuadPart % freq.QuadPart) *
+                      1000000 / freq.QuadPart);
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000000u +
+           (uint64_t)(now.tv_nsec / 1000);
+#endif
+}
+
+void drak_sleep_until_us(uint64_t deadline_us) {
+    if (g_headless || drak_script_input_active())
+        return; /* pacing only; see drak_sleep_ms */
+    for (;;) {
+        uint64_t now_us = drak_ticks_us();
+        uint64_t remain_us;
+        if (now_us >= deadline_us)
+            return;
+        remain_us = deadline_us - now_us;
+        if (remain_us > 2000u) {
+#ifdef _WIN32
+            /* 1 ms steps, as in the SDL2 platform: a single
+             * Sleep for the whole remainder overshoots by the
+             * Windows timer granularity. */
+            Sleep(1);
+#else
+            /* nanosleep is precise enough to sleep most of
+             * the remainder in one call, leaving the spin
+             * tail below. */
+            struct timespec req;
+            uint64_t coarse_us = remain_us - 1500u;
+            req.tv_sec = (time_t)(coarse_us / 1000000u);
+            req.tv_nsec = (long)(coarse_us % 1000000u) * 1000L;
+            while (nanosleep(&req, &req) != 0 && errno == EINTR) { }
+#endif
+            if (g_headless || drak_script_input_active())
+                return;
+        } else {
+            /* Spin tail (at most ~2 ms, once per retrace). */
+        }
+    }
+}
+
 void drak_sleep_ms(uint32_t ms) {
     if (g_headless || drak_script_input_active())
         return; /* pacing only; see drak_platform_set_headless.

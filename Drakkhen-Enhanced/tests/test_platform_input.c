@@ -300,6 +300,49 @@ int main(int argc, char **argv)
         CHECK(drak_ticks_ms() >= t0);
     }
 
+    /* Microsecond pacing clock + sleep-until: monotonic,
+     * sub-millisecond resolution (not a whole-ms read scaled
+     * up), a past deadline returns at once, and headless /
+     * scripted sleep-until is a no-op like drak_sleep_ms. */
+    {
+        uint64_t u0 = drak_ticks_us();
+        uint64_t u1 = drak_ticks_us();
+        int saw_sub_ms = 0;
+        int i;
+        CHECK(u1 >= u0);
+        for (i = 0; i < 200000 && !saw_sub_ms; i++) {
+            uint64_t u = drak_ticks_us();
+            CHECK(u >= u1);
+            u1 = u;
+            if (u % 1000u != 0)
+                saw_sub_ms = 1;
+        }
+        CHECK(saw_sub_ms);
+        u0 = drak_ticks_us();
+        drak_sleep_until_us(u0 - 1000u); /* past: no wait */
+        CHECK(drak_ticks_us() - u0 < 50000u);
+        u0 = drak_ticks_us();
+        drak_sleep_until_us(u0 + 50000u); /* headless: no-op */
+        CHECK(drak_ticks_us() - u0 < 50000u);
+        drak_platform_set_headless(0);
+        drak_script_set_key(DRAK_KEY_SPACE, 1);
+        u0 = drak_ticks_us();
+        drak_sleep_until_us(u0 + 50000u); /* scripted: no-op */
+        CHECK(drak_ticks_us() - u0 < 50000u);
+        drak_script_clear();
+        /* Real wait: lands on the deadline, not a whole
+         * millisecond (or a timer tick) past it.  Bounds are
+         * loose for loaded CI: at least most of the interval,
+         * and well under the old rounded-up-ms + overshoot
+         * worst case for a 12 ms wait. */
+        u0 = drak_ticks_us();
+        drak_sleep_until_us(u0 + 12000u);
+        u1 = drak_ticks_us();
+        CHECK(u1 - u0 >= 11000u);
+        CHECK(u1 - u0 < 30000u);
+        drak_platform_set_headless(1);
+    }
+
     /* Input-wait sleep: no-op while headless or while
      * scripted input is active (pump-counted schedules must not
      * sleep), a real sleep otherwise. */

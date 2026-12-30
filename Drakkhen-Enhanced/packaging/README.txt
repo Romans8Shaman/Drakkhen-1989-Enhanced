@@ -44,7 +44,11 @@ HOW TO PLAY
    TRAVEL: HOLD the arrow keys -- hold Up to walk forward,
    hold Left/Right to turn, hold Down to step back. A single
    tap only nudges the party; travelling means keeping the
-   key held down. Arrows also step the pointer on menu and
+   key held down. Hold Shift with the arrows for precision
+   movement: one slow original step at a time and half-speed
+   turning, for doorways and fine positioning (turn it off
+   with PRECISION (SHIFT) in the O settings panel; if RUN
+   (SHIFT) is enabled there, Shift runs instead). Arrows also step the pointer on menu and
    character screens; Home/PgUp/End/PgDn step it diagonally.
    FIGHTING: combat is real-time. A party member who is
    attacked fights back immediately on their own. Press

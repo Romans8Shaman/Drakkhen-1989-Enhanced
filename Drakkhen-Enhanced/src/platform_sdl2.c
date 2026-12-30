@@ -630,9 +630,16 @@ void drak_present(void) {
         }
     }
     /* Black bars around the letterboxed integer-scaled picture.
-     * No PRESENTVSYNC: frame pacing is the game's 70.086 Hz
-     * retrace grid (dk_wait_retrace), and vsync to a 60 Hz
-     * display would slow every loop to 60 Hz. */
+     * No PRESENTVSYNC, deliberately: frame pacing is the
+     * game's 70.086 Hz retrace grid (dk_wait_retrace, now
+     * microsecond-precise), and a vsync-blocked present on a
+     * 60 Hz display would pace every game loop at 60 Hz --
+     * the whole game ~14% slow, travel and turning included.
+     * The cost of no vsync is judder/tearing when 70 Hz
+     * frames meet a 60 Hz panel (a beat every ~0.1 s); the
+     * cost of vsync is wrong game speed.  Decoupling logic
+     * from presentation (render latest state at display rate)
+     * is the real fix and is a larger change than pacing. */
     SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
     SDL_RenderClear(g_renderer);
     {
@@ -1117,6 +1124,48 @@ bool drak_joystick_get_calibration(drak_joystick_calibration_t *out) {
 
 uint32_t drak_ticks_ms(void) {
     return SDL_GetTicks();
+}
+
+uint64_t drak_ticks_us(void) {
+    /* SDL's performance counter is monotonic and, on Windows,
+     * backed by QueryPerformanceCounter (sub-microsecond);
+     * SDL_GetTicks is whole milliseconds.  Split the division
+     * so counter * 1000000 cannot overflow. */
+    uint64_t freq = SDL_GetPerformanceFrequency();
+    uint64_t counter = SDL_GetPerformanceCounter();
+    if (freq == 0)
+        return (uint64_t)SDL_GetTicks() * 1000u;
+    return (counter / freq) * 1000000u +
+           ((counter % freq) * 1000000u) / freq;
+}
+
+void drak_sleep_until_us(uint64_t deadline_us) {
+    if (g_headless || drak_script_input_active())
+        return; /* pacing only; see drak_sleep_ms */
+    for (;;) {
+        uint64_t now_us = drak_ticks_us();
+        uint64_t remain_us;
+        if (now_us >= deadline_us)
+            return;
+        remain_us = deadline_us - now_us;
+        if (remain_us > 2000u) {
+            /* Coarse phase in 1 ms steps, re-checking the
+             * clock each step: one SDL_Delay for the whole
+             * remainder overshoots by the OS timer granularity
+             * (a millisecond or more on Windows) and that
+             * overshoot landed directly on the frame boundary.
+             * Stepping keeps any single overshoot inside the
+             * spin tail below. */
+            SDL_Delay(1);
+            if (g_headless || drak_script_input_active())
+                return;
+        } else {
+            /* Spin tail (at most ~2 ms, once per retrace):
+             * the only way to land on a sub-millisecond
+             * deadline with a millisecond sleep primitive. */
+            SDL_CPUPauseInstruction();
+        }
+    }
 }
 
 void drak_sleep_ms(uint32_t ms) {

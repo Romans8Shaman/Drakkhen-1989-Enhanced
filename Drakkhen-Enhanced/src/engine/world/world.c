@@ -30,6 +30,10 @@
 #include "drakkhen/rng.h"
 #include "drakkhen/text.h"
 
+/* Water/moat probe (screens.c): sets flags bit 0x10 when the
+ * centred view is over hazardous water. */
+void dk_eng_FUN_11dc_1825(dk_engine_state_t *st);
+
 /* ------------------------------------------------------------------ */
 /* Static helpers.                                                     */
 /* ------------------------------------------------------------------ */
@@ -895,6 +899,12 @@ void dk_eng_FUN_29f7_0104(dk_engine_state_t *st)
     {
         int step = qol_settings_current()->movement.turn_speed;
         if (step <= 0) step = (int)turn_step(st);
+        /* Precision (Shift): half-step turning for fine aim. */
+        {
+            qol_movement_state_t move_state =
+                qol_movement_state_current();
+            step = qol_movement_turn_step(&move_state, step);
+        }
         /* Alt+Left/Right is strafe when enabled, not turning. */
         if (qol_movement_state_current().strafe == 0) {
             if ((dir_bits & DK_DIR_LEFT) != 0)
@@ -928,13 +938,31 @@ void dk_eng_FUN_29f7_0104(dk_engine_state_t *st)
     if (move == 0 && qol_movement_state_current().strafe == 0) {
         dk_eng_movement_handler(st);
     } else {
+        /* Precision (Shift, unless run is enabled): one
+         * original step per tick instead of three, so a tap
+         * nudges 8 units instead of 24 and holding Shift
+         * creeps at the original pace for doorways, talking
+         * range and blocker edges. */
+        qol_movement_state_t move_state =
+            qol_movement_state_current();
+        int substeps = qol_movement_travel_substeps(&move_state);
         int sub;
-        for (sub = 0; sub < 3; sub++) {
+        for (sub = 0; sub < substeps; sub++) {
             dk_eng_movement_handler(st);
-            if (sub == 2 || (flags_word(st) & 0x0001u) != 0)
+            if (sub == substeps - 1 ||
+                (flags_word(st) & 0x0001u) != 0)
                 break;
             (void)dk_eng_scene_draw_and_present(st, 0);
-            if ((flags_word(st) & 0x0001u) != 0)
+            /* Bridge/moat precision: probe water after every
+             * 8-unit substep, not only every 16 frames.  At
+             * 3x travel the old cadence let the party run up
+             * to 384 units into a moat before deploying;
+             * stopping here bounds overshoot to one substep
+             * and deploys at the edge.  Centred bridge
+             * travel never sets the bit. */
+            if ((flags_word(st) & 0x0010u) == 0)
+                dk_eng_FUN_11dc_1825(st);
+            if ((flags_word(st) & 0x0011u) != 0)
                 break;
         }
     }

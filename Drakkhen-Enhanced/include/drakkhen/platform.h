@@ -618,8 +618,28 @@ int drak_path_replace_state_utf8(const char *path);
 /* Milliseconds since an arbitrary epoch (init time). Wraps after ~49 days. */
 uint32_t drak_ticks_ms(void);
 
-/* Sleep at least `ms` milliseconds. */
+/* Microseconds from a monotonic clock (arbitrary epoch, never
+ * reset by init/shutdown, so deadlines stay comparable across
+ * a re-init).  This is the retrace-pacing clock: the old path
+ * read whole milliseconds (drak_ticks_ms() * 1000) and slept a
+ * whole number of milliseconds rounded up, quantising every
+ * 14.268 ms frame boundary to a 1 ms grid -- up to ~7% of a
+ * frame of phase jitter before the OS sleep's own overshoot. */
+uint64_t drak_ticks_us(void);
+
+/* Sleep at least `ms` milliseconds (coarse; for non-pacing
+ * waits such as the input-wait and busy-wait loops). */
 void drak_sleep_ms(uint32_t ms);
+
+/* Sleep until a drak_ticks_us() deadline, precisely: coarse
+ * 1 ms sleeps while more than ~2 ms remain, then a short
+ * spin tail, so the wake lands on the deadline instead of up
+ * to a millisecond (plus OS overshoot) past it.  A deadline
+ * already past returns at once.  No-op while headless or
+ * while scripted input is active, exactly as drak_sleep_ms,
+ * so deterministic pump-counted runs neither sleep nor spin
+ * and their schedules are unchanged. */
+void drak_sleep_until_us(uint64_t deadline_us);
 
 /* Sleep inside a pump-only input wait loop (wait-for-release /
  * button waits): the original busy-polled the keyboard

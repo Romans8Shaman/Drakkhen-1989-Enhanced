@@ -35,8 +35,9 @@ int main(int argc, char **argv)
               !s.sound.limiter && !s.sound.captions_enabled,
           "sound defaults current");
     check(s.movement.turn_speed == 0 && !s.movement.run_enabled &&
-              !s.movement.strafe_enabled,
-          "movement defaults off/current");
+              !s.movement.strafe_enabled &&
+              s.movement.precision_enabled,
+          "movement defaults off/current, precision on");
     check(s.difficulty.damage_dealt_percent == 100 &&
               s.difficulty.damage_taken_percent == 100 &&
               s.difficulty.xp_percent == 100 &&
@@ -74,14 +75,36 @@ int main(int argc, char **argv)
 
     qol_movement_state_set(&s.movement, true, true, true, false);
     move = qol_movement_state_current();
-    check(!move.run_active && move.strafe == 0,
-          "run/strafe inactive by default");
+    check(!move.run_active && move.strafe == 0 &&
+              move.precision_active,
+          "run/strafe inactive by default, Shift precision on");
+    check(qol_movement_travel_substeps(&move) == 1 &&
+              qol_movement_turn_step(&move, 2) == 1 &&
+              qol_movement_turn_step(&move, 4) == 2 &&
+              qol_movement_turn_step(&move, 1) == 1,
+          "precision: 1 travel substep, half turn step (min 1)");
+    qol_movement_state_set(&s.movement, false, false, false, false);
+    move = qol_movement_state_current();
+    check(!move.precision_active &&
+              qol_movement_travel_substeps(&move) == 3 &&
+              qol_movement_turn_step(&move, 2) == 2 &&
+              qol_movement_travel_substeps(NULL) == 3 &&
+              qol_movement_turn_step(NULL, 0) == 1,
+          "no Shift: 3 substeps, full turn step");
     s.movement.run_enabled = true;
     s.movement.strafe_enabled = true;
     qol_movement_state_set(&s.movement, true, true, false, true);
     move = qol_movement_state_current();
     check(move.run_active && move.strafe == 1,
           "run/strafe opt-in modifiers");
+    check(qol_movement_travel_substeps(&move) == 1,
+          "precision wins over run for travel substeps");
+    s.movement.precision_enabled = false;
+    qol_movement_state_set(&s.movement, true, false, false, false);
+    move = qol_movement_state_current();
+    check(!move.precision_active &&
+              qol_movement_travel_substeps(&move) == 3,
+          "precision off in settings: Shift does not fine-move");
     qol_movement_state_reset();
 
     qol_sticky_buttons_init(&sticky, false);
@@ -118,6 +141,7 @@ int main(int argc, char **argv)
     s.movement.turn_speed = 3;
     s.movement.run_enabled = true;
     s.movement.strafe_enabled = true;
+    s.movement.precision_enabled = false;
     s.difficulty.damage_dealt_percent = 125;
     s.difficulty.damage_taken_percent = 75;
     s.difficulty.xp_percent = 150;
@@ -149,8 +173,9 @@ int main(int argc, char **argv)
           "sound round-trip");
     check(loaded.movement.turn_speed == 3 &&
               loaded.movement.run_enabled &&
-              loaded.movement.strafe_enabled,
-          "movement round-trip");
+              loaded.movement.strafe_enabled &&
+              !loaded.movement.precision_enabled,
+          "movement round-trip incl. precision_enabled");
     check(loaded.difficulty.damage_dealt_percent == 125 &&
               loaded.difficulty.damage_taken_percent == 75 &&
               loaded.difficulty.xp_percent == 150 &&

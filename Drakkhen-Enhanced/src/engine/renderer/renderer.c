@@ -2447,17 +2447,21 @@ void dk_eng_FUN_2b66_015f(const uint8_t *buf, int start, int count)
  * 14.268 ms period; see dk_retrace_deadline_us in
  * renderer_internal.h).  The port sleeps until the next boundary
  * of a fixed deadline grid, so frame work shorter than one period
- * is absorbed instead of added.  Headless, drak_sleep_ms is a
- * no-op and the grid resyncs every call, so deterministic runs
- * stay fast and dispatch counts are unchanged. */
+ * is absorbed instead of added.  The clock and the sleep are
+ * microsecond-precise (drak_ticks_us / drak_sleep_until_us):
+ * reading whole milliseconds and sleeping a rounded-up whole
+ * number of them quantised every boundary to a 1 ms grid, which
+ * is visible as uneven frame spacing (choppy travel/turning)
+ * even though the average rate was right.  Headless,
+ * drak_sleep_until_us is a no-op and the grid resyncs every
+ * call, so deterministic runs stay fast and dispatch counts are
+ * unchanged. */
 void dk_wait_retrace(void)
 {
     static uint64_t deadline_us;
-    uint64_t now_us = (uint64_t)drak_ticks_ms() * 1000u;
+    uint64_t now_us = drak_ticks_us();
     deadline_us = dk_retrace_deadline_us(deadline_us, now_us);
-    if (deadline_us > now_us)
-        drak_sleep_ms(
-            (uint32_t)((deadline_us - now_us + 999u) / 1000u));
+    drak_sleep_until_us(deadline_us);
 }
 
 /* 2b66:00d6 -- clear 64000 bytes at the current draw target. */
